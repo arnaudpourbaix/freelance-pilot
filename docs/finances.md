@@ -60,13 +60,25 @@ Pour l'année choisie :
 |---|---|
 | Chiffre d'affaires HT | jours (faits + prévus) × TJM de la mission du jour |
 | Marge | CA − charges de la société |
-| Rémunération nette | marge ÷ (1 + taux de cotisations) : toute la marge est versée, ni IS ni dividendes ; en entreprise individuelle, le bénéfice déclaré |
+| Rémunération nette | (marge − bénéfice laissé dans l'EURL) ÷ (1 + taux de cotisations), sans dividendes ; en entreprise individuelle, le bénéfice déclaré |
 | Cotisations sociales | marge − rémunération nette |
 | Revenu du foyer | rémunération nette + revenus du conjoint |
 | Revenu net imposable | revenu du foyer − abattement de 10 % sur les salaires − versements PER : la ligne « Revenu imposable » de l'avis d'impôt de l'année suivante |
 | Impôt sur le revenu | voir ci-dessous |
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
 | Revenu net | revenu du foyer − impôt + allocations familiales |
+
+La carte **Chaque mois**, en tête de la synthèse, traduit le foyer de l'année en virements :
+
+| Ligne | Calcul |
+|---|---|
+| À te verser par l'EURL | rémunération nette ÷ 12 ; les cotisations, payées par l'EURL, sont en plus |
+| Versements PER | PER du foyer (toi, conjoint) ÷ 12 |
+| Revenu net du foyer, PER déduit | (revenu net − PER) ÷ 12 |
+| Épargne libre à constituer | ce revenu − revenu nécessaire pour vivre (fixé sur la page Optimisation, gardé dans le navigateur) ; sans revenu nécessaire, non calculée |
+| Réserve laissée dans l'EURL | trésorerie après IS ÷ 12, si du bénéfice est laissé dans l'EURL |
+
+Pour changer ce plan, applique un scénario de la page Optimisation au foyer.
 
 Les **charges** se saisissent hors TVA récupérable (l'EURL facture la TVA et récupère celle de
 ses achats) : HT pour les factures avec TVA (Hiway, expert-comptable, matériel, logiciels),

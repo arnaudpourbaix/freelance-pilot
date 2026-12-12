@@ -27,6 +27,7 @@ import {
   type CafStatus,
   type FinanceSummary,
 } from '../../finance.ts'
+import { useGoals } from './goals.ts'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -427,6 +428,97 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
   )
 }
 
+/** Plan du mois : ce que l'EURL verse, le PER, l'épargne libre et la réserve dans l'EURL. */
+function PlanCard({ s }: { s: FinanceSummary }) {
+  const [goals] = useGoals()
+  const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
+  const pay = s.selfEmployed || (!miss('CHARGES') && !miss('SOCIAL'))
+  const net = pay && !!s.household && !!s.tax
+  const h = s.household
+  const per = h ? h.perSelf + h.perPartner : 0
+  const left = (s.net - per) / 12
+  const need = goals.needOn ? goals.need : 0
+  const toOptimization = (
+    <Anchor component={Link} to="/finances/optimisation" size="xs">
+      Optimisation
+    </Anchor>
+  )
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Chaque mois
+      </Title>
+      <Table>
+        <Table.Tbody>
+          {!s.selfEmployed && (
+            <Row
+              label="À te verser par l’EURL"
+              value={pay ? euros(s.remuneration / 12) : NA}
+              strong
+              hint={
+                pay
+                  ? `Rémunération nette de cotisations (${euros(s.contributions / 12)} par mois en plus, payées par l’EURL), avant impôt sur le revenu`
+                  : undefined
+              }
+            />
+          )}
+          <Row
+            label="Versements PER"
+            value={h ? euros(per / 12) : NA}
+            hint={
+              h && per > 0
+                ? `Toi ${euros(h.perSelf / 12)} · conjoint ${euros(h.perPartner / 12)} : bloqués jusqu’à la retraite`
+                : 'Aucun versement prévu dans le foyer'
+            }
+          />
+          <Row
+            label="Revenu net du foyer, PER déduit"
+            value={net ? euros(left) : NA}
+            strong
+            hint="Revenu net du foyer par mois (après impôt, allocations perçues comprises), moins le PER"
+          />
+          {need > 0 ? (
+            <>
+              <Row label="Revenu nécessaire pour vivre" value={`− ${euros(need)}`} hint={<>Fixé dans {toOptimization}</>} />
+              <Row
+                label="Épargne libre à constituer"
+                value={net ? euros(Math.max(0, left - need)) : NA}
+                strong
+                hint={
+                  net && left < need ? (
+                    <Text span size="xs" c="orange">
+                      Il manque {euros(need - left)} par mois pour atteindre le revenu nécessaire
+                    </Text>
+                  ) : (
+                    'Assurance vie, livrets : disponible à tout moment'
+                  )
+                }
+              />
+            </>
+          ) : (
+            <Row
+              label="Épargne libre à constituer"
+              value="—"
+              hint={<>Fixe le revenu nécessaire pour vivre dans {toOptimization} pour la calculer</>}
+            />
+          )}
+          {!s.selfEmployed && s.treasury > 0 && (
+            <Row
+              label="Réserve laissée dans l’EURL"
+              value={euros(s.treasury / 12)}
+              hint={`${euros(s.treasury)} sur l’année après IS, pour l’intercontrat : à ne pas prélever une année travaillée (ressources CAF)`}
+            />
+          )}
+        </Table.Tbody>
+      </Table>
+      <Text size="xs" c="dimmed" mt="xs">
+        D’après le foyer {s.year} : pour changer le PER ou le bénéfice laissé dans l’EURL, applique un
+        scénario depuis {toOptimization}.
+      </Text>
+    </Card>
+  )
+}
+
 function MonthsCard({ s }: { s: FinanceSummary }) {
   const current = s.today.startsWith(String(s.year)) ? Number(s.today.slice(5, 7)) : null
   return (
@@ -487,6 +579,7 @@ export function FinanceSummaryPage() {
               {toParameters}
             </Alert>
           )}
+          <PlanCard s={data} />
           <CafCard s={data} />
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             <IncomeCard s={data} />
@@ -497,7 +590,7 @@ export function FinanceSummaryPage() {
             <Anchor component={Link} to="/finances/calendrier" size="xs">
               calendrier
             </Anchor>
-            . Toute la marge est versée en rémunération (EURL à l’IS, ni IS ni dividendes).
+            . Hors bénéfice laissé dans l’EURL (foyer), toute la marge est versée en rémunération, sans dividendes.
           </Text>
         </>
       )}

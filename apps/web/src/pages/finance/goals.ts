@@ -1,0 +1,26 @@
+import { useLocalStorage } from '@mantine/hooks'
+import type { Goals } from '../../finance.ts'
+
+/** Objectifs gardés dans le navigateur ; le revenu nécessaire reste saisi même décoché. */
+export type StoredGoals = Omit<Goals, 'needMonthly'> & { needOn: boolean; need: number }
+export const DEFAULT_GOALS: StoredGoals = {
+  per: true,
+  caf: true,
+  reserveMonths: 0,
+  needOn: false,
+  need: 0,
+  payoutRate: 0.11,
+  retirementRate: 0.11,
+  lockRate: 0.1,
+}
+
+/** Objectifs de la page, gardés dans le navigateur. */
+export function useGoals() {
+  const [stored, setGoals] = useLocalStorage<StoredGoals>({
+    key: 'finances-goals',
+    defaultValue: DEFAULT_GOALS,
+    getInitialValueInEffect: false,
+  })
+  const goals = { ...DEFAULT_GOALS, ...stored }
+  return [goals, (patch: Partial<StoredGoals>) => setGoals({ ...goals, ...patch })] as const
+}
