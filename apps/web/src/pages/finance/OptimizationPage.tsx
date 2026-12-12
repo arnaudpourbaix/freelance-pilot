@@ -256,12 +256,14 @@ function GoalsCard({
   const [asked, setAsked] = useState<Goals | null>(null)
   const opt = useOptimization(year, asked)
   const result = opt.data?.available ? opt.data : null
-  const reserve = goals.reserveMonths > 0
-  const needed = goals.needOn && goals.need > 0
+  // En entreprise individuelle, seuls les objectifs PER s'appliquent : les autres restent
+  // gardés dans le navigateur pour les années en EURL, mais ne sont pas envoyés.
+  const reserve = eurl && goals.reserveMonths > 0
+  const needed = eurl && goals.needOn && goals.need > 0
   const request: Goals = {
     per: goals.per,
-    caf: goals.caf,
-    reserveMonths: goals.reserveMonths,
+    caf: eurl && goals.caf,
+    reserveMonths: reserve ? goals.reserveMonths : 0,
     needMonthly: needed ? goals.need : 0,
     payoutRate: goals.payoutRate,
     retirementRate: goals.retirementRate,
@@ -281,9 +283,15 @@ function GoalsCard({
           checked={goals.per}
           onChange={(e) => set({ per: e.currentTarget.checked })}
         />
+        {!eurl && (
+          <Text size="xs" c="dimmed">
+            Année en entreprise individuelle : tout le bénéfice est imposé et compté par la CAF, il
+            n’y a rien à laisser dans une société. Seul le PER peut être optimisé.
+          </Text>
+        )}
         <Checkbox
           label={`Garder les allocations familiales au taux plein (sous le plafond CAF ${year + 2})`}
-          checked={goals.caf}
+          checked={eurl && goals.caf}
           disabled={!eurl}
           onChange={(e) => set({ caf: e.currentTarget.checked })}
         />
@@ -309,7 +317,7 @@ function GoalsCard({
         <Group gap="sm" align="center">
           <Checkbox
             label="Revenu nécessaire pour vivre :"
-            checked={goals.needOn}
+            checked={eurl && goals.needOn}
             disabled={!eurl}
             onChange={(e) => set({ needOn: e.currentTarget.checked })}
           />

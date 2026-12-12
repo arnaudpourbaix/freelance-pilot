@@ -952,7 +952,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
         <div>
           <SimpleGrid cols={2}>
             <NumberInput
-              label="Plafond PER disponible : toi"
+              label="Plafond PER toi"
               value={h.perCeiling ?? ''}
               onChange={(v) => set({ perCeiling: v === '' ? null : num(v) })}
               min={0}
@@ -961,7 +961,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
               suffix=" €"
             />
             <NumberInput
-              label="Plafond PER disponible : conjoint"
+              label="Plafond PER conjoint"
               value={h.perCeilingPartner ?? ''}
               onChange={(v) => set({ perCeilingPartner: v === '' ? null : num(v) })}
               min={0}
