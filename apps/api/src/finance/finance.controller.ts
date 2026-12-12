@@ -164,6 +164,8 @@ class GoalsBody {
   /** Taux d'impôt à la reprise de la trésorerie (intercontrat) et à la sortie du PER. */
   @IsOptional() @IsNumber() @Min(0) @Max(0.45) payoutRate?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(0.45) retirementRate?: number;
+  /** Coût du blocage du PER (part de sa valeur retirée face à une épargne disponible). */
+  @IsOptional() @IsNumber() @Min(0) @Max(0.5) lockRate?: number;
 }
 
 /** Leviers d'un scénario d'optimisation (montants annuels en euros). */

@@ -936,6 +936,9 @@ export class FinanceService {
             reserveMonths: x.reserveMonths === null ? null : Math.round(x.reserveMonths * 10) / 10,
             enough: x.enough,
             reserveOk: x.reserveOk,
+            perSaving: round2(x.perSaving),
+            perLastAmount: x.perLastAmount,
+            perLastRate: x.perLastRate === null ? null : Math.round(x.perLastRate * 1000) / 1000,
           })),
         };
       })(),

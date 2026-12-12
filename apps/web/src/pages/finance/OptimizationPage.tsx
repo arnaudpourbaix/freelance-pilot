@@ -181,6 +181,7 @@ const DEFAULT_GOALS: StoredGoals = {
   need: 0,
   payoutRate: 0.11,
   retirementRate: 0.11,
+  lockRate: 0.1,
 }
 
 /** Objectifs de la page, gardés dans le navigateur. */
@@ -225,13 +226,29 @@ const RATES = [
   { value: '0.3', label: '30 %' },
 ]
 
-function RateChoice({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+const LOCK_RATES = [
+  { value: '0', label: '0 %' },
+  { value: '0.1', label: '10 %' },
+  { value: '0.2', label: '20 %' },
+]
+
+function RateChoice({
+  label,
+  value,
+  onChange,
+  data = RATES,
+}: {
+  label: string
+  value: number
+  onChange: (v: number) => void
+  data?: { value: string; label: string }[]
+}) {
   return (
     <Group gap="xs" justify="space-between" wrap="nowrap">
       <Text size="sm">{label}</Text>
       <SegmentedControl
         size="xs"
-        data={RATES}
+        data={data}
         value={String(value)}
         onChange={(v) => onChange(Number(v))}
       />
@@ -267,6 +284,7 @@ function GoalsCard({
     needMonthly: needed ? goals.need : 0,
     payoutRate: goals.payoutRate,
     retirementRate: goals.retirementRate,
+    lockRate: goals.lockRate,
   }
   const comparison = result?.comparison ?? null
   const bestTotal = comparison
@@ -357,6 +375,12 @@ function GoalsCard({
           value={goals.retirementRate}
           onChange={(retirementRate) => set({ retirementRate })}
         />
+        <RateChoice
+          label="Coût du blocage du PER face à une assurance vie (argent indisponible)"
+          value={goals.lockRate}
+          onChange={(lockRate) => set({ lockRate })}
+          data={LOCK_RATES}
+        />
         <Group justify="flex-end">
           <Button
             loading={opt.isFetching}
@@ -413,9 +437,21 @@ function GoalsCard({
                   label="PER par mois"
                   value={euros(best.projection.per / 12)}
                   hint={
-                    best.projection.per > 0
-                      ? `${euros(best.projection.per)} par an, ${euros(best.perSaving)} d’impôt en moins`
-                      : 'Aucun versement'
+                    best.projection.per > 0 ? (
+                      <>
+                        {euros(best.projection.per)} par an, {euros(best.perSaving)} d’impôt en moins (
+                        {Math.round((best.perSaving / best.projection.per) * 100)} % en moyenne).
+                        {best.perLastRate !== null && (
+                          <>
+                            {' '}
+                            Les {euros(best.perLastAmount)} derniers n’économisent que{' '}
+                            {Math.round(best.perLastRate * 100)} %.
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      'Aucun versement'
+                    )
                   }
                 />
                 {best.reserveMonths !== null && (
@@ -567,7 +603,8 @@ function GoalsCard({
             pendant l’intercontrat : {euros(comparison.needMonthly)} nécessaires, moins le salaire du
             conjoint et les allocations, qui continuent, soit {euros(comparison.reserveGap)} par mois. Valeur finale : ce que le foyer garde une fois
             tout sorti. C’est la somme du disponible de l’année, des allocations {year + 2}, du PER
-            après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %), et de la
+            après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %) et le coût
+            de son blocage ({Math.round(comparison.rates.lock * 100)} %), et de la
             trésorerie reprise en rémunération (cotisations, puis impôt à{' '}
             {Math.round(comparison.rates.payout * 100)} %). Les rendements des placements ne sont
             pas comptés.

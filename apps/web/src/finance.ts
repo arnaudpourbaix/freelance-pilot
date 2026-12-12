@@ -326,7 +326,7 @@ export type Simulation =
         projection: Projection
       } | null
       comparison: {
-        rates: { payout: number; retirement: number }
+        rates: { payout: number; retirement: number; lock: number }
         needMonthly: number
         /** Ce qui manque chaque mois pendant l'intercontrat (nécessaire − conjoint − allocations). */
         reserveGap: number
@@ -357,6 +357,9 @@ export type Strategy = {
   reserveOk: boolean
   /** Impôt sur le revenu économisé par les versements PER. */
   perSaving: number
+  /** Économie d'impôt des derniers euros versés (au plus 1 000) ; null sans versement. */
+  perLastAmount: number
+  perLastRate: number | null
 }
 
 /** Objectifs cochés sur la page Optimisation. */
@@ -368,6 +371,8 @@ export type Goals = {
   /** Taux d'impôt à la reprise de la trésorerie (intercontrat) et à la sortie du PER. */
   payoutRate: number
   retirementRate: number
+  /** Coût du blocage du PER face à une épargne disponible. */
+  lockRate: number
 }
 
 export type OptimizationStep =

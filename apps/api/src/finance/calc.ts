@@ -502,6 +502,11 @@ export type Goals = {
   payoutRate?: number;
   /** Taux d'impôt sur le revenu à la sortie du PER (retraite). */
   retirementRate?: number;
+  /**
+   * Coût du blocage du PER jusqu'à la retraite : part de sa valeur retirée pour le comparer
+   * à une épargne disponible (assurance vie). 0 : bloqué ou non, c'est pareil.
+   */
+  lockRate?: number;
 };
 
 export type OptimizationStep =
@@ -622,10 +627,10 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
 export function finalValue(
   r: ReturnType<typeof projectYear>,
   socialRate: number,
-  rates: { payout: number; retirement: number },
+  rates: { payout: number; retirement: number; lock?: number },
 ) {
   const treasury = (r.treasury / (1 + socialRate)) * (1 - rates.payout);
-  const per = r.per * (1 - rates.retirement);
+  const per = r.per * (1 - rates.retirement) * (1 - (rates.lock ?? 0));
   return {
     available: r.available,
     allowances: r.allowances ?? 0,
@@ -633,6 +638,20 @@ export function finalValue(
     treasury,
     total: r.available + (r.allowances ?? 0) + per + treasury,
   };
+}
+
+/**
+ * Économie d'impôt des derniers euros versés sur le PER (au plus les 1 000 derniers) : le taux
+ * baisse à mesure que le revenu imposable descend. null sans versement.
+ */
+export function perLast(p: ProjectionInput, l: Levers) {
+  const per = l.perSelf + l.perPartner;
+  if (per <= 0) return { perLastAmount: 0, perLastRate: null };
+  const amount = Math.min(1_000, per);
+  const lower = { ...l, perSelf: Math.max(0, l.perSelf - amount) };
+  lower.perPartner = l.perPartner - Math.max(0, amount - l.perSelf);
+  const saved = projectYear(p, lower).incomeTax - projectYear(p, l).incomeTax;
+  return { perLastAmount: amount, perLastRate: saved / amount };
 }
 
 export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'BEST';
@@ -649,7 +668,11 @@ export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'BEST';
  * nécessaire et la réserve.
  */
 export function compareStrategies(p: ProjectionInput, current: Levers, goals: Goals) {
-  const rates = { payout: goals.payoutRate ?? 0.11, retirement: goals.retirementRate ?? 0.11 };
+  const rates = {
+    payout: goals.payoutRate ?? 0.11,
+    retirement: goals.retirementRate ?? 0.11,
+    lock: goals.lockRate ?? 0.1,
+  };
   const eurl = p.selfEmployed === null;
   const needMonthly = goals.needMonthly ?? 0;
   const need = needMonthly * 12;
@@ -771,6 +794,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       perSaving:
         projectYear(p, { ...x.levers, perSelf: 0, perPartner: 0 }).incomeTax -
         x.projection.incomeTax,
+      ...perLast(p, x.levers),
     })),
     best: top,
   };

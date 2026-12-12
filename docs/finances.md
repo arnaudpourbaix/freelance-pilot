@@ -270,12 +270,24 @@ montants :
 
 1. le disponible de l'année ;
 2. les allocations de N + 2 ;
-3. le PER, moins l'impôt de sortie à la retraite ;
+3. le PER, moins l'impôt de sortie à la retraite, puis moins le coût de son blocage ;
 4. la trésorerie de l'EURL reprise plus tard en rémunération : divisée par (1 + taux de
    cotisations), puis moins l'impôt au taux de l'année de reprise.
 
-Deux hypothèses se choisissent : la tranche d'impôt à la reprise de la trésorerie et celle à
-la sortie du PER (0 %, 11 % ou 30 %). Les rendements des placements ne sont pas comptés. Les
+Trois hypothèses se choisissent :
+
+- la tranche d'impôt à la reprise de la trésorerie (0 %, 11 % ou 30 %) ;
+- la tranche d'impôt à la sortie du PER (0 %, 11 % ou 30 %) ;
+- le **coût du blocage du PER** (0 %, 10 % ou 20 %, 10 % par défaut) : la part de sa valeur
+  retirée parce que l'argent reste indisponible jusqu'à la retraite, face à une assurance vie
+  disponible à tout moment.
+
+Sans ce coût, l'optimisation remplit le PER dès qu'il économise un peu plus d'impôt qu'il n'en
+coûtera à la sortie. Or l'économie baisse à mesure que le revenu imposable descend : avec le
+plafonnement du quotient familial, les premiers euros économisent 30 %, les suivants parfois
+11 % seulement. Avec un coût du blocage, seuls les versements qui économisent vraiment
+beaucoup restent sur le PER ; le reste va à l'épargne libre. La proposition indique l'économie
+moyenne du PER et celle de ses 1 000 derniers euros. Les rendements des placements ne sont pas comptés. Les
 allocations de l'année de reprise non plus : on suppose ce jour-là des revenus bas, sous le
 plafond.
 
