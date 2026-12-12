@@ -444,8 +444,28 @@ function GoalsCard({
             </>
           ) : (
             <Alert color="orange" mt="md">
-              Aucun partage ne garde à la fois le revenu nécessaire et la réserve : baisse l’un des
-              deux.
+              {(() => {
+                const s = comparison.strategies
+                const enough = s.filter((x) => x.enough)
+                if (enough.length === 0) {
+                  const most = Math.max(...s.map((x) => x.projection.available)) / 12
+                  return (
+                    <>
+                      Revenu nécessaire hors d’atteinte en {year} : même en te versant toute la marge,
+                      le foyer dispose au plus de <b>{euros(most)}</b> par mois sur l’année, pour{' '}
+                      {euros(comparison.needMonthly)} demandés. Baisse le revenu nécessaire.
+                    </>
+                  )
+                }
+                const months = Math.max(...enough.map((x) => x.reserveMonths ?? 0))
+                return (
+                  <>
+                    Réserve hors d’atteinte en {year} : avec {euros(comparison.needMonthly)} par mois,
+                    l’année met de côté environ <b>{decimal(months)} mois</b> de réserve, pour{' '}
+                    {goals.reserveMonths} demandés. Baisse la réserve ou le revenu nécessaire.
+                  </>
+                )
+              })()}
             </Alert>
           )}
           {eurl && (

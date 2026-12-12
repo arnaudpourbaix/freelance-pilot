@@ -370,6 +370,19 @@ describe('optimisation', () => {
     expect(b2.perSaving).toBe(0);
   });
 
+  it('trouve un partage tenable aussi en dosant le PER, même quand il est étroit', () => {
+    // Pour chaque niveau de revenu nécessaire et de réserve tenable avec les versements du
+    // foyer (aucun PER), le dosage du PER, qui peut descendre à 0, doit en trouver un aussi.
+    for (const needMonthly of [3_000, 4_000, 5_000, 6_000, 7_000])
+      for (let months = 1; months <= 24; months++) {
+        const goals = { caf: false, reserveMonths: months, needMonthly };
+        const fixed = compareStrategies(p, none, { ...goals, per: false });
+        if (fixed.best === null) break;
+        const dosed = compareStrategies(p, none, { ...goals, per: true });
+        expect({ needMonthly, months, best: dosed.best }).toEqual({ needMonthly, months, best: 'BEST' });
+      }
+  });
+
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {
     const a = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 3, needMonthly: 0 });
     expect(a.notes.map((x) => x.key)).toContain('RESERVE_NO_NEED');
