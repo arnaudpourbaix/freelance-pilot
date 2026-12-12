@@ -287,7 +287,11 @@ coûtera à la sortie. Or l'économie baisse à mesure que le revenu imposable d
 plafonnement du quotient familial, les premiers euros économisent 30 %, les suivants parfois
 11 % seulement. Avec un coût du blocage, seuls les versements qui économisent vraiment
 beaucoup restent sur le PER ; le reste va à l'épargne libre. La proposition indique l'économie
-moyenne du PER et celle de ses 1 000 derniers euros. Les rendements des placements ne sont pas comptés. Les
+moyenne du PER et celle de ses 1 000 derniers euros. Sans versement, elle indique ce
+qu'économiseraient les 1 000 premiers, et l'économie qu'il faudrait pour battre une épargne
+disponible : 1 − (1 − taux de sortie) × (1 − coût du blocage), soit 20 % avec 11 % et 10 %.
+Quand l'économie est à peu près la même pour chaque euro, le dosage est tout ou rien : tout le
+plafond si elle dépasse ce seuil, rien sinon. Les rendements des placements ne sont pas comptés. Les
 allocations de l'année de reprise non plus : on suppose ce jour-là des revenus bas, sous le
 plafond.
 

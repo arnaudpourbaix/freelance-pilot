@@ -360,6 +360,9 @@ export type Strategy = {
   /** Économie d'impôt des derniers euros versés (au plus 1 000) ; null sans versement. */
   perLastAmount: number
   perLastRate: number | null
+  /** Sans versement : économie d'impôt qu'auraient les premiers euros (au plus 1 000). */
+  perNextAmount: number
+  perNextRate: number | null
 }
 
 /** Objectifs cochés sur la page Optimisation. */

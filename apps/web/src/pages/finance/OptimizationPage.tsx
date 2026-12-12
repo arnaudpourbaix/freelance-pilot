@@ -249,6 +249,8 @@ function RateChoice({
       <SegmentedControl
         size="xs"
         data={data}
+        // Les segments ne montrent pas de main par défaut : on ne voit pas qu'ils se cliquent.
+        styles={{ label: { cursor: 'pointer' } }}
         value={String(value)}
         onChange={(v) => onChange(Number(v))}
       />
@@ -449,6 +451,20 @@ function GoalsCard({
                           </>
                         )}
                       </>
+                    ) : best.perNextRate !== null ? (
+                      (() => {
+                        const r = comparison.rates
+                        // Économie au-delà de laquelle un euro de PER bat une épargne disponible.
+                        const breakEven = 1 - (1 - r.retirement) * (1 - r.lock)
+                        return (
+                          <>
+                            Aucun versement : {euros(best.perNextAmount)} n’économiseraient que{' '}
+                            {Math.round(best.perNextRate * 100)} % d’impôt, il en faut plus de{' '}
+                            {Math.round(breakEven * 100)} % pour battre une épargne disponible (sortie
+                            à {Math.round(r.retirement * 100)} %, blocage à {Math.round(r.lock * 100)} %).
+                          </>
+                        )
+                      })()
                     ) : (
                       'Aucun versement'
                     )

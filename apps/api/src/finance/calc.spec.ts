@@ -400,13 +400,20 @@ describe('optimisation', () => {
   it('retire le coût du blocage à la valeur du PER et donne l’économie des derniers euros', () => {
     const levers = { ...none, perSelf: 5_000 };
     const r = projectYear(p, levers);
+    const r0 = projectYear(p, none);
     const v = finalValue(r, 0.46, { payout: 0.11, retirement: 0.11, lock: 0.2 });
     expect(v.per).toBeCloseTo(5_000 * 0.89 * 0.8, 6);
     const last = perLast(p, levers);
     expect(last.perLastAmount).toBe(1_000);
     const saved = projectYear(p, { ...levers, perSelf: 4_000 }).incomeTax - r.incomeTax;
     expect(last.perLastRate).toBeCloseTo(saved / 1_000, 9);
-    expect(perLast(p, none)).toEqual({ perLastAmount: 0, perLastRate: null });
+    const next = perLast(p, none);
+    expect(next.perLastRate).toBeNull();
+    expect(next.perNextAmount).toBe(1_000);
+    expect(next.perNextRate).toBeCloseTo(
+      (r0.incomeTax - projectYear(p, { ...none, perSelf: 1_000 }).incomeTax) / 1_000,
+      9,
+    );
     // Un blocage coûteux fait verser moins sur le PER.
     const goals = { per: true, caf: false, reserveMonths: 0, needMonthly: 4_000 };
     const per = (lockRate: number) => {

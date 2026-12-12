@@ -939,6 +939,8 @@ export class FinanceService {
             perSaving: round2(x.perSaving),
             perLastAmount: x.perLastAmount,
             perLastRate: x.perLastRate === null ? null : Math.round(x.perLastRate * 1000) / 1000,
+            perNextAmount: x.perNextAmount,
+            perNextRate: x.perNextRate === null ? null : Math.round(x.perNextRate * 1000) / 1000,
           })),
         };
       })(),

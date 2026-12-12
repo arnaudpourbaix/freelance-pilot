@@ -646,12 +646,25 @@ export function finalValue(
  */
 export function perLast(p: ProjectionInput, l: Levers) {
   const per = l.perSelf + l.perPartner;
-  if (per <= 0) return { perLastAmount: 0, perLastRate: null };
+  if (per <= 0) {
+    // Sans versement : économie qu'auraient les premiers euros (1 000, ou le plafond).
+    const amount = p.perCeiling === null ? 1_000 : Math.min(1_000, p.perCeiling);
+    const saved =
+      amount > 0
+        ? projectYear(p, l).incomeTax - projectYear(p, { ...l, perSelf: amount }).incomeTax
+        : 0;
+    return {
+      perLastAmount: 0,
+      perLastRate: null,
+      perNextAmount: amount,
+      perNextRate: amount > 0 ? saved / amount : null,
+    };
+  }
   const amount = Math.min(1_000, per);
   const lower = { ...l, perSelf: Math.max(0, l.perSelf - amount) };
   lower.perPartner = l.perPartner - Math.max(0, amount - l.perSelf);
   const saved = projectYear(p, lower).incomeTax - projectYear(p, l).incomeTax;
-  return { perLastAmount: amount, perLastRate: saved / amount };
+  return { perLastAmount: amount, perLastRate: saved / amount, perNextAmount: 0, perNextRate: null };
 }
 
 export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'BEST';
