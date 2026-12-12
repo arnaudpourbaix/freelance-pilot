@@ -717,7 +717,9 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     }
     const found = best as { r: number; t: number } | null;
     if (found !== null) out.push({ key: 'BEST', ...at(found.r, found.t) });
-    else if (target > 0) notes.push({ key: 'RESERVE_IMPOSSIBLE', target });
+    // Revenu nécessaire hors d'atteinte : la réserve ne se pose pas, NEED_SHORT l'explique.
+    else if (target > 0 && !notes.some((x) => x.key === 'NEED_SHORT'))
+      notes.push({ key: 'RESERVE_IMPOSSIBLE', target });
   }
   const feasible = out.filter((x) => x.enough && x.reserveOk);
   const top = feasible.length

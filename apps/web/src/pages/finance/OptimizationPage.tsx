@@ -274,6 +274,10 @@ function GoalsCard({
     : 0
   // La requête porte les objectifs demandés : sa réponse est la bonne comparaison.
   const best = comparison?.strategies.find((x) => x.key === comparison.best) ?? null
+  // Sans partage tenable, l'alerte dit ce qui bloque et de combien : pas de doublon.
+  const notes = (comparison?.notes ?? []).filter(
+    (n) => best !== null || (n.key !== 'NEED_SHORT' && n.key !== 'RESERVE_IMPOSSIBLE'),
+  )
   return (
     <Card withBorder>
       <Title order={4}>Objectifs</Title>
@@ -372,9 +376,9 @@ function GoalsCard({
       </Stack>
       {comparison && (
         <>
-          {comparison.notes.length > 0 && (
+          {notes.length > 0 && (
             <List size="sm" mt="md" spacing={4}>
-              {comparison.notes.map((st, i) => (
+              {notes.map((st, i) => (
                 <List.Item key={i}>{stepText(st, year + 2)}</List.Item>
               ))}
             </List>
@@ -453,7 +457,8 @@ function GoalsCard({
                     <>
                       Revenu nécessaire hors d’atteinte en {year} : même en te versant toute la marge,
                       le foyer dispose au plus de <b>{euros(most)}</b> par mois sur l’année, pour{' '}
-                      {euros(comparison.needMonthly)} demandés. Baisse le revenu nécessaire.
+                      {euros(comparison.needMonthly)} demandés dans « Revenu nécessaire pour vivre ». Baisse-le
+                      ou décoche-le : le PER n’y est pour rien.
                     </>
                   )
                 }
