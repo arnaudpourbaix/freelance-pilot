@@ -264,6 +264,7 @@ function GoalsCard({
     payoutRate: goals.payoutRate,
     retirementRate: goals.retirementRate,
     lockRate: goals.lockRate,
+    cafMargin: goals.cafMargin,
   }
   const comparison = result?.comparison ?? null
   const bestTotal = comparison
@@ -296,6 +297,27 @@ function GoalsCard({
           disabled={!eurl}
           onChange={(e) => set({ caf: e.currentTarget.checked })}
         />
+        <Group gap="sm" align="center" ml={32} mt={-4}>
+          <Text size="sm">avec une marge de sécurité de</Text>
+          <NumberInput
+            w={110}
+            size="xs"
+            value={goals.cafMargin}
+            disabled={!eurl}
+            onChange={(v) => set({ cafMargin: Math.max(0, Math.round(num(v))) })}
+            min={0}
+            max={50_000}
+            step={500}
+            allowNegative={false}
+            allowDecimal={false}
+            thousandSeparator=" "
+            suffix=" €"
+          />
+          <Text size="xs" c="dimmed">
+            sous le plafond, contre une erreur d’estimation (jours, cotisations, charges). Au-delà du
+            plafond, chaque euro de ressources coûte environ 1 € d’allocations.
+          </Text>
+        </Group>
         <Group gap="sm" align="center">
           <Checkbox
             label="Garder une réserve d’intercontrat de"
@@ -660,7 +682,8 @@ export function OptimizationPage() {
 
   // Bénéfice à laisser dans l'EURL pour ramener les ressources CAF au plafond (estimation :
   // 1 € laissé retire 1 / (1 + taux) de rémunération, dont 90 % compte pour la CAF).
-  const excess = b.cafTier1 === null ? 0 : sc.cafResources - b.cafTier1
+  // Plafond visé : le premier plafond moins la marge de sécurité des objectifs.
+  const excess = b.cafTier1 === null ? 0 : sc.cafResources - (b.cafTier1 - goals.cafMargin)
   const ratio = cur.remuneration > 0 ? (cur.margin - cur.retained) / cur.remuneration : 1.46
   const toCeiling = excess > 0 ? Math.ceil(((excess / 0.9) * ratio) / 100) * 100 : 0
 
@@ -869,7 +892,8 @@ export function OptimizationPage() {
                     mt="xs"
                     onClick={() => set({ retainedProfit: Math.min(Math.floor(cur.margin), l.retainedProfit + toCeiling) })}
                   >
-                    Repasser sous le plafond CAF (≈ {euros(toCeiling)} de plus)
+                    Repasser sous le plafond CAF{goals.cafMargin > 0 ? `, marge de ${euros(goals.cafMargin)} comprise` : ''} (≈{' '}
+                    {euros(toCeiling)} de plus)
                   </Button>
                 )}
                 <Text size="xs" c="dimmed" mt={4}>

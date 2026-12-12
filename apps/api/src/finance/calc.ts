@@ -507,7 +507,23 @@ export type Goals = {
    * à une épargne disponible (assurance vie). 0 : bloqué ou non, c'est pareil.
    */
   lockRate?: number;
+  /**
+   * Marge de sécurité sous le premier plafond CAF, en euros de ressources : les décisions
+   * (objectif CAF, meilleur dosage) visent le plafond moins cette marge, pour absorber une
+   * erreur d'estimation (jours, cotisations, charges). 0 : viser le plafond exact.
+   */
+  cafMargin?: number;
 };
+
+/** Plafonds CAF abaissés de la marge de sécurité, pour décider ; les montants restent réels. */
+function withCafMargin(p: ProjectionInput, margin: number): ProjectionInput {
+  const c = p.caf?.ceilings;
+  if (!c || margin <= 0) return p;
+  return {
+    ...p,
+    caf: { ...p.caf!, ceilings: { tier1: c.tier1 - margin, tier2: c.tier2 - margin } },
+  };
+}
 
 export type OptimizationStep =
   | { key: 'PER'; amount: number }
@@ -693,7 +709,9 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   // continuent : la réserve ne couvre que ce qui manque pour atteindre le nécessaire.
   const gap = Math.max(0, needMonthly - p.partnerIncome / 12 - (p.received ?? 0) / 12);
   const target = need > 0 ? gap * goals.reserveMonths : 0;
-  const o = optimize(p, current, { per: goals.per, caf: goals.caf, reserveMonths: 0, needMonthly });
+  // Décisions prises avec la marge de sécurité CAF ; chiffres affichés avec les vrais plafonds.
+  const safe = withCafMargin(p, goals.cafMargin ?? 0);
+  const o = optimize(safe, current, { per: goals.per, caf: goals.caf, reserveMonths: 0, needMonthly });
   const notes: OptimizationStep[] = o.steps.filter(
     (x) => !['PER', 'CAF', 'NEED', 'NEED_LIMITS'].includes(x.key),
   );
@@ -712,9 +730,9 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     const perPartner = Math.min(current.perPartner, total);
     return { perPartner, perSelf: total - perPartner };
   };
-  const at = (retainedProfit: number, perTotal = perNow) => {
+  const at = (retainedProfit: number, perTotal = perNow, pp = p) => {
     const levers = { ...withPer, ...(perTotal === perNow ? {} : perOf(perTotal)), retainedProfit };
-    const projection = projectYear(p, levers);
+    const projection = projectYear(pp, levers);
     const value = finalValue(projection, p.socialRate, rates);
     const enough = need <= 0 || projection.available >= need - 0.5;
     const savings = need > 0 ? Math.max(0, projection.available - need) : 0;
@@ -739,7 +757,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const out: Row[] = [{ key: 'ALL_PAID', ...at(0) }];
   if (eurl) {
     const only = (g: Partial<Goals>) =>
-      optimize(p, withPer, { per: false, caf: false, reserveMonths: 0, ...g }).levers
+      optimize(safe, withPer, { per: false, caf: false, reserveMonths: 0, ...g }).levers
         .retainedProfit;
     if (need > 0) out.push({ key: 'NEED', ...at(only({ needMonthly })) });
     if (goals.caf) out.push({ key: 'CAF', ...at(only({ caf: true })) });
@@ -762,7 +780,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     const scan = (r: [number, number], t: [number, number], rs: number, ts: number) => {
       for (const ri of points(r[0], r[1], rs, 0, margin))
         for (const ti of points(t[0], t[1], ts, perRange.min, perRange.max)) {
-          const x = at(ri, ti);
+          const x = at(ri, ti, safe);
           if (!x.enough || !x.reserveOk) continue;
           if (x.value.total > bestValue + 0.5) {
             bestValue = x.value.total;

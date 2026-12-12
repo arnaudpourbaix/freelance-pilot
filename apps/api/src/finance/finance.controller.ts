@@ -166,6 +166,8 @@ class GoalsBody {
   @IsOptional() @IsNumber() @Min(0) @Max(0.45) retirementRate?: number;
   /** Coût du blocage du PER (part de sa valeur retirée face à une épargne disponible). */
   @IsOptional() @IsNumber() @Min(0) @Max(0.5) lockRate?: number;
+  /** Marge de sécurité sous le plafond CAF, en euros de ressources. */
+  @IsOptional() @IsInt() @Min(0) @Max(50_000) cafMargin?: number;
 }
 
 /** Leviers d'un scénario d'optimisation (montants annuels en euros). */

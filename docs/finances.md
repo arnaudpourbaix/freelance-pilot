@@ -68,7 +68,7 @@ Pour l'année choisie :
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
 | Revenu net | revenu du foyer − impôt + allocations familiales |
 
-La carte **Chaque mois**, en tête de la synthèse, traduit le foyer de l'année en virements :
+La carte **Chaque mois**, en tête de la synthèse (le plafond CAF vient après les revenus), traduit le foyer de l'année en virements :
 
 | Ligne | Calcul |
 |---|---|
@@ -237,7 +237,13 @@ gardées dans le navigateur :
   retraite, mais il réduit le disponible de l'année. Le montant retenu garde donc le revenu
   nécessaire et la réserve. Sans l'objectif, les versements du foyer restent tels quels.
 - **Allocations au taux plein** : l'EURL garde le plus petit bénéfice qui ramène les
-  ressources CAF sous le premier plafond.
+  ressources CAF sous le premier plafond, moins une **marge de sécurité** (1 000 € par
+  défaut, réglable à côté de la case). Dépasser le plafond n'a pas d'effet couperet : grâce
+  au complément dégressif, chaque euro de ressources au-delà retire environ 1 € d'allocations
+  sur l'année. Mais une erreur d'estimation (jours facturés, taux de cotisations réel,
+  charges) se paie euro pour euro : la marge l'absorbe. Elle vaut aussi pour le meilleur
+  dosage et pour le bouton « Repasser sous le plafond CAF » ; les allocations affichées
+  restent calculées avec les vrais plafonds.
 - **Réserve d'intercontrat** : N mois de revenu nécessaire, constitués au choix par
   l'**épargne personnelle** de l'année (le surplus au-delà du nécessaire, compté euro pour
   euro) et par la **trésorerie de l'EURL**. Celle-ci compte pour ce qu'elle donnera une fois

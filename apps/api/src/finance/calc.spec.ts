@@ -424,6 +424,22 @@ describe('optimisation', () => {
     expect(per(0.5)).toBeLessThanOrEqual(per(0));
   });
 
+  it('garde une marge de sécurité sous le plafond CAF', () => {
+    const goals = { per: false, caf: true, reserveMonths: 0, needMonthly: 0 };
+    const caf = (cafMargin: number) =>
+      compareStrategies(p, none, { ...goals, cafMargin }).strategies.find((x) => x.key === 'CAF')!;
+    expect(caf(0).projection.cafResources).toBeGreaterThan(80_000 - 2);
+    const safe = caf(2_000);
+    expect(safe.projection.cafResources).toBeLessThanOrEqual(78_000);
+    expect(safe.projection.cafResources).toBeGreaterThan(78_000 - 2);
+    // Les allocations affichées restent celles des vrais plafonds (taux plein).
+    expect(safe.projection.allowances).toBe(700 * 12);
+    const best = compareStrategies(p, none, { ...goals, cafMargin: 2_000 }).strategies.find(
+      (x) => x.key === 'BEST',
+    )!;
+    expect(best.projection.cafResources <= 78_000 || best.projection.cafResources > 80_000).toBe(true);
+  });
+
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {
     const a = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 3, needMonthly: 0 });
     expect(a.notes.map((x) => x.key)).toContain('RESERVE_NO_NEED');

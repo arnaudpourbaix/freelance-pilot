@@ -580,11 +580,11 @@ export function FinanceSummaryPage() {
             </Alert>
           )}
           <PlanCard s={data} />
-          <CafCard s={data} />
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             <IncomeCard s={data} />
             <MonthsCard s={data} />
           </SimpleGrid>
+          <CafCard s={data} />
           <Text size="xs" c="dimmed">
             Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
             <Anchor component={Link} to="/finances/calendrier" size="xs">

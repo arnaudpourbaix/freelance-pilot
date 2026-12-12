@@ -12,6 +12,7 @@ export const DEFAULT_GOALS: StoredGoals = {
   payoutRate: 0.11,
   retirementRate: 0.11,
   lockRate: 0.1,
+  cafMargin: 1_000,
 }
 
 /** Objectifs de la page, gardés dans le navigateur. */

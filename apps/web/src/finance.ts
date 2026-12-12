@@ -376,6 +376,8 @@ export type Goals = {
   retirementRate: number
   /** Coût du blocage du PER face à une épargne disponible. */
   lockRate: number
+  /** Marge de sécurité sous le plafond CAF, en euros de ressources. */
+  cafMargin: number
 }
 
 export type OptimizationStep =
