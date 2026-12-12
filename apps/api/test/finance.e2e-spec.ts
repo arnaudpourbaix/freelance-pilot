@@ -68,6 +68,7 @@ const HOUSEHOLD = {
   selfEmployedIncome: null,
   taxReductions: 0,
   perCeiling: null,
+  perCeilingPartner: null,
   retainedProfit: 0,
 };
 

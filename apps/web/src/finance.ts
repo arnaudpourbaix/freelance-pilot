@@ -52,8 +52,9 @@ export type Household = {
   selfEmployedIncome: number | null
   /** Réductions et crédits d'impôt (dons, scolarité…). */
   taxReductions: number
-  /** Plafond PER disponible du foyer (avis d'impôt de l'année) ; null : inconnu. */
+  /** Plafonds PER disponibles, toi et conjoint (avis d'impôt de l'année) ; null : inconnu. */
   perCeiling: number | null
+  perCeilingPartner: number | null
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
 }

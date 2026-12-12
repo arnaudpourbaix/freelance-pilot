@@ -61,8 +61,16 @@ export type HouseholdInput = {
   selfEmployedIncome?: number | null;
   taxReductions?: number;
   perCeiling?: number | null;
+  perCeilingPartner?: number | null;
   retainedProfit?: number;
 };
+
+/** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
+function householdPerCeiling(h: { perCeiling: number | null; perCeilingPartner: number | null }) {
+  return h.perCeiling === null && h.perCeilingPartner === null
+    ? null
+    : (h.perCeiling ?? 0) + (h.perCeilingPartner ?? 0);
+}
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */
 export type FinanceAlert = {
@@ -809,7 +817,7 @@ export class FinanceService {
         cafP && cafP.value.monthly !== null
           ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
           : null,
-      perCeiling: household.perCeiling,
+      perCeiling: householdPerCeiling(household),
       received: received.available ? received.annual : 0,
     };
     const currentLevers: Levers = {
@@ -850,7 +858,7 @@ export class FinanceService {
       received: received.available ? round2(received.annual) : null,
       ceilingsYear: cafP?.year ?? null,
       cafTier1: input.caf?.ceilings?.tier1 ?? null,
-      perCeiling: household.perCeiling,
+      perCeiling: householdPerCeiling(household),
       currentLevers,
       current: round(projectYear(input, currentLevers)),
       scenario: round(projectYear(input, levers)),

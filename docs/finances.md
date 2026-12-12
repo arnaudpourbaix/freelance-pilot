@@ -360,8 +360,11 @@ Sous chaque carte, les autres années saisies permettent de passer de l'une à l
 | Foyer (conjoint, parts, enfants, PER, plafond PER, bénéfice laissé dans l'EURL) | des revenus | 31 janvier | fiches de paie, déclaration, avis d'impôt |
 
 **Plafond PER disponible** : sur l'avis d'impôt de l'année (revenus N − 1), « plafond pour les
-cotisations versées en N », celui du déclarant et celui du conjoint additionnés. Il sert à la
-page Optimisation, qui signale les versements au-delà (non déductibles).
+cotisations versées en N », la dernière ligne du cadre « plafond épargne retraite ». L'avis en
+donne un par déclarant (Déclar. 1, Déclar. 2) : chacun se saisit dans son champ, et la page
+Optimisation utilise leur somme, le plafond du foyer (mutualisé par la case 6QR). Les lignes
+« plafond total » et « après mutualisation » de l'avis portent sur l'année précédente, déjà
+passée : elles ne servent pas. Elle signale les versements au-delà (non déductibles).
 
 **Bénéfice laissé dans l'EURL** : part de la marge non versée en rémunération. La synthèse la
 retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par

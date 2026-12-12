@@ -571,9 +571,11 @@ model Household {
   selfEmployedIncome Int?
   /// Réductions et crédits d'impôt de l'année (dons, frais de scolarité…), en euros.
   taxReductions Int     @default(0)
-  /// Plafond de déduction PER disponible du foyer (déclarant et conjoint), indiqué sur
-  /// l'avis d'impôt de l'année (revenus N − 1). Null : inconnu, pas de contrôle.
+  /// Plafond de déduction PER disponible du déclarant, indiqué sur l'avis d'impôt de
+  /// l'année (revenus N − 1). Null : inconnu. Le plafond du foyer est la somme des deux.
   perCeiling    Int?
+  /// Plafond de déduction PER disponible du conjoint (même avis). Null : inconnu.
+  perCeilingPartner Int?
   /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
   /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
   retainedProfit Int    @default(0)

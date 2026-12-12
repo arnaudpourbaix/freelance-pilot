@@ -949,16 +949,35 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
           </Text>
         </div>
-        <NumberInput
-          label="Plafond PER disponible du foyer"
-          description={`« Plafond pour les cotisations versées en ${h.year} » de l’avis d’impôt ${h.year} (revenus ${h.year - 1}), toi et conjoint additionnés. Vide : inconnu, la page Optimisation ne contrôle pas le plafond.`}
-          value={h.perCeiling ?? ''}
-          onChange={(v) => set({ perCeiling: v === '' ? null : num(v) })}
-          min={0}
-          allowNegative={false}
-          thousandSeparator=" "
-          suffix=" €"
-        />
+        <div>
+          <SimpleGrid cols={2}>
+            <NumberInput
+              label="Plafond PER disponible : toi"
+              value={h.perCeiling ?? ''}
+              onChange={(v) => set({ perCeiling: v === '' ? null : num(v) })}
+              min={0}
+              allowNegative={false}
+              thousandSeparator=" "
+              suffix=" €"
+            />
+            <NumberInput
+              label="Plafond PER disponible : conjoint"
+              value={h.perCeilingPartner ?? ''}
+              onChange={(v) => set({ perCeilingPartner: v === '' ? null : num(v) })}
+              min={0}
+              allowNegative={false}
+              thousandSeparator=" "
+              suffix=" €"
+            />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed" mt={4}>
+            Avis d’impôt {h.year} (revenus {h.year - 1}), cadre « plafond épargne retraite » :
+            dernière ligne, « Plafond pour les cotisations versées en {h.year} », colonnes Déclar. 1
+            et Déclar. 2. Les lignes « après mutualisation » portent sur l’année précédente. Avec la
+            mutualisation (case 6QR), le foyer peut déduire jusqu’à la somme des deux. Vides :
+            inconnus, la page Optimisation ne contrôle pas le plafond.
+          </Text>
+        </div>
         {h.selfEmployedIncome === null && (
           <Amount
             label="Bénéfice laissé dans l’EURL"
@@ -999,6 +1018,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   selfEmployedIncome: null,
   taxReductions: 0,
   perCeiling: null,
+  perCeilingPartner: null,
   retainedProfit: 0,
 }
 
@@ -1046,7 +1066,12 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             ['Enfants à charge (CAF)', h.cafChildren],
             ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
             ['PER retenu', `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)}`],
-            ['Plafond PER disponible', h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)],
+            [
+              'Plafond PER disponible',
+              h.perCeiling == null && h.perCeilingPartner == null
+                ? 'non saisi'
+                : `toi ${h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)} · conjoint ${h.perCeilingPartner == null ? 'non saisi' : euros(h.perCeilingPartner)} · foyer ${euros((h.perCeiling ?? 0) + (h.perCeilingPartner ?? 0))}`,
+            ],
             ...(h.selfEmployedIncome === null
               ? [['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)] as [string, ReactNode]]
               : []),

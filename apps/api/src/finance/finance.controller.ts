@@ -126,12 +126,19 @@ class HouseholdBody {
   @Max(1_000_000)
   taxReductions?: number;
 
-  /** Plafond PER disponible du foyer (avis d'impôt) ; null : inconnu. */
+  /** Plafond PER disponible du déclarant (avis d'impôt) ; null : inconnu. */
   @IsOptional()
   @IsInt({ message: 'Le plafond PER est un nombre entier d’euros' })
   @Min(0)
   @Max(1_000_000)
   perCeiling?: number | null;
+
+  /** Plafond PER disponible du conjoint (avis d'impôt) ; null : inconnu. */
+  @IsOptional()
+  @IsInt({ message: 'Le plafond PER du conjoint est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  perCeilingPartner?: number | null;
 
   /** Bénéfice laissé dans l'EURL (avant IS). */
   @IsOptional()
