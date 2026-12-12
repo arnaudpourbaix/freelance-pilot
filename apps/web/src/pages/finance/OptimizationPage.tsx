@@ -796,6 +796,19 @@ export function OptimizationPage() {
                     </Anchor>{' '}
                     (avis d’impôt {year}).
                   </>
+                ) : b.perCeilingEstimate ? (
+                  <>
+                    Plafond <b>estimé</b> : {euros(b.perCeilingEstimate.total)}, soit{' '}
+                    {b.perCeilingEstimate.carryKnown
+                      ? `${euros(b.perCeilingEstimate.carry)} de reste du plafond ${b.perCeilingEstimate.fromYear} non versé, plus `
+                      : `(plafond ${b.perCeilingEstimate.fromYear} non saisi, son reste n’est pas compté) `}
+                    {euros(b.perCeilingEstimate.fresh)} pour 10 % des revenus {b.perCeilingEstimate.fromYear}.
+                    Remplace-le par celui de l’avis d’impôt {year} dans le{' '}
+                    <Anchor component={Link} to="/finances/parametres" size="xs">
+                      foyer
+                    </Anchor>{' '}
+                    dès qu’il arrive.
+                  </>
                 ) : (
                   <>Plafond disponible du foyer : {euros(b.perCeiling)}.</>
                 )}

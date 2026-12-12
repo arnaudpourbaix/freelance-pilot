@@ -308,6 +308,14 @@ export type Simulation =
       ceilingsYear: number | null
       cafTier1: number | null
       perCeiling: number | null
+      /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
+      perCeilingEstimate: {
+        fromYear: number
+        carry: number
+        fresh: number
+        total: number
+        carryKnown: boolean
+      } | null
       currentLevers: Levers
       current: Projection
       scenario: Projection

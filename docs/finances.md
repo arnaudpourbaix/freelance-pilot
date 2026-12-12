@@ -364,7 +364,17 @@ cotisations versées en N », la dernière ligne du cadre « plafond épargne re
 donne un par déclarant (Déclar. 1, Déclar. 2) : chacun se saisit dans son champ, et la page
 Optimisation utilise leur somme, le plafond du foyer (mutualisé par la case 6QR). Les lignes
 « plafond total » et « après mutualisation » de l'avis portent sur l'année précédente, déjà
-passée : elles ne servent pas. Elle signale les versements au-delà (non déductibles).
+passée : elles ne servent pas.
+
+Tant que l'avis de l'année n'est pas arrivé, laisse ces champs vides : la page Optimisation
+**estime** le plafond d'après le foyer de l'année précédente, comme le fait l'administration :
+
+- le reste du plafond de N − 1, une fois les versements de N − 1 déduits (s'il est saisi) ;
+- plus, pour chaque déclarant, 10 % de ses revenus d'activité de N − 1 après l'abattement de
+  10 %, au moins 10 % et au plus 80 % du PASS de N − 1 (48 060 € en 2026).
+
+L'estimation est signalée sous le PER, avec son détail. Elle demande le foyer, le barème et,
+en EURL, les cotisations et les charges de N − 1. Elle signale les versements au-delà (non déductibles).
 
 **Bénéfice laissé dans l'EURL** : part de la marge non versée en rémunération. La synthèse la
 retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par

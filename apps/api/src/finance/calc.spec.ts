@@ -5,6 +5,8 @@ import {
   cafTradeoff,
   corporateTax,
   compareStrategies,
+  estimatePerCeiling,
+  passOf,
   optimize,
   projectYear,
   taxBreaks,
@@ -381,6 +383,16 @@ describe('optimisation', () => {
         const dosed = compareStrategies(p, none, { ...goals, per: true });
         expect({ needMonthly, months, best: dosed.best }).toEqual({ needMonthly, months, best: 'BEST' });
       }
+  });
+
+  it('estime le plafond PER : report de N − 1 et 10 % des revenus, bornés par le PASS', () => {
+    const e = estimatePerCeiling({ previousCeiling: 12_000, previousPer: 2_000, incomes: [60_000, 10_000], pass: 48_000 });
+    // Report 10 000 ; toi 6 000 ; conjoint 1 000 relevé au minimum de 4 800.
+    expect(e).toEqual({ carry: 10_000, fresh: 10_800, total: 20_800, carryKnown: true });
+    const big = estimatePerCeiling({ previousCeiling: null, previousPer: 0, incomes: [500_000], pass: 48_000 });
+    expect(big).toEqual({ carry: 0, fresh: 38_400, total: 38_400, carryKnown: false });
+    expect(passOf(2026)).toBe(48_060);
+    expect(passOf(2030)).toBe(48_060);
   });
 
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {

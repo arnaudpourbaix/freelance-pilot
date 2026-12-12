@@ -388,6 +388,39 @@ export type Levers = TaxBreakInput & {
   otherReductions: number;
 };
 
+/** Plafond annuel de la sécurité sociale (PASS) ; pour une année non listée, le plus proche avant. */
+export const PASS: Record<number, number> = { 2023: 43_992, 2024: 46_368, 2025: 47_100, 2026: 48_060 };
+export function passOf(year: number) {
+  const years = Object.keys(PASS).map(Number).sort((a, b) => a - b);
+  return years.reduce((v, y) => (y <= year ? PASS[y] : v), PASS[years[0]]);
+}
+
+/**
+ * Estimation du plafond PER du foyer pour N, tant que l'avis de N n'est pas arrivé :
+ * - le reste du plafond de N − 1, une fois ses versements déduits (report) ;
+ * - pour chaque déclarant, 10 % de ses revenus d'activité de N − 1 (après abattement de
+ *   10 %), au moins 10 % et au plus 80 % du PASS de N − 1.
+ */
+export function estimatePerCeiling(o: {
+  previousCeiling: number | null;
+  previousPer: number;
+  incomes: number[];
+  pass: number;
+}) {
+  const carry = o.previousCeiling === null ? 0 : Math.max(0, o.previousCeiling - o.previousPer);
+  const fresh = o.incomes.reduce(
+    (s, i) => s + Math.min(0.8 * o.pass, Math.max(0.1 * o.pass, 0.1 * i)),
+    0,
+  );
+  return {
+    carry: Math.round(carry),
+    fresh: Math.round(fresh),
+    total: Math.round(carry + fresh),
+    /** Plafond de N − 1 inconnu : le report n'est pas compté. */
+    carryKnown: o.previousCeiling !== null,
+  };
+}
+
 /**
  * Projection d'une année pour un jeu de leviers : rémunération, IS, impôt sur le
  * revenu, ressources CAF et allocations de N + 2, revenu disponible du foyer et sommes

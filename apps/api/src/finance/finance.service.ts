@@ -24,6 +24,9 @@ import {
   isWeekend,
   maxRevenueUnder,
   remuneration,
+  allowanceOf,
+  estimatePerCeiling,
+  passOf,
 } from './calc.js';
 import {
   DEFAULT_PARAMETERS,
@@ -752,6 +755,37 @@ export class FinanceService {
     };
   }
 
+  /**
+   * Plafond PER estimé pour l'année, d'après le foyer de N − 1 (report de son plafond et
+   * 10 % de ses revenus d'activité) ; null sans foyer, barème ou rémunération de N − 1.
+   */
+  private async perCeilingEstimate(userId: number, year: number, now: Date) {
+    const previous = year - 1;
+    const [past, taxP] = await Promise.all([
+      this.prisma.household.findUnique({ where: { userId_year: { userId, year: previous } } }),
+      this.parameter(userId, 'TAX', previous, now),
+    ]);
+    if (!past || !taxP) return null;
+    const own =
+      past.selfEmployedIncome ??
+      (await this.remunerationOf(userId, previous, now, past.retainedProfit));
+    if (own === null) return null;
+    const net = (salary: number) => salary - allowanceOf(salary, taxP.value.allowance);
+    const incomes = [
+      past.selfEmployedIncome !== null ? own : net(own),
+      ...(past.couple ? [net(past.partnerIncome)] : []),
+    ];
+    return {
+      fromYear: previous,
+      ...estimatePerCeiling({
+        previousCeiling: householdPerCeiling(past),
+        previousPer: past.perSelf + past.perPartner,
+        incomes,
+        pass: passOf(previous),
+      }),
+    };
+  }
+
   /** Foyer saisi pour l'année, sinon rien. */
   private async household(userId: number, year: number) {
     const row = await this.prisma.household.findUnique({
@@ -793,6 +827,12 @@ export class FinanceService {
       now,
     );
     const selfEmployed = household?.selfEmployedIncome ?? null;
+    // Plafond PER de l'année inconnu (avis pas encore reçu) : estimé d'après N − 1.
+    const perEstimate =
+      household && householdPerCeiling(household) === null
+        ? await this.perCeilingEstimate(userId, year, now)
+        : null;
+    const perCeiling = household ? (householdPerCeiling(household) ?? perEstimate?.total ?? null) : null;
     const missing = [
       ...(household ? [] : ['HOUSEHOLD' as const]),
       ...(taxP ? [] : ['TAX' as const]),
@@ -817,7 +857,7 @@ export class FinanceService {
         cafP && cafP.value.monthly !== null
           ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
           : null,
-      perCeiling: householdPerCeiling(household),
+      perCeiling,
       received: received.available ? received.annual : 0,
     };
     const currentLevers: Levers = {
@@ -858,7 +898,9 @@ export class FinanceService {
       received: received.available ? round2(received.annual) : null,
       ceilingsYear: cafP?.year ?? null,
       cafTier1: input.caf?.ceilings?.tier1 ?? null,
-      perCeiling: householdPerCeiling(household),
+      perCeiling,
+      /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
+      perCeilingEstimate: perEstimate,
       currentLevers,
       current: round(projectYear(input, currentLevers)),
       scenario: round(projectYear(input, levers)),
