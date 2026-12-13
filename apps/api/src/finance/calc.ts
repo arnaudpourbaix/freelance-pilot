@@ -100,6 +100,99 @@ export function corporateTax(profit: number) {
   );
 }
 
+/** IS d'un exercice au-delà duquel l'exercice suivant paie des acomptes trimestriels. */
+export const IS_INSTALLMENT_THRESHOLD = 3_000;
+/** Mois des acomptes d'IS (le 15) et du solde de l'exercice précédent (15 mai, exercice civil). */
+export const IS_INSTALLMENT_MONTHS = [3, 6, 9, 12];
+export const IS_BALANCE_MONTH = 5;
+
+/** Acomptes d'IS payés pendant un exercice : un quart de l'IS du précédent, s'il dépasse le seuil. */
+export const isInstallments = (previousTax: number) =>
+  previousTax > IS_INSTALLMENT_THRESHOLD ? previousTax : 0;
+
+export type CashMonth = {
+  month: number;
+  /** Factures encaissées dans le mois. */
+  receipts: number;
+  charges: number;
+  /** Rémunération versée au gérant (hors PER payé par l'EURL). */
+  pay: number;
+  companyPer: number;
+  contributions: number;
+  /** Acomptes d'IS, et solde de l'exercice précédent en mai (négatif : remboursement). */
+  corporateTax: number;
+  /** Encaissements moins décaissements du mois. */
+  flow: number;
+  /** Solde du compte en fin de mois. */
+  balance: number;
+};
+
+/**
+ * Trésorerie de l'EURL mois par mois sur un exercice civil. Le travail d'un mois est
+ * facturé le 1er du mois suivant et encaissé paymentDays jours plus tard. Rémunération,
+ * cotisations et PER payé par l'EURL sont lissés sur 12 mois ; une charge sans mois est
+ * payée par douzièmes. IS : acomptes les 15 mars, juin, septembre et décembre (un quart
+ * de l'IS de N − 1 au-delà de 3 000 €), solde de N − 1 le 15 mai. Hors TVA.
+ */
+export function cashFlow(o: {
+  year: number;
+  openingCash: number;
+  /** Chiffre d'affaires HT par mois de travail, avec le délai de paiement du client. */
+  invoices: { year: number; month: number; amount: number; paymentDays: number }[];
+  charges: { amount: number; month?: number | null }[];
+  pay: number;
+  companyPer: number;
+  contributions: number;
+  /** IS de l'exercice, et des deux précédents (N − 1, N − 2). */
+  corporateTax: number;
+  corporateTaxPrevious: number;
+  corporateTaxBeforePrevious: number;
+}) {
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    month: i + 1,
+    receipts: 0,
+    charges: 0,
+    pay: o.pay / 12,
+    companyPer: o.companyPer / 12,
+    contributions: o.contributions / 12,
+    corporateTax: 0,
+  }));
+  /** Factures du travail de l'année encaissées après le 31 décembre. */
+  let receivables = 0;
+  for (const inv of o.invoices) {
+    // Le mois suivant le travail, le 1er (Date.UTC accepte le mois 12 : janvier suivant).
+    const cash = new Date(Date.UTC(inv.year, inv.month, 1) + inv.paymentDays * DAY_MS);
+    const y = cash.getUTCFullYear();
+    if (y === o.year) months[cash.getUTCMonth()].receipts += inv.amount;
+    else if (y > o.year && inv.year === o.year) receivables += inv.amount;
+  }
+  for (const c of o.charges) {
+    if (c.month) months[c.month - 1].charges += c.amount;
+    else for (const m of months) m.charges += c.amount / 12;
+  }
+  const installments = isInstallments(o.corporateTaxPrevious);
+  for (const m of IS_INSTALLMENT_MONTHS) months[m - 1].corporateTax += installments / 4;
+  // Solde de N − 1 : son IS moins les acomptes payés pendant N − 1 (sur l'IS de N − 2).
+  months[IS_BALANCE_MONTH - 1].corporateTax +=
+    o.corporateTaxPrevious - isInstallments(o.corporateTaxBeforePrevious);
+
+  let balance = o.openingCash;
+  const result: CashMonth[] = months.map((m) => {
+    const flow = m.receipts - m.charges - m.pay - m.companyPer - m.contributions - m.corporateTax;
+    balance += flow;
+    return { ...m, flow, balance };
+  });
+  const lowest = result.reduce((a, b) => (b.balance < a.balance ? b : a));
+  return {
+    months: result,
+    closing: balance,
+    lowest: { month: lowest.month, balance: lowest.balance },
+    receivables,
+    /** IS de l'exercice restant à payer au solde, le 15 mai suivant. */
+    corporateTaxDue: o.corporateTax - installments,
+  };
+}
+
 /** Abattement forfaitaire de 10 % d'un revenu, borné, sans dépasser le revenu. */
 export function allowanceOf(income: number, a: TaxValue['allowance']) {
   if (income <= 0) return 0;

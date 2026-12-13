@@ -74,6 +74,13 @@ class MissionBody {
   @IsString()
   @MaxLength(2000)
   notes: string | null = null;
+
+  /** Délai de paiement en jours, après une facture émise le 1er du mois suivant. */
+  @IsOptional()
+  @IsInt({ message: 'Le délai de paiement est un nombre entier de jours' })
+  @Min(0)
+  @Max(120, { message: 'Le délai de paiement ne dépasse pas 120 jours' })
+  paymentDays?: number;
 }
 
 class DayBody {
@@ -151,6 +158,13 @@ class HouseholdBody {
   @Min(0)
   @Max(10_000_000)
   retainedProfit?: number;
+
+  /** Solde du compte de l'EURL au 1er janvier ; null : inconnu. Peut être négatif. */
+  @IsOptional()
+  @IsInt({ message: 'Le solde de l’EURL est un nombre entier d’euros' })
+  @Min(-10_000_000)
+  @Max(10_000_000)
+  openingCash?: number | null;
 }
 
 const euroField = () => (target: object, key: string) => {
@@ -234,6 +248,11 @@ export class FinanceController {
   @Get('summary')
   summary(@UserId() userId: number, @Query() q: YearQuery) {
     return this.finance.summary(userId, q.year);
+  }
+
+  @Get('cashflow')
+  cashflow(@UserId() userId: number, @Query() q: YearQuery) {
+    return this.finance.cashflow(userId, q.year);
   }
 
   @Post('simulation')

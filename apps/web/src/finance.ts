@@ -12,6 +12,8 @@ export type Mission = {
   role: string | null
   clientSigner: string | null
   notes: string | null
+  /** Délai de paiement en jours, après une facture émise le 1er du mois suivant. */
+  paymentDays: number
 }
 export type MissionInput = Omit<Mission, 'id' | 'company'> & { companyId: number }
 
@@ -59,6 +61,8 @@ export type Household = {
   perSelfByCompany: boolean
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
+  /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */
+  openingCash: number | null
 }
 
 export type TaxValue = {
@@ -76,7 +80,9 @@ export type CafValue = {
 }
 export type Triple = [number, number, number]
 export type SocialValue = { rate: number }
-export type ChargesValue = { items: { label: string; amount: number }[] }
+/** Charge : montant annuel, payé en une fois le mois indiqué, sinon par douzièmes. */
+export type Charge = { label: string; amount: number; month?: number | null }
+export type ChargesValue = { items: Charge[] }
 
 export type ParameterValues = {
   TAX: TaxValue
@@ -111,7 +117,7 @@ export type FinanceSummary = {
     planned: { days: number; revenue: number }
     months: { month: number; days: number; revenue: number }[]
   }
-  charges: { year: number | null; items: { label: string; amount: number }[]; total: number }
+  charges: { year: number | null; items: Charge[]; total: number }
   social: { year: number | null; rate: number }
   margin: number
   /** Bénéfice laissé dans l'EURL, son IS et la trésorerie qui reste. */
@@ -245,6 +251,39 @@ export const useFinanceSummary = (year: number) =>
   useQuery({
     queryKey: [...KEY, 'summary', year],
     queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
+  })
+
+export type CashMonth = {
+  month: number
+  receipts: number
+  charges: number
+  pay: number
+  companyPer: number
+  contributions: number
+  corporateTax: number
+  flow: number
+  balance: number
+}
+
+export type CashFlow =
+  | { year: number; available: false; reason: 'SELF_EMPLOYED' | 'PAY' }
+  | {
+      year: number
+      available: true
+      openingCash: number | null
+      months: CashMonth[]
+      closing: number
+      lowest: { month: number; balance: number }
+      receivables: number
+      corporateTax: { current: number; previous: number; beforePrevious: number; due: number }
+      charges: Charge[]
+    }
+
+/** Trésorerie de l'EURL mois par mois sur l'exercice. */
+export const useCashFlow = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'cashflow', year],
+    queryFn: () => api.get<CashFlow>(`/finance/cashflow?year=${year}`),
   })
 
 /** Leviers d'un scénario d'optimisation (montants annuels). */
@@ -508,6 +547,7 @@ export function useFinanceMutations() {
           days?.map((d) => (d.date === day.date ? day : d)),
         )
         void qc.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+        void qc.invalidateQueries({ queryKey: [...KEY, 'cashflow'] })
         void qc.invalidateQueries({ queryKey: [...KEY, 'cra'] })
       },
       // Échec : le calendrier est rechargé tel qu'enregistré.

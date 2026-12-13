@@ -331,6 +331,40 @@ describe('Finances (e2e)', () => {
     ).toBe(true);
   });
 
+  it('simule la trésorerie de l’EURL mois par mois', async () => {
+    const missions = (await http().get('/finance/missions').expect(200)).body as {
+      paymentDays: number;
+    }[];
+    expect(missions.every((m) => m.paymentDays === 30)).toBe(true);
+    await http()
+      .put('/finance/parameters/CHARGES/2030')
+      .send({ value: { items: [{ label: 'Hiway', amount: 13_000 }, { label: 'CFE', amount: 703, month: 12 }] } })
+      .expect(204);
+    await http()
+      .put('/finance/parameters/CHARGES/2030')
+      .send({ value: { items: [{ label: 'CFE', amount: 703, month: 13 }] } })
+      .expect(400);
+    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, openingCash: 5_000 }).expect(204);
+
+    const c = (await http().get('/finance/cashflow?year=2030').expect(200)).body as {
+      available: true;
+      openingCash: number;
+      months: { receipts: number; charges: number; flow: number; balance: number }[];
+      closing: number;
+      receivables: number;
+    };
+    expect(c.available).toBe(true);
+    expect(c.openingCash).toBe(5_000);
+    expect(c.months).toHaveLength(12);
+    // Rien de travaillé en décembre 2029 : rien d'encaissé en janvier.
+    expect(c.months[0].receipts).toBe(0);
+    expect(c.months[11].charges).toBeCloseTo(13_000 / 12 + 703, 1);
+    expect(c.months.reduce((s, m) => s + m.charges, 0)).toBeCloseTo(13_703, 0);
+    expect(c.closing).toBeCloseTo(5_000 + c.months.reduce((s, m) => s + m.flow, 0), 0);
+    // Le travail de décembre est payé en 2031.
+    expect(c.receivables).toBeGreaterThan(0);
+  });
+
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {
     await http().delete(`/companies/${companyId}`).expect(400);
     const missions = (await http().get('/finance/missions').expect(200)).body as {

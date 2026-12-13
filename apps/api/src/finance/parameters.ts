@@ -29,8 +29,14 @@ export type CafValue = {
 /** Cotisations sociales du gérant, en proportion de sa rémunération nette. */
 export type SocialValue = { rate: number };
 
-/** Charges annuelles de la société (comptable, assurance, mutuelle…). */
-export type ChargesValue = { items: { label: string; amount: number }[] };
+/**
+ * Charges annuelles de la société (comptable, assurance, mutuelle…). Montant annuel ;
+ * month : mois où elle est payée en une fois (CFE en décembre), absent ou null :
+ * payée chaque mois, un douzième du montant.
+ */
+export type ChargesValue = {
+  items: { label: string; amount: number; month?: number | null }[];
+};
 
 export type ParameterValues = {
   TAX: TaxValue;
@@ -148,7 +154,10 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
             typeof i.label === 'string' &&
             i.label.trim() !== '' &&
             i.label.length <= 80 &&
-            isAmount(i.amount),
+            isAmount(i.amount) &&
+            (i.month === undefined ||
+              i.month === null ||
+              (Number.isInteger(i.month) && (i.month as number) >= 1 && (i.month as number) <= 12)),
         )
       )
         return 'Charges invalides';

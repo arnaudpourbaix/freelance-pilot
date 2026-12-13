@@ -12,6 +12,7 @@ import {
   NumberInput,
   Paper,
   SegmentedControl,
+  Select,
   SimpleGrid,
   Stack,
   Switch,
@@ -26,6 +27,7 @@ import { modals } from '@mantine/modals'
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
 import {
+  MONTHS,
   decimal,
   euros,
   percent,
@@ -411,6 +413,12 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
   )
 }
 
+/** Paiement d'une charge : chaque mois (0), ou une fois dans le mois choisi. */
+const SCHEDULES = [
+  { value: '0', label: 'Chaque mois' },
+  ...MONTHS.map((m, i) => ({ value: String(i + 1), label: `En ${m.toLowerCase()}` })),
+]
+
 function ChargesEditor({ value, onChange }: EditorProps<'CHARGES'>) {
   const setItem = (i: number, patch: Partial<ChargesValue['items'][number]>) =>
     onChange({ items: value.items.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
@@ -425,14 +433,28 @@ function ChargesEditor({ value, onChange }: EditorProps<'CHARGES'>) {
             onChange={(e) => setItem(i, { label: e.currentTarget.value })}
             style={{ flex: 1 }}
           />
-          <NumberInput
-            aria-label="Montant annuel"
-            value={c.amount}
-            onChange={(v) => setItem(i, { amount: num(v) })}
-            min={0}
-            thousandSeparator=" "
-            suffix=" €"
+          <Select
+            aria-label="Paiement"
+            data={SCHEDULES}
+            value={String(c.month ?? 0)}
+            onChange={(v) => {
+              const month = Number(v) || null
+              // Le montant saisi reste celui affiché : par mois devient annuel, et inversement.
+              const shown = c.month ? c.amount : c.amount / 12
+              setItem(i, { month, amount: month ? shown : shown * 12 })
+            }}
+            allowDeselect={false}
             w={130}
+          />
+          <NumberInput
+            aria-label={c.month ? 'Montant annuel' : 'Montant par mois'}
+            value={c.month ? c.amount : Math.round((c.amount / 12) * 100) / 100}
+            onChange={(v) => setItem(i, { amount: c.month ? num(v) : num(v) * 12 })}
+            min={0}
+            decimalScale={2}
+            thousandSeparator=" "
+            suffix={c.month ? ' €' : ' € / mois'}
+            w={150}
           />
           <ActionIcon
             variant="subtle"
@@ -449,12 +471,12 @@ function ChargesEditor({ value, onChange }: EditorProps<'CHARGES'>) {
           size="compact-sm"
           variant="subtle"
           leftSection={<IconPlus size={14} />}
-          onClick={() => onChange({ items: [...value.items, { label: '', amount: 0 }] })}
+          onClick={() => onChange({ items: [...value.items, { label: '', amount: 0, month: null }] })}
         >
           Ajouter une charge
         </Button>
         <Text size="sm" fw={600}>
-          Total : {euros(value.items.reduce((s, c) => s + c.amount, 0))}
+          Total sur l’année : {euros(value.items.reduce((s, c) => s + c.amount, 0))}
         </Text>
       </Group>
     </Stack>
@@ -995,6 +1017,17 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             onChange={(retainedProfit) => set({ retainedProfit })}
           />
         )}
+        {h.selfEmployedIncome === null && (
+          <NumberInput
+            label="Solde du compte de l’EURL au 1er janvier"
+            description="Point de départ de la page Trésorerie. Vide : inconnu, la trésorerie part de zéro."
+            value={h.openingCash ?? ''}
+            onChange={(v) => set({ openingCash: v === '' ? null : num(v) })}
+            allowDecimal={false}
+            thousandSeparator=" "
+            suffix=" €"
+          />
+        )}
         <Amount
           label="Réductions et crédits d’impôt"
           description={`Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis ${h.year + 1}, ou estimation. Retirés de l’impôt après décote, sans le rendre négatif.`}
@@ -1030,6 +1063,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   perCeilingPartner: null,
   perSelfByCompany: false,
   retainedProfit: 0,
+  openingCash: null,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
@@ -1086,7 +1120,13 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
                 : `toi ${h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)} · conjoint ${h.perCeilingPartner == null ? 'non saisi' : euros(h.perCeilingPartner)} · foyer ${euros((h.perCeiling ?? 0) + (h.perCeilingPartner ?? 0))}`,
             ],
             ...(h.selfEmployedIncome === null
-              ? [['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)] as [string, ReactNode]]
+              ? [
+                  ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)] as [string, ReactNode],
+                  [
+                    'Solde de l’EURL au 1er janvier',
+                    h.openingCash == null ? 'non saisi' : euros(h.openingCash),
+                  ] as [string, ReactNode],
+                ]
               : []),
             ['Réductions et crédits d’impôt', euros(h.taxReductions ?? 0)],
           ]}

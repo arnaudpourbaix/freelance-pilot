@@ -3,6 +3,7 @@ import {
   cafMonthly,
   cafResources,
   cafTradeoff,
+  cashFlow,
   corporateTax,
   compareStrategies,
   companyPerCeiling,
@@ -485,5 +486,80 @@ describe('optimisation', () => {
     const b = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 24, needMonthly: 6_000 });
     expect(b.notes.map((x) => x.key)).toContain('RESERVE_IMPOSSIBLE');
     expect(b.best).toBeNull();
+  });
+});
+
+describe('trésorerie mois par mois', () => {
+  const base = {
+    year: 2027,
+    openingCash: 10_000,
+    invoices: [],
+    charges: [],
+    pay: 0,
+    companyPer: 0,
+    contributions: 0,
+    corporateTax: 0,
+    corporateTaxPrevious: 0,
+    corporateTaxBeforePrevious: 0,
+  };
+
+  it('encaisse le travail du mois 30 jours après une facture du 1er du mois suivant', () => {
+    const c = cashFlow({
+      ...base,
+      invoices: [
+        // Novembre 2026 : facture le 1er décembre, payée le 31 décembre (avant l'année).
+        { year: 2026, month: 11, amount: 1_000, paymentDays: 30 },
+        // Décembre 2026 : facture le 1er janvier, payée le 31 janvier.
+        { year: 2026, month: 12, amount: 2_000, paymentDays: 30 },
+        // Janvier : facture le 1er février, payée le 3 mars.
+        { year: 2027, month: 1, amount: 4_000, paymentDays: 30 },
+        // Décembre : payé l'année suivante, reste à encaisser.
+        { year: 2027, month: 12, amount: 8_000, paymentDays: 30 },
+      ],
+    });
+    expect(c.months[0].receipts).toBe(2_000);
+    expect(c.months[1].receipts).toBe(0);
+    expect(c.months[2].receipts).toBe(4_000);
+    expect(c.receivables).toBe(8_000);
+    expect(c.closing).toBe(16_000);
+  });
+
+  it('paie une charge datée en une fois, les autres par douzièmes', () => {
+    const c = cashFlow({
+      ...base,
+      charges: [
+        { amount: 1_200 },
+        { amount: 600, month: 12 },
+      ],
+    });
+    expect(c.months[0].charges).toBe(100);
+    expect(c.months[11].charges).toBe(700);
+    expect(c.closing).toBe(10_000 - 1_800);
+  });
+
+  it('verse des acomptes d’IS sur l’exercice précédent au-delà de 3 000 €, et son solde en mai', () => {
+    const c = cashFlow({ ...base, corporateTax: 6_000, corporateTaxPrevious: 4_000, corporateTaxBeforePrevious: 2_000 });
+    expect([3, 6, 9, 12].map((m) => c.months[m - 1].corporateTax)).toEqual([1_000, 1_000, 1_000, 1_000]);
+    // Pas d'acompte pendant N − 1 (IS de N − 2 sous le seuil) : tout l'IS de N − 1 en mai.
+    expect(c.months[4].corporateTax).toBe(4_000);
+    expect(c.corporateTaxDue).toBe(2_000);
+  });
+
+  it('sans acompte sous le seuil : l’IS de l’exercice est payé en mai suivant', () => {
+    const c = cashFlow({ ...base, corporateTax: 2_500, corporateTaxPrevious: 2_000 });
+    expect(c.months.filter((m) => m.corporateTax).map((m) => m.month)).toEqual([5]);
+    expect(c.corporateTaxDue).toBe(2_500);
+  });
+
+  it('trouve le mois où le compte est au plus bas', () => {
+    const c = cashFlow({
+      ...base,
+      openingCash: 3_000,
+      pay: 12_000,
+      invoices: [{ year: 2027, month: 2, amount: 10_000, paymentDays: 31 }],
+    });
+    // 1 000 € versés par mois ; 10 000 € encaissés le 1er avril (facture du 1er mars à 31 jours).
+    expect(c.lowest).toEqual({ month: 3, balance: 0 });
+    expect(c.months[3].balance).toBe(9_000);
   });
 });

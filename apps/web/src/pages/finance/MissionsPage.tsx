@@ -44,6 +44,7 @@ function MissionModal({
     initialValues: {
       companyId: mission?.company.id ?? null,
       tjm: mission?.tjm ?? ('' as number | ''),
+      paymentDays: mission?.paymentDays ?? (30 as number | ''),
       // Nouvelle mission : aujourd'hui pour l'année en cours, sinon le 1er janvier de l'année choisie.
       startDate: mission?.startDate ?? (today().startsWith(String(year)) ? today() : `${year}-01-01`),
       endDate: mission?.endDate ?? null,
@@ -54,6 +55,8 @@ function MissionModal({
     validate: {
       companyId: (v) => (v ? null : 'Client obligatoire'),
       tjm: (v) => (typeof v === 'number' && v > 0 ? null : 'TJM obligatoire'),
+      paymentDays: (v) =>
+        typeof v === 'number' && v >= 0 && v <= 120 ? null : 'Entre 0 et 120 jours',
       startDate: (v) => (v ? null : 'Date de début obligatoire'),
       endDate: (v, all) =>
         v && all.startDate && v < all.startDate ? 'La fin doit suivre le début' : null,
@@ -64,6 +67,7 @@ function MissionModal({
     const input = {
       companyId: v.companyId!,
       tjm: v.tjm as number,
+      paymentDays: v.paymentDays as number,
       startDate: v.startDate,
       endDate: v.endDate || null,
       role: v.role.trim() || null,
@@ -89,14 +93,26 @@ function MissionModal({
             onChange={(c) => form.setFieldValue('companyId', c?.id ?? null)}
             error={form.errors.companyId}
           />
-          <NumberInput
-            label="TJM (€ HT)"
-            min={1}
-            allowDecimal={false}
-            allowNegative={false}
-            thousandSeparator=" "
-            {...form.getInputProps('tjm')}
-          />
+          <SimpleGrid cols={2}>
+            <NumberInput
+              label="TJM (€ HT)"
+              min={1}
+              allowDecimal={false}
+              allowNegative={false}
+              thousandSeparator=" "
+              {...form.getInputProps('tjm')}
+            />
+            <NumberInput
+              label="Délai de paiement"
+              description="Jours après la facture, émise le 1er du mois suivant"
+              min={0}
+              max={120}
+              allowDecimal={false}
+              allowNegative={false}
+              suffix=" jours"
+              {...form.getInputProps('paymentDays')}
+            />
+          </SimpleGrid>
           <SimpleGrid cols={2}>
             <DateInput
               label="Début"
@@ -203,7 +219,8 @@ export function MissionsPage() {
                     </Group>
                     <Text size="sm">
                       {euros(m.tjm)} / jour · du {formatDay(m.startDate)}
-                      {m.endDate ? ` au ${formatDay(m.endDate)}` : ', sans date de fin'}
+                      {m.endDate ? ` au ${formatDay(m.endDate)}` : ', sans date de fin'} · payée à{' '}
+                      {m.paymentDays} jours
                     </Text>
                     {(m.role || m.clientSigner) && (
                       <Text size="sm" c="dimmed">

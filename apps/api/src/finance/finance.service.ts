@@ -25,6 +25,7 @@ import {
   maxRevenueUnder,
   remuneration,
   allowanceOf,
+  cashFlow,
   estimatePerCeiling,
   passOf,
 } from './calc.js';
@@ -52,6 +53,8 @@ export type MissionInput = {
   role: string | null;
   clientSigner: string | null;
   notes: string | null;
+  /** Délai de paiement du client en jours ; absent : 30. */
+  paymentDays?: number;
 };
 
 export type HouseholdInput = {
@@ -67,6 +70,7 @@ export type HouseholdInput = {
   perCeilingPartner?: number | null;
   perSelfByCompany?: boolean;
   retainedProfit?: number;
+  openingCash?: number | null;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -171,6 +175,7 @@ export class FinanceService {
       role: input.role,
       clientSigner: input.clientSigner,
       notes: input.notes,
+      paymentDays: input.paymentDays ?? 30,
     };
   }
 
@@ -179,6 +184,7 @@ export class FinanceService {
       role: string | null;
       clientSigner: string | null;
       notes: string | null;
+      paymentDays: number;
       company: { id: number; name: string };
     },
   ) {
@@ -191,6 +197,7 @@ export class FinanceService {
       role: m.role,
       clientSigner: m.clientSigner,
       notes: m.notes,
+      paymentDays: m.paymentDays,
     };
   }
 
@@ -703,6 +710,90 @@ export class FinanceService {
         breakEven: tradeoff.breakEven === null ? null : round2(tradeoff.breakEven),
       },
     };
+  }
+
+  // ---------------------------------------------------------- Trésorerie
+
+  /**
+   * Trésorerie de l'EURL mois par mois sur l'exercice civil : factures encaissées selon le
+   * délai de paiement de chaque mission, charges à leur mois, rémunération, cotisations et
+   * PER payé par l'EURL lissés, acomptes et solde d'IS. Mêmes montants annuels que la synthèse.
+   */
+  async cashflow(userId: number, year: number, now = new Date()) {
+    const s = await this.summary(userId, year, now);
+    if (s.selfEmployed) return { year, available: false as const, reason: 'SELF_EMPLOYED' as const };
+    if (s.missing.includes('CHARGES') || s.missing.includes('SOCIAL'))
+      return { year, available: false as const, reason: 'PAY' as const };
+
+    // Délai de paiement jusqu'à 120 jours : le travail d'août N − 1 peut encore tomber en janvier.
+    const [days, missions, previous, beforePrevious] = await Promise.all([
+      this.days(userId, utcDay(year - 1, 8, 1), utcDay(year, 12, 31)),
+      this.prisma.mission.findMany({ where: { userId }, select: { id: true, paymentDays: true } }),
+      this.corporateTaxOf(userId, year - 1, now),
+      this.corporateTaxOf(userId, year - 2, now),
+    ]);
+    const delay = new Map(missions.map((m) => [m.id, m.paymentDays]));
+    const invoices = new Map<string, { year: number; month: number; amount: number; paymentDays: number }>();
+    for (const d of days) {
+      if (!d.presence || !d.tjm || d.missionId === null) continue;
+      const y = Number(d.date.slice(0, 4));
+      const m = Number(d.date.slice(5, 7));
+      const k = `${y}-${m}-${d.missionId}`;
+      const inv = invoices.get(k) ?? { year: y, month: m, amount: 0, paymentDays: delay.get(d.missionId) ?? 30 };
+      inv.amount += d.presence * d.tjm;
+      invoices.set(k, inv);
+    }
+
+    const opening = s.household?.openingCash ?? null;
+    const c = cashFlow({
+      year,
+      openingCash: opening ?? 0,
+      invoices: [...invoices.values()],
+      charges: s.charges.items,
+      pay: s.remuneration,
+      companyPer: s.companyPer,
+      contributions: s.contributions,
+      corporateTax: s.corporateTax,
+      corporateTaxPrevious: previous,
+      corporateTaxBeforePrevious: beforePrevious,
+    });
+    return {
+      year,
+      available: true as const,
+      /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
+      openingCash: opening,
+      months: c.months.map((m) => ({
+        month: m.month,
+        receipts: round2(m.receipts),
+        charges: round2(m.charges),
+        pay: round2(m.pay),
+        companyPer: round2(m.companyPer),
+        contributions: round2(m.contributions),
+        corporateTax: round2(m.corporateTax),
+        flow: round2(m.flow),
+        balance: round2(m.balance),
+      })),
+      closing: round2(c.closing),
+      lowest: { month: c.lowest.month, balance: round2(c.lowest.balance) },
+      receivables: round2(c.receivables),
+      corporateTax: { current: s.corporateTax, previous, beforePrevious, due: c.corporateTaxDue },
+      charges: s.charges.items,
+    };
+  }
+
+  /** IS d'un exercice : celui du bénéfice laissé dans l'EURL ; 0 sans foyer ou en entreprise individuelle. */
+  private async corporateTaxOf(userId: number, year: number, now: Date) {
+    const h = await this.household(userId, year);
+    if (!h || h.selfEmployedIncome !== null || !h.retainedProfit) return 0;
+    const [days, chargesP, socialP] = await Promise.all([
+      this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
+      this.parameter(userId, 'CHARGES', year, now),
+      this.parameter(userId, 'SOCIAL', year, now),
+    ]);
+    const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
+    const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
+    const pay = remuneration(revenue, charges, socialP?.value.rate ?? 0, h.retainedProfit);
+    return corporateTax(pay.retained);
   }
 
   /** Rémunération nette du gérant sur une année, d'après le calendrier ; null sans cotisations ni charges. */

@@ -504,6 +504,9 @@ model Mission {
   role          String?
   /// Signataire du CRA chez le client.
   clientSigner  String?
+  /// Délai de paiement du client, en jours : la facture du mois est émise le 1er du
+  /// mois suivant et encaissée ce nombre de jours plus tard (trésorerie de l'EURL).
+  paymentDays   Int       @default(30)
   notes         String?
   createdAt     DateTime  @default(now())
 
@@ -582,6 +585,9 @@ model Household {
   /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
   /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
   retainedProfit Int    @default(0)
+  /// EURL : solde du compte de la société au 1er janvier, point de départ de la
+  /// trésorerie mois par mois. Null : inconnu, la trésorerie part de zéro.
+  openingCash    Int?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

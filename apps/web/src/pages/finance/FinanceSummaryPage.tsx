@@ -453,7 +453,28 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const per = h ? h.perSelf + h.perPartner : 0
   // Le PER payé par l'EURL ne sort pas du foyer : seuls les versements personnels se déduisent.
   const personal = per - s.companyPer
-  const left = (s.net - personal) / 12
+  // Montants du mois arrondis à l'euro, pour que chaque sous-total soit la somme des lignes
+  // affichées : les cotisations absorbent l'écart d'arrondi de la rémunération.
+  const r = (x: number) => Math.round(x / 12)
+  const mo = {
+    margin: r(s.margin),
+    retained: r(s.retained),
+    companyPer: r(s.companyPer),
+    pay: r(s.remuneration),
+    partner: r(s.partnerIncome),
+    tax: r(s.tax?.amount ?? 0),
+    allowances: r(s.allowances.available ? s.allowances.annual : 0),
+    personal: r(personal),
+  }
+  const contributions = s.selfEmployed || miss('CHARGES')
+    ? r(s.contributions)
+    : mo.margin - mo.retained - mo.companyPer - mo.pay
+  const left = mo.pay + mo.partner - mo.tax + mo.allowances - mo.personal
+  const toTreasury = (
+    <Anchor component={Link} to="/finances/tresorerie" size="xs">
+      Trésorerie
+    </Anchor>
+  )
   const need = goals.needOn ? goals.need : 0
   const toOptimization = (
     <Anchor component={Link} to="/finances/optimisation" size="xs">
@@ -470,7 +491,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
           {s.selfEmployed ? (
             <Row
               label="Bénéfice (entreprise individuelle)"
-              value={euros(s.remuneration / 12)}
+              value={euros(mo.pay)}
               strong
               hint="Déclaré dans le foyer, sans abattement de 10 %"
             />
@@ -478,7 +499,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
             <>
               <Row
                 label="Marge de l’EURL, lissée"
-                value={miss('CHARGES') ? NA : euros(s.margin / 12)}
+                value={miss('CHARGES') ? NA : euros(mo.margin)}
                 strong
                 hint={
                   miss('CHARGES')
@@ -489,30 +510,36 @@ function PlanCard({ s }: { s: FinanceSummary }) {
               {s.retained > 0 && (
                 <Row
                   label="Laissé dans l’EURL"
-                  value={`− ${euros(s.retained / 12)}`}
+                  value={`− ${euros(mo.retained)}`}
                   hint={
-                    `Réserve pour l’intercontrat, à ne pas prélever une année travaillée (ressources CAF)` +
-                    (s.corporateTax > 0
-                      ? `, et de quoi payer l’impôt sur les sociétés : ${euros(s.corporateTax)} en une fois sur l’année`
-                      : '')
+                    <>
+                      Réserve pour l’intercontrat, à ne pas prélever une année travaillée (ressources CAF)
+                      {s.corporateTax > 0 && (
+                        <>
+                          , et de quoi payer l’impôt sur les sociétés {s.year} ({euros(s.corporateTax)}) :
+                          acomptes trimestriels s’il y a lieu et solde le 15 mai {s.year + 1}, mois par mois
+                          dans {toTreasury}
+                        </>
+                      )}
+                    </>
                   }
                 />
               )}
               <Row
                 label="Cotisations sociales"
-                value={pay ? `− ${euros(s.contributions / 12)}` : NA}
+                value={pay ? `− ${euros(contributions)}` : NA}
                 hint={miss('SOCIAL') ? `Taux ${s.year} non saisi` : 'Prélevées par l’URSSAF'}
               />
               {s.companyPer > 0 && (
                 <Row
                   label="PER payé par l’EURL"
-                  value={`− ${euros(s.companyPer / 12)}`}
+                  value={`− ${euros(mo.companyPer)}`}
                   hint="Pris sur ta rémunération, bloqué jusqu’à la retraite"
                 />
               )}
               <Row
                 label="À te verser par l’EURL"
-                value={pay ? euros(s.remuneration / 12) : NA}
+                value={pay ? euros(mo.pay) : NA}
                 strong
                 hint="Virement mensuel vers ton compte, avant impôt sur le revenu"
               />
@@ -520,7 +547,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
           )}
           <Row
             label="Revenus du conjoint"
-            value={h ? `+ ${euros(s.partnerIncome / 12)}` : NA}
+            value={h ? `+ ${euros(mo.partner)}` : NA}
             hint={h ? undefined : `Foyer ${s.year} non saisi`}
           />
           <Row
@@ -530,18 +557,18 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                 {s.tax && provisional(s.tax.year, s.year)}
               </>
             }
-            value={net ? `− ${euros(s.tax!.amount / 12)}` : NA}
+            value={net ? `− ${euros(mo.tax)}` : NA}
             hint={net ? `Impôt sur les revenus ${s.year}, réparti sur 12 mois` : undefined}
           />
           <Row
             label="Allocations familiales"
-            value={s.allowances.available ? `+ ${euros(s.allowances.annual / 12)}` : NA}
+            value={s.allowances.available ? `+ ${euros(mo.allowances)}` : NA}
             hint={s.allowances.available ? undefined : ALLOWANCES_MISSING[s.allowances.reason](s.allowances.incomeYear)}
           />
           {personal > 0 && (
             <Row
               label="Versements PER personnels"
-              value={`− ${euros(personal / 12)}`}
+              value={`− ${euros(mo.personal)}`}
               hint={`Depuis vos comptes : toi ${euros((h!.perSelf - s.companyPer) / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
             />
           )}
