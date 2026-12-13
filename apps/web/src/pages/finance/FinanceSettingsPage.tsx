@@ -422,50 +422,77 @@ const SCHEDULES = [
 function ChargesEditor({ value, onChange }: EditorProps<'CHARGES'>) {
   const setItem = (i: number, patch: Partial<ChargesValue['items'][number]>) =>
     onChange({ items: value.items.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
+  const monthly = value.items.filter((c) => !c.month).reduce((s, c) => s + c.amount / 12, 0)
   return (
     <Stack gap="xs">
-      {value.items.map((c, i) => (
-        <Group key={i} gap="xs" wrap="nowrap">
-          <TextInput
-            aria-label="Libellé"
-            value={c.label}
-            maxLength={80}
-            onChange={(e) => setItem(i, { label: e.currentTarget.value })}
-            style={{ flex: 1 }}
-          />
-          <Select
-            aria-label="Paiement"
-            data={SCHEDULES}
-            value={String(c.month ?? 0)}
-            onChange={(v) => {
-              const month = Number(v) || null
-              // Le montant saisi reste celui affiché : par mois devient annuel, et inversement.
-              const shown = c.month ? c.amount : c.amount / 12
-              setItem(i, { month, amount: month ? shown : shown * 12 })
-            }}
-            allowDeselect={false}
-            w={130}
-          />
-          <NumberInput
-            aria-label={c.month ? 'Montant annuel' : 'Montant par mois'}
-            value={c.month ? c.amount : Math.round((c.amount / 12) * 100) / 100}
-            onChange={(v) => setItem(i, { amount: c.month ? num(v) : num(v) * 12 })}
-            min={0}
-            decimalScale={2}
-            thousandSeparator=" "
-            suffix={c.month ? ' €' : ' € / mois'}
-            w={150}
-          />
-          <ActionIcon
-            variant="subtle"
-            color="red"
-            aria-label="Retirer"
-            onClick={() => onChange({ items: value.items.filter((_, j) => j !== i) })}
-          >
-            <IconTrash size={16} />
-          </ActionIcon>
-        </Group>
-      ))}
+      <Table.ScrollContainer minWidth={640}>
+        <Table verticalSpacing={4}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Libellé</Table.Th>
+              <Table.Th w={170}>Paiement</Table.Th>
+              <Table.Th w={170}>Montant</Table.Th>
+              <Table.Th w={110} ta="right">
+                Sur l’année
+              </Table.Th>
+              <Table.Th w={40} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {value.items.map((c, i) => (
+              <Table.Tr key={i}>
+                <Table.Td>
+                  <TextInput
+                    aria-label="Libellé"
+                    placeholder="Mutuelle, CFE, internet (50 %)…"
+                    value={c.label}
+                    maxLength={80}
+                    onChange={(e) => setItem(i, { label: e.currentTarget.value })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <Select
+                    aria-label="Paiement"
+                    data={SCHEDULES}
+                    value={String(c.month ?? 0)}
+                    onChange={(v) => {
+                      const month = Number(v) || null
+                      // Le montant saisi reste celui affiché : par mois devient annuel, et inversement.
+                      const shown = c.month ? c.amount : c.amount / 12
+                      setItem(i, { month, amount: month ? shown : shown * 12 })
+                    }}
+                    allowDeselect={false}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <NumberInput
+                    aria-label={c.month ? 'Montant annuel' : 'Montant par mois'}
+                    value={c.month ? c.amount : Math.round((c.amount / 12) * 100) / 100}
+                    onChange={(v) => setItem(i, { amount: c.month ? num(v) : num(v) * 12 })}
+                    min={0}
+                    decimalScale={2}
+                    thousandSeparator=" "
+                    suffix={c.month ? ' €' : ' € / mois'}
+                  />
+                </Table.Td>
+                <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                  <Text size="sm">{euros(c.amount)}</Text>
+                </Table.Td>
+                <Table.Td>
+                  <ActionIcon
+                    variant="subtle"
+                    color="red"
+                    aria-label="Retirer"
+                    onClick={() => onChange({ items: value.items.filter((_, j) => j !== i) })}
+                  >
+                    <IconTrash size={16} />
+                  </ActionIcon>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
       <Group justify="space-between">
         <Button
           size="compact-sm"
@@ -476,7 +503,8 @@ function ChargesEditor({ value, onChange }: EditorProps<'CHARGES'>) {
           Ajouter une charge
         </Button>
         <Text size="sm" fw={600}>
-          Total sur l’année : {euros(value.items.reduce((s, c) => s + c.amount, 0))}
+          Chaque mois : {euros(monthly)} · Total sur l’année :{' '}
+          {euros(value.items.reduce((s, c) => s + c.amount, 0))}
         </Text>
       </Group>
     </Stack>
@@ -770,7 +798,14 @@ function ParameterModal({
   const [value, setValue] = useState(initialValue)
   const yearLabel = info.yearOf === 'income' ? `revenus ${year}` : String(year)
   return (
-    <Modal opened onClose={onClose} title={`${info.label} (${yearLabel})`} size="lg" fullScreen={mobile}>
+    <Modal
+      opened
+      onClose={onClose}
+      title={`${info.label} (${yearLabel})`}
+      // Les charges se saisissent en tableau : la fenêtre prend presque toute la largeur.
+      size={info.key === 'CHARGES' ? 'min(64rem, 95vw)' : 'lg'}
+      fullScreen={mobile}
+    >
       <Stack>
         <Text size="sm" c="dimmed">
           {HELP[info.key]}
