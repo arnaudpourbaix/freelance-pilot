@@ -1,4 +1,4 @@
-# search-job
+# freelance-pilot
 
 Je veux créer une application pour suivre mes recherches d'emploi. Elle remplace l'ancien fichier Excel de suivi, dont les données ont été reprises.
 
