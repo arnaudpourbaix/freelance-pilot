@@ -154,6 +154,12 @@ export function cashFlow(o: {
   corporateTax: number;
   corporateTaxPrevious: number;
   corporateTaxBeforePrevious: number;
+  /**
+   * Seuil sous lequel le compte ne descend pas : la rémunération du mois est réduite
+   * d'autant (jusqu'à 0) puis rattrapée dès que le compte le permet. Le total de
+   * l'année ne change pas. Null : rémunération lissée, sans ajustement.
+   */
+  floor?: number | null;
 }) {
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
@@ -184,10 +190,18 @@ export function cashFlow(o: {
     o.corporateTaxPrevious - isInstallments(o.corporateTaxBeforePrevious);
 
   let balance = o.openingCash;
+  /** Rémunération reportée, à rattraper les mois suivants. */
+  let deferred = 0;
+  const floor = o.floor ?? null;
   const result: CashMonth[] = months.map((m) => {
-    const flow = m.receipts - m.charges - m.pay - m.companyPer - m.contributions - m.corporateTax;
+    const other = m.receipts - m.charges - m.companyPer - m.contributions - m.corporateTax;
+    const due = m.pay + deferred;
+    // Ce que le compte peut verser sans passer sous le seuil, sans dépasser ce qui est dû.
+    const pay = floor === null ? due : Math.min(due, Math.max(0, balance + other - floor));
+    deferred = due - pay;
+    const flow = other - pay;
     balance += flow;
-    return { ...m, flow, balance };
+    return { ...m, pay, flow, balance };
   });
   const lowest = result.reduce((a, b) => (b.balance < a.balance ? b : a));
   return {
@@ -195,6 +209,8 @@ export function cashFlow(o: {
     closing: balance,
     lowest: { month: lowest.month, balance: lowest.balance },
     receivables,
+    /** Rémunération de l'année que le seuil n'a pas permis de verser avant le 31 décembre. */
+    payDeferred: deferred,
     /** IS de l'exercice restant à payer au solde, le 15 mai suivant. */
     corporateTaxDue: o.corporateTax - installments,
   };

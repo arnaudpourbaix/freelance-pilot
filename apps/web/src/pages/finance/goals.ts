@@ -2,7 +2,13 @@ import { useLocalStorage } from '@mantine/hooks'
 import type { Goals } from '../../finance.ts'
 
 /** Objectifs gardés dans le navigateur ; le revenu nécessaire reste saisi même décoché. */
-export type StoredGoals = Omit<Goals, 'needMonthly'> & { needOn: boolean; need: number }
+export type StoredGoals = Omit<Goals, 'needMonthly'> & {
+  needOn: boolean
+  need: number
+  /** Trésorerie : reporter la rémunération pour garder au moins cashFloor sur le compte. */
+  cashFloorOn: boolean
+  cashFloor: number
+}
 export const DEFAULT_GOALS: StoredGoals = {
   per: true,
   caf: true,
@@ -13,6 +19,8 @@ export const DEFAULT_GOALS: StoredGoals = {
   retirementRate: 0.11,
   lockRate: 0.1,
   cafMargin: 1_000,
+  cashFloorOn: false,
+  cashFloor: 1_000,
 }
 
 /** Objectifs de la page, gardés dans le navigateur. */

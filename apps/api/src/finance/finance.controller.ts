@@ -232,6 +232,16 @@ class YearQuery {
   year!: number;
 }
 
+class CashflowQuery extends YearQuery {
+  /** Seuil du compte de l'EURL : la rémunération est reportée pour ne pas passer dessous. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Le seuil est un nombre entier d’euros' })
+  @Min(-10_000_000)
+  @Max(10_000_000)
+  floor?: number;
+}
+
 class CraQuery {
   @Type(() => Number)
   @IsInt()
@@ -251,8 +261,8 @@ export class FinanceController {
   }
 
   @Get('cashflow')
-  cashflow(@UserId() userId: number, @Query() q: YearQuery) {
-    return this.finance.cashflow(userId, q.year);
+  cashflow(@UserId() userId: number, @Query() q: CashflowQuery) {
+    return this.finance.cashflow(userId, q.year, q.floor ?? null);
   }
 
   @Post('simulation')

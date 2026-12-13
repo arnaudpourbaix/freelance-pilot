@@ -1,8 +1,24 @@
-import { Alert, Anchor, Card, Center, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import {
+  Alert,
+  Anchor,
+  Card,
+  Center,
+  Group,
+  Loader,
+  NumberInput,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core'
 import { IconInfoCircle } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { MONTHS, euros, useCashFlow, type CashFlow, type CashMonth } from '../../finance.ts'
+import { useGoals } from './goals.ts'
 import { useYear } from './useYear.ts'
 
 const toParameters = (
@@ -53,7 +69,21 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const columns: { label: string; value: (m: CashMonth) => ReactNode; total: ReactNode }[] = [
     { label: 'Encaissé', value: (m) => (m.receipts ? `+ ${euros(m.receipts)}` : '—'), total: `+ ${euros(sum('receipts'))}` },
     { label: 'Charges', value: (m) => out(m.charges), total: out(sum('charges')) },
-    { label: 'Rémunération', value: (m) => out(m.pay), total: out(sum('pay')) },
+    {
+      label: 'Rémunération',
+      value: (m) =>
+        // Mois ajusté par le seuil : en orange, avec le montant lissé en info-bulle.
+        Math.abs(m.pay - c.basePay) < 0.5 ? (
+          out(m.pay)
+        ) : (
+          <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés`}>
+            <Text span size="sm" c="orange" fw={600}>
+              {out(m.pay)}
+            </Text>
+          </Tooltip>
+        ),
+      total: out(sum('pay')),
+    },
     ...(per ? [{ label: 'PER', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
     { label: 'Cotisations', value: (m) => out(m.contributions), total: out(sum('contributions')) },
     { label: 'IS', value: (m) => out(m.corporateTax), total: out(sum('corporateTax')) },
@@ -83,6 +113,14 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           hint={`Travail ${c.year} payé en ${c.year + 1}`}
         />
       </SimpleGrid>
+      {c.payDeferred > 0.5 && (
+        <Alert color="orange" icon={<IconInfoCircle />}>
+          Avec ce seuil, {euros(c.payDeferred)} de ta rémunération {c.year} ne peuvent pas être versés
+          avant le 31 décembre. Pour qu’ils restent une rémunération {c.year}, ils sont en général
+          inscrits à ton compte courant d’associé au 31 décembre et versés ensuite : à voir avec ton
+          expert-comptable. Sinon, baisse le seuil.
+        </Alert>
+      )}
       {c.lowest.balance < 0 && (
         <Alert color="red" icon={<IconInfoCircle />}>
           Le compte passe sous zéro fin {MONTHS[c.lowest.month - 1].toLowerCase()} (
@@ -142,7 +180,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           Charges : par douzièmes, sauf celles payées un mois donné
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
-          . Rémunération et cotisations : les montants de l’année, lissés sur 12 mois.
+          . Rémunération et cotisations : les montants de l’année, lissés sur 12 mois, sauf la
+          rémunération ajustée par le seuil.
         </Text>
         <Text size="xs" c="dimmed">
           IS : acomptes les 15 mars, juin, septembre et décembre si l’IS {c.year - 1} (
@@ -155,13 +194,48 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   )
 }
 
+/** Réglage du seuil : reporter la rémunération pour garder un minimum sur le compte. */
+function FloorControl() {
+  const [goals, set] = useGoals()
+  return (
+    <Card withBorder padding="sm">
+      <Group gap="sm" wrap="wrap">
+        <Switch
+          checked={goals.cashFloorOn}
+          onChange={(e) => set({ cashFloorOn: e.currentTarget.checked })}
+          label="Ajuster mes versements pour garder au moins"
+        />
+        <NumberInput
+          aria-label="Seuil du compte"
+          value={goals.cashFloor}
+          onChange={(v) => set({ cashFloor: typeof v === 'number' ? v : 0 })}
+          disabled={!goals.cashFloorOn}
+          allowDecimal={false}
+          thousandSeparator=" "
+          suffix=" €"
+          step={500}
+          w={130}
+        />
+        <Text size="sm">sur le compte de l’EURL</Text>
+      </Group>
+      <Text size="xs" c="dimmed" mt={4}>
+        Un mois où le compte passerait sous ce seuil, ta rémunération est réduite d’autant, puis
+        rattrapée dès que les factures sont payées. Le total de l’année ne change pas : ni l’IS, ni
+        les cotisations, ni ton impôt. Les mois ajustés sont en orange.
+      </Text>
+    </Card>
+  )
+}
+
 /** Trésorerie de l'EURL mois par mois : ce qui entre, ce qui sort, le solde du compte. */
 export function TreasuryPage() {
   const [year] = useYear()
-  const { data, isPending, isError, error } = useCashFlow(year)
+  const [goals] = useGoals()
+  const { data, isPending, isError, error } = useCashFlow(year, goals.cashFloorOn ? goals.cashFloor : null)
   return (
     <Stack>
       <Title order={2}>Trésorerie {year}</Title>
+      {!(data && !data.available) && <FloorControl />}
       {isPending ? (
         <Center p="xl">
           <Loader />

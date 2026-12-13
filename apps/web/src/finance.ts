@@ -271,6 +271,12 @@ export type CashFlow =
       year: number
       available: true
       openingCash: number | null
+      /** Seuil appliqué au compte ; null : rémunération lissée. */
+      floor: number | null
+      /** Rémunération lissée d'un mois, avant ajustement. */
+      basePay: number
+      /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
+      payDeferred: number
       months: CashMonth[]
       closing: number
       lowest: { month: number; balance: number }
@@ -279,11 +285,15 @@ export type CashFlow =
       charges: Charge[]
     }
 
-/** Trésorerie de l'EURL mois par mois sur l'exercice. */
-export const useCashFlow = (year: number) =>
+/** Trésorerie de l'EURL mois par mois ; floor : seuil sous lequel la rémunération est reportée. */
+export const useCashFlow = (year: number, floor: number | null = null, enabled = true) =>
   useQuery({
-    queryKey: [...KEY, 'cashflow', year],
-    queryFn: () => api.get<CashFlow>(`/finance/cashflow?year=${year}`),
+    queryKey: [...KEY, 'cashflow', year, floor],
+    queryFn: () =>
+      api.get<CashFlow>(`/finance/cashflow?year=${year}${floor === null ? '' : `&floor=${Math.round(floor)}`}`),
+    enabled,
+    // En changeant le seuil, le tableau de la même année reste affiché pendant le calcul.
+    placeholderData: (previous, query) => (query?.queryKey[2] === year ? previous : undefined),
   })
 
 /** Leviers d'un scénario d'optimisation (montants annuels). */

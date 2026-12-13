@@ -719,7 +719,7 @@ export class FinanceService {
    * délai de paiement de chaque mission, charges à leur mois, rémunération, cotisations et
    * PER payé par l'EURL lissés, acomptes et solde d'IS. Mêmes montants annuels que la synthèse.
    */
-  async cashflow(userId: number, year: number, now = new Date()) {
+  async cashflow(userId: number, year: number, floor: number | null = null, now = new Date()) {
     const s = await this.summary(userId, year, now);
     if (s.selfEmployed) return { year, available: false as const, reason: 'SELF_EMPLOYED' as const };
     if (s.missing.includes('CHARGES') || s.missing.includes('SOCIAL'))
@@ -756,12 +756,19 @@ export class FinanceService {
       corporateTax: s.corporateTax,
       corporateTaxPrevious: previous,
       corporateTaxBeforePrevious: beforePrevious,
+      floor,
     });
     return {
       year,
       available: true as const,
       /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
       openingCash: opening,
+      /** Seuil appliqué ; null : rémunération lissée. */
+      floor,
+      /** Rémunération lissée d'un mois, avant ajustement. */
+      basePay: round2(s.remuneration / 12),
+      /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
+      payDeferred: round2(c.payDeferred),
       months: c.months.map((m) => ({
         month: m.month,
         receipts: round2(m.receipts),

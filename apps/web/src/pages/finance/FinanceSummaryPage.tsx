@@ -22,6 +22,7 @@ import {
   decimal,
   euros,
   percent,
+  useCashFlow,
   useFinanceSummary,
   type CafPoint,
   type CafStatus,
@@ -443,9 +444,18 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
   )
 }
 
+const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+
 /** Le mois type : du chiffre d’affaires au revenu net du foyer, puis l’épargne libre. */
 function PlanCard({ s }: { s: FinanceSummary }) {
   const [goals] = useGoals()
+  // Versements ajustés au seuil de trésorerie, s'il est activé (page Trésorerie).
+  const floorOn = goals.cashFloorOn && !s.selfEmployed
+  const { data: cash } = useCashFlow(s.year, floorOn ? goals.cashFloor : null, floorOn)
+  const adjusted =
+    floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - cash.basePay) >= 0.5)
+      ? cash
+      : null
   const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
   const pay = s.selfEmployed || (!miss('CHARGES') && !miss('SOCIAL'))
   const net = pay && !!s.household && !!s.tax
@@ -541,8 +551,27 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                 label="À te verser par l’EURL"
                 value={pay ? euros(mo.pay) : NA}
                 strong
-                hint="Virement mensuel vers ton compte, avant impôt sur le revenu"
+                hint={
+                  adjusted
+                    ? 'En moyenne : le montant de chaque mois est ajusté pour la trésorerie, ci-dessous'
+                    : 'Virement mensuel vers ton compte, avant impôt sur le revenu'
+                }
               />
+              {adjusted && (
+                <Row
+                  label="Versements ajustés, mois par mois"
+                  value=""
+                  hint={
+                    <>
+                      {adjusted.months
+                        .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay)}`)
+                        .join(' · ')}
+                      {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} non versés au 31 décembre`}
+                      . Pour garder {euros(goals.cashFloor)} sur le compte : voir {toTreasury}.
+                    </>
+                  }
+                />
+              )}
             </>
           )}
           <Row

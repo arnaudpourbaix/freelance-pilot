@@ -560,6 +560,29 @@ describe('trésorerie mois par mois', () => {
     expect(c.corporateTaxDue).toBe(2_500);
   });
 
+  it('reporte la rémunération sous le seuil puis la rattrape, sans changer le total', () => {
+    const invoices = [
+      { year: 2026, month: 11, amount: 0, paymentDays: 30 },
+      { year: 2027, month: 1, amount: 12_000, paymentDays: 30 },
+      { year: 2027, month: 2, amount: 12_000, paymentDays: 30 },
+    ];
+    // 2 000 € de rémunération par mois ; rien n'arrive avant mars, 12 000 € en mars et en avril.
+    const c = cashFlow({ ...base, openingCash: 3_000, pay: 24_000, invoices, floor: 500 });
+    // Février : 500 € versés (1 500 € reportés), rattrapés en mars avec la paie du mois.
+    expect(c.months.slice(0, 5).map((m) => Math.round(m.pay))).toEqual([2_000, 500, 3_500, 2_000, 2_000]);
+    expect(Math.min(...c.months.map((m) => m.balance))).toBeGreaterThanOrEqual(500 - 1e-9);
+    expect(c.months.reduce((s, m) => s + m.pay, 0)).toBeCloseTo(24_000, 6);
+    expect(c.payDeferred).toBe(0);
+    // Rien n'arrive de l'année : tout reste dû au 31 décembre.
+    const dry = cashFlow({ ...base, openingCash: 0, pay: 24_000, floor: 0 });
+    expect(dry.months.every((m) => m.pay === 0)).toBe(true);
+    expect(dry.payDeferred).toBe(24_000);
+    // Sans seuil : rémunération lissée, rien de reporté.
+    const smooth = cashFlow({ ...base, openingCash: 3_000, pay: 24_000, invoices });
+    expect(smooth.months.every((m) => m.pay === 2_000)).toBe(true);
+    expect(smooth.payDeferred).toBe(0);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,
