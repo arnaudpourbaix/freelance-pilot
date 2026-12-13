@@ -8,7 +8,6 @@ import {
   NumberInput,
   SimpleGrid,
   Stack,
-  Switch,
   Table,
   Text,
   Title,
@@ -123,9 +122,11 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       )}
       {c.lowest.balance < 0 && (
         <Alert color="red" icon={<IconInfoCircle />}>
-          Le compte passe sous zéro fin {MONTHS[c.lowest.month - 1].toLowerCase()} (
-          − {euros(-c.lowest.balance)}) : la rémunération lissée sort avant que les factures soient
-          payées. Il faut une avance de trésorerie, ou verser moins ces mois-là.
+          Même sans te verser de rémunération, le compte passerait à − {euros(-c.lowest.balance)} fin{' '}
+          {MONTHS[c.lowest.month - 1].toLowerCase()} : charges, cotisations et IS dépassent ce qui
+          est encaissé, et la banque rejetterait un prélèvement. Il faut apporter au moins{' '}
+          {euros(-c.lowest.balance)} avant (compte courant d’associé), ou étaler une charge (la
+          mutuelle par mois, par exemple).
         </Alert>
       )}
       <Card withBorder>
@@ -200,16 +201,13 @@ function FloorControl() {
   return (
     <Card withBorder padding="sm">
       <Group gap="sm" wrap="wrap">
-        <Switch
-          checked={goals.cashFloorOn}
-          onChange={(e) => set({ cashFloorOn: e.currentTarget.checked })}
-          label="Ajuster mes versements pour garder au moins"
-        />
+        <Text size="sm">Garder au moins</Text>
         <NumberInput
           aria-label="Seuil du compte"
-          value={goals.cashFloor}
-          onChange={(v) => set({ cashFloor: typeof v === 'number' ? v : 0 })}
-          disabled={!goals.cashFloorOn}
+          value={Math.max(0, goals.cashFloor)}
+          onChange={(v) => set({ cashFloor: typeof v === 'number' ? Math.max(0, v) : 0 })}
+          min={0}
+          allowNegative={false}
           allowDecimal={false}
           thousandSeparator=" "
           suffix=" €"
@@ -219,9 +217,10 @@ function FloorControl() {
         <Text size="sm">sur le compte de l’EURL</Text>
       </Group>
       <Text size="xs" c="dimmed" mt={4}>
-        Un mois où le compte passerait sous ce seuil, ta rémunération est réduite d’autant, puis
-        rattrapée dès que les factures sont payées. Le total de l’année ne change pas : ni l’IS, ni
-        les cotisations, ni ton impôt. Les mois ajustés sont en orange.
+        Le compte n’a pas de découvert : un mois où il passerait sous ce montant, ta rémunération
+        est réduite d’autant, puis rattrapée dès que les factures sont payées. Le total de l’année
+        ne change pas : ni l’IS, ni les cotisations, ni ton impôt. Les mois ajustés sont en orange.
+        0 € : aucune marge de sécurité.
       </Text>
     </Card>
   )
@@ -231,7 +230,7 @@ function FloorControl() {
 export function TreasuryPage() {
   const [year] = useYear()
   const [goals] = useGoals()
-  const { data, isPending, isError, error } = useCashFlow(year, goals.cashFloorOn ? goals.cashFloor : null)
+  const { data, isPending, isError, error } = useCashFlow(year, Math.max(0, goals.cashFloor))
   return (
     <Stack>
       <Title order={2}>Trésorerie {year}</Title>

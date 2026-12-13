@@ -449,9 +449,9 @@ const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.',
 /** Le mois type : du chiffre d’affaires au revenu net du foyer, puis l’épargne libre. */
 function PlanCard({ s }: { s: FinanceSummary }) {
   const [goals] = useGoals()
-  // Versements ajustés au seuil de trésorerie, s'il est activé (page Trésorerie).
-  const floorOn = goals.cashFloorOn && !s.selfEmployed
-  const { data: cash } = useCashFlow(s.year, floorOn ? goals.cashFloor : null, floorOn)
+  // Versements ajustés au seuil de trésorerie de la page Trésorerie (pas de découvert).
+  const floorOn = !s.selfEmployed
+  const { data: cash } = useCashFlow(s.year, Math.max(0, goals.cashFloor), floorOn)
   const adjusted =
     floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - cash.basePay) >= 0.5)
       ? cash
@@ -567,7 +567,8 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                         .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay)}`)
                         .join(' · ')}
                       {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} non versés au 31 décembre`}
-                      . Pour garder {euros(goals.cashFloor)} sur le compte : voir {toTreasury}.
+                      . Pour garder au moins {euros(Math.max(0, goals.cashFloor))} sur le compte de
+                      l’EURL : voir {toTreasury}.
                     </>
                   }
                 />
