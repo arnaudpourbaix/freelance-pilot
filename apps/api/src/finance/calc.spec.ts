@@ -4,6 +4,7 @@ import {
   cafResources,
   cafTradeoff,
   cashFlow,
+  cashMonth,
   corporateTax,
   compareStrategies,
   companyPerCeiling,
@@ -503,25 +504,33 @@ describe('trésorerie mois par mois', () => {
     corporateTaxBeforePrevious: 0,
   };
 
-  it('encaisse le travail du mois 30 jours après une facture du 1er du mois suivant', () => {
+  it('encaisse à 30 jours le travail du mois M en M + 2, chaque mois', () => {
     const c = cashFlow({
       ...base,
       invoices: [
-        // Novembre 2026 : facture le 1er décembre, payée le 31 décembre (avant l'année).
+        // Octobre 2026 : facture le 1er novembre, payée en décembre (avant l'année).
+        { year: 2026, month: 10, amount: 500, paymentDays: 30 },
+        // Novembre et décembre 2026 : payés en janvier et février.
         { year: 2026, month: 11, amount: 1_000, paymentDays: 30 },
-        // Décembre 2026 : facture le 1er janvier, payée le 31 janvier.
         { year: 2026, month: 12, amount: 2_000, paymentDays: 30 },
-        // Janvier : facture le 1er février, payée le 3 mars.
+        // Janvier et février (mois court) : mars et avril, pas tous deux en mars.
         { year: 2027, month: 1, amount: 4_000, paymentDays: 30 },
-        // Décembre : payé l'année suivante, reste à encaisser.
+        { year: 2027, month: 2, amount: 4_000, paymentDays: 30 },
+        // Novembre et décembre : payés l'année suivante, restent à encaisser.
+        { year: 2027, month: 11, amount: 8_000, paymentDays: 30 },
         { year: 2027, month: 12, amount: 8_000, paymentDays: 30 },
       ],
     });
-    expect(c.months[0].receipts).toBe(2_000);
-    expect(c.months[1].receipts).toBe(0);
-    expect(c.months[2].receipts).toBe(4_000);
-    expect(c.receivables).toBe(8_000);
-    expect(c.closing).toBe(16_000);
+    expect(c.months.slice(0, 4).map((m) => m.receipts)).toEqual([1_000, 2_000, 4_000, 4_000]);
+    expect(c.receivables).toBe(16_000);
+    expect(c.closing).toBe(21_000);
+  });
+
+  it('compte le délai en mois de 30 jours', () => {
+    expect(cashMonth(2027, 1, 0)).toEqual({ year: 2027, month: 2 });
+    expect(cashMonth(2027, 1, 45)).toEqual({ year: 2027, month: 3 });
+    expect(cashMonth(2027, 1, 60)).toEqual({ year: 2027, month: 4 });
+    expect(cashMonth(2027, 12, 30)).toEqual({ year: 2028, month: 2 });
   });
 
   it('paie une charge datée en une fois, les autres par douzièmes', () => {
@@ -556,9 +565,9 @@ describe('trésorerie mois par mois', () => {
       ...base,
       openingCash: 3_000,
       pay: 12_000,
-      invoices: [{ year: 2027, month: 2, amount: 10_000, paymentDays: 31 }],
+      invoices: [{ year: 2027, month: 2, amount: 10_000, paymentDays: 30 }],
     });
-    // 1 000 € versés par mois ; 10 000 € encaissés le 1er avril (facture du 1er mars à 31 jours).
+    // 1 000 € versés par mois ; le travail de février est encaissé en avril.
     expect(c.lowest).toEqual({ month: 3, balance: 0 });
     expect(c.months[3].balance).toBe(9_000);
   });

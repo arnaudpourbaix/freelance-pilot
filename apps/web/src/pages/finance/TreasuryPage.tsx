@@ -130,12 +130,13 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       </Card>
       <Stack gap={4}>
         <Text size="xs" c="dimmed">
-          Encaissé : le travail du mois est facturé le 1er du mois suivant et payé selon le délai de
-          chaque{' '}
+          Encaissé : le travail du mois est facturé le 1er du mois suivant, puis payé un mois plus
+          tard par tranche de 30 jours du délai de la{' '}
           <Anchor component={Link} to="/finances/missions" size="xs">
             mission
           </Anchor>{' '}
-          (30 jours par défaut). Montants HT, hors TVA.
+          : à 30 jours, le travail de janvier est encaissé en mars, celui de décembre {c.year - 1} en
+          février. Montants HT, hors TVA.
         </Text>
         <Text size="xs" c="dimmed">
           Charges : par douzièmes, sauf celles payées un mois donné

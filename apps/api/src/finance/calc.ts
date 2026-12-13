@@ -127,9 +127,16 @@ export type CashMonth = {
   balance: number;
 };
 
+/** Mois d'encaissement du travail d'un mois : facture au 1er du mois suivant, plus un mois par tranche de 30 jours de délai. */
+export function cashMonth(year: number, month: number, paymentDays: number) {
+  const i = year * 12 + (month - 1) + 1 + Math.floor(paymentDays / 30);
+  return { year: Math.floor(i / 12), month: (i % 12) + 1 };
+}
+
 /**
  * Trésorerie de l'EURL mois par mois sur un exercice civil. Le travail d'un mois est
- * facturé le 1er du mois suivant et encaissé paymentDays jours plus tard. Rémunération,
+ * facturé le 1er du mois suivant et encaissé un mois plus tard par tranche de 30 jours
+ * de délai (mois commercial : à 30 jours, le travail de janvier est encaissé en mars). Rémunération,
  * cotisations et PER payé par l'EURL sont lissés sur 12 mois ; une charge sans mois est
  * payée par douzièmes. IS : acomptes les 15 mars, juin, septembre et décembre (un quart
  * de l'IS de N − 1 au-delà de 3 000 €), solde de N − 1 le 15 mai. Hors TVA.
@@ -160,10 +167,10 @@ export function cashFlow(o: {
   /** Factures du travail de l'année encaissées après le 31 décembre. */
   let receivables = 0;
   for (const inv of o.invoices) {
-    // Le mois suivant le travail, le 1er (Date.UTC accepte le mois 12 : janvier suivant).
-    const cash = new Date(Date.UTC(inv.year, inv.month, 1) + inv.paymentDays * DAY_MS);
-    const y = cash.getUTCFullYear();
-    if (y === o.year) months[cash.getUTCMonth()].receipts += inv.amount;
+    // Pas de date exacte : 30 jours après le 1er tombe le 31 ou le 1er selon la longueur du mois.
+    const cash = cashMonth(inv.year, inv.month, inv.paymentDays);
+    const y = cash.year;
+    if (y === o.year) months[cash.month - 1].receipts += inv.amount;
     else if (y > o.year && inv.year === o.year) receivables += inv.amount;
   }
   for (const c of o.charges) {

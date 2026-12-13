@@ -104,7 +104,7 @@ function MissionModal({
             />
             <NumberInput
               label="Délai de paiement"
-              description="Jours après la facture, émise le 1er du mois suivant"
+              description="Après la facture du 1er du mois suivant : à 30 jours, janvier est encaissé en mars"
               min={0}
               max={120}
               allowDecimal={false}
