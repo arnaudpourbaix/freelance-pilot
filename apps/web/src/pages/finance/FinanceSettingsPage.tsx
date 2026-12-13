@@ -651,11 +651,30 @@ function ParameterView<K extends ParameterKey>({
       )
     default: {
       const v = value as ChargesValue
+      const monthly = v.items.filter((c) => !c.month).reduce((s, c) => s + c.amount / 12, 0)
       return (
-        <Text size="sm" mt="xs" c={dimmed ? 'dimmed' : undefined}>
-          {euros(v.items.reduce((s, c) => s + c.amount, 0))} :{' '}
-          {v.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')}
-        </Text>
+        <Facts
+          dimmed={dimmed}
+          rows={[
+            ...v.items.map(
+              (c) =>
+                [
+                  c.label,
+                  c.month
+                    ? `${euros(c.amount)} en ${MONTHS[c.month - 1].toLowerCase()}`
+                    : `${euros(c.amount / 12)} par mois (${euros(c.amount)} sur l’année)`,
+                ] as [ReactNode, ReactNode],
+            ),
+            [
+              <b key="total">Total</b>,
+              <b key="total">
+                {euros(monthly)} par mois
+                {v.items.some((c) => c.month) && ' plus les charges ponctuelles'},{' '}
+                {euros(v.items.reduce((s, c) => s + c.amount, 0))} sur l’année
+              </b>,
+            ],
+          ]}
+        />
       )
     }
   }
