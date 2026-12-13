@@ -494,9 +494,24 @@ function PlanCard({ s }: { s: FinanceSummary }) {
             value={net ? euros(left) : NA}
             strong
             hint={
-              'Par mois, après impôt, allocations perçues comprises' +
-              (personal > 0 ? ', moins les versements PER faits depuis vos comptes personnels' : '') +
-              (s.companyPer > 0 ? ' ; le PER payé par l’EURL n’en sort pas' : '')
+              <>
+                {'Par mois, après impôt, allocations perçues comprises' +
+                  (personal > 0 ? ', moins les versements PER faits depuis vos comptes personnels' : '') +
+                  (s.companyPer > 0 ? ' ; le PER payé par l’EURL n’en sort pas' : '')}
+                {net && (
+                  <Text span size="xs" c="dimmed" display="block" mt={2}>
+                    {[
+                      `${s.selfEmployed ? 'Bénéfice' : 'Versement EURL'} ${euros(s.remuneration / 12)}`,
+                      `+ conjoint ${euros(s.partnerIncome / 12)}`,
+                      `− impôt ${euros(s.tax!.amount / 12)}`,
+                      ...(s.allowances.available && s.allowances.annual > 0
+                        ? [`+ allocations ${euros(s.allowances.annual / 12)}`]
+                        : []),
+                      ...(personal > 0 ? [`− PER personnel ${euros(personal / 12)}`] : []),
+                    ].join(' ')}
+                  </Text>
+                )}
+              </>
             }
           />
           {need > 0 ? (
@@ -579,13 +594,24 @@ function MonthsCard({ s }: { s: FinanceSummary }) {
   )
 }
 
-export function FinanceSummaryPage() {
+export type SummaryView = 'month' | 'year' | 'caf'
+
+const VIEW_TITLE: Record<SummaryView, string> = {
+  month: 'Synthèse mensuelle',
+  year: 'Synthèse annuelle',
+  caf: 'Plafond CAF',
+}
+
+/** Synthèse des finances de l'année choisie : le mois type, l'année détaillée ou le plafond CAF. */
+export function FinanceSummaryPage({ view }: { view: SummaryView }) {
   const [year] = useYear()
   const { data, isPending, isError, error } = useFinanceSummary(year)
 
   return (
     <Stack>
-      <Title order={2}>Finances {year}</Title>
+      <Title order={2}>
+        {VIEW_TITLE[view]} {year}
+      </Title>
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -601,19 +627,23 @@ export function FinanceSummaryPage() {
               {toParameters}
             </Alert>
           )}
-          <PlanCard s={data} />
-          <SimpleGrid cols={{ base: 1, md: 2 }}>
-            <IncomeCard s={data} />
-            <MonthsCard s={data} />
-          </SimpleGrid>
-          <CafCard s={data} />
-          <Text size="xs" c="dimmed">
-            Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
-            <Anchor component={Link} to="/finances/calendrier" size="xs">
-              calendrier
-            </Anchor>
-            . Hors bénéfice laissé dans l’EURL (foyer), toute la marge est versée en rémunération, sans dividendes.
-          </Text>
+          {view === 'month' && <PlanCard s={data} />}
+          {view === 'year' && (
+            <>
+              <SimpleGrid cols={{ base: 1, md: 2 }}>
+                <IncomeCard s={data} />
+                <MonthsCard s={data} />
+              </SimpleGrid>
+              <Text size="xs" c="dimmed">
+                Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
+                <Anchor component={Link} to="/finances/calendrier" size="xs">
+                  calendrier
+                </Anchor>
+                . Hors bénéfice laissé dans l’EURL (foyer), toute la marge est versée en rémunération, sans dividendes.
+              </Text>
+            </>
+          )}
+          {view === 'caf' && <CafCard s={data} />}
         </>
       )}
     </Stack>

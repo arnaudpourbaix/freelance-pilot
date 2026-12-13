@@ -66,7 +66,9 @@ export default function App() {
         <Route path="entreprises" element={<CompaniesPage />} />
         <Route path="campagnes" element={<CampaignsPage />} />
         <Route path="parametres" element={<SettingsPage />} />
-        <Route path="finances" element={<FinanceSummaryPage />} />
+        <Route path="finances" element={<FinanceSummaryPage view="month" />} />
+        <Route path="finances/annuelle" element={<FinanceSummaryPage view="year" />} />
+        <Route path="finances/caf" element={<FinanceSummaryPage view="caf" />} />
         <Route path="finances/calendrier" element={<FinanceCalendarPage />} />
         <Route path="finances/missions" element={<MissionsPage />} />
         <Route path="finances/optimisation" element={<OptimizationPage />} />

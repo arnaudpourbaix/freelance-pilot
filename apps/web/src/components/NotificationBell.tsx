@@ -54,7 +54,8 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
 /** Page ouverte par une notification : la piste, ou les finances. */
 function target(n: AppNotification) {
   if (n.opportunity) return `/pistes/${n.opportunity.id}`
-  return n.type === 'FINANCE_PARAMETER_MISSING' ? '/finances/parametres' : '/finances'
+  if (n.type === 'FINANCE_PARAMETER_MISSING') return '/finances/parametres'
+  return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }
 
 function when(n: AppNotification): string {
