@@ -486,18 +486,16 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                     : 'Chiffre d’affaires moins charges sur l’année, divisé par 12 : la même somme chaque mois, quel que soit le nombre de jours travaillés'
                 }
               />
-              {s.corporateTax > 0 && (
+              {s.retained > 0 && (
                 <Row
-                  label="Impôt sur les sociétés"
-                  value={`− ${euros(s.corporateTax / 12)}`}
-                  hint="Sur le bénéfice laissé dans l’EURL"
-                />
-              )}
-              {s.treasury > 0 && (
-                <Row
-                  label="Réserve laissée dans l’EURL"
-                  value={`− ${euros(s.treasury / 12)}`}
-                  hint="Après impôt sur les sociétés, pour l’intercontrat : à ne pas prélever une année travaillée (ressources CAF)"
+                  label="Laissé dans l’EURL"
+                  value={`− ${euros(s.retained / 12)}`}
+                  hint={
+                    `Réserve pour l’intercontrat, à ne pas prélever une année travaillée (ressources CAF)` +
+                    (s.corporateTax > 0
+                      ? `, et de quoi payer l’impôt sur les sociétés : ${euros(s.corporateTax)} en une fois sur l’année`
+                      : '')
+                  }
                 />
               )}
               <Row
