@@ -437,14 +437,13 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           />
           <AllowancesRow s={s} />
           <Row label="Revenu net du foyer" value={net ? euros(s.net) : NA} strong />
-          <Row label="Par mois" value={net ? euros(s.netMonthly) : NA} strong />
         </Table.Tbody>
       </Table>
     </Card>
   )
 }
 
-/** Plan du mois : ce que l'EURL verse, le PER, l'épargne libre et la réserve dans l'EURL. */
+/** Le mois type : du chiffre d’affaires au revenu net du foyer, puis l’épargne libre. */
 function PlanCard({ s }: { s: FinanceSummary }) {
   const [goals] = useGoals()
   const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
@@ -468,51 +467,91 @@ function PlanCard({ s }: { s: FinanceSummary }) {
       </Title>
       <Table>
         <Table.Tbody>
-          {!s.selfEmployed && (
+          {s.selfEmployed ? (
             <Row
-              label="À te verser par l’EURL"
-              value={pay ? euros(s.remuneration / 12) : NA}
+              label="Bénéfice (entreprise individuelle)"
+              value={euros(s.remuneration / 12)}
               strong
-              hint={
-                pay
-                  ? `Virement mensuel vers ton compte, avant impôt sur le revenu. Coût pour l’EURL : ${euros((s.remuneration + s.contributions + s.companyPer) / 12)}, dont ${euros(s.contributions / 12)} de cotisations sociales prélevées par l’URSSAF${s.companyPer > 0 ? ` et ${euros(s.companyPer / 12)} de PER` : ''}`
-                  : undefined
-              }
+              hint="Déclaré dans le foyer, sans abattement de 10 %"
             />
+          ) : (
+            <>
+              <Row
+                label="Marge de l’EURL, lissée"
+                value={miss('CHARGES') ? NA : euros(s.margin / 12)}
+                strong
+                hint={
+                  miss('CHARGES')
+                    ? `Charges ${s.year} non saisies`
+                    : 'Chiffre d’affaires moins charges sur l’année, divisé par 12 : la même somme chaque mois, quel que soit le nombre de jours travaillés'
+                }
+              />
+              {s.corporateTax > 0 && (
+                <Row
+                  label="Impôt sur les sociétés"
+                  value={`− ${euros(s.corporateTax / 12)}`}
+                  hint="Sur le bénéfice laissé dans l’EURL"
+                />
+              )}
+              {s.treasury > 0 && (
+                <Row
+                  label="Réserve laissée dans l’EURL"
+                  value={`− ${euros(s.treasury / 12)}`}
+                  hint="Après impôt sur les sociétés, pour l’intercontrat : à ne pas prélever une année travaillée (ressources CAF)"
+                />
+              )}
+              <Row
+                label="Cotisations sociales"
+                value={pay ? `− ${euros(s.contributions / 12)}` : NA}
+                hint={miss('SOCIAL') ? `Taux ${s.year} non saisi` : 'Prélevées par l’URSSAF'}
+              />
+              {s.companyPer > 0 && (
+                <Row
+                  label="PER payé par l’EURL"
+                  value={`− ${euros(s.companyPer / 12)}`}
+                  hint="Pris sur ta rémunération, bloqué jusqu’à la retraite"
+                />
+              )}
+              <Row
+                label="À te verser par l’EURL"
+                value={pay ? euros(s.remuneration / 12) : NA}
+                strong
+                hint="Virement mensuel vers ton compte, avant impôt sur le revenu"
+              />
+            </>
           )}
           <Row
-            label="Versements PER"
-            value={h ? euros(per / 12) : NA}
-            hint={
-              h && per > 0
-                ? `Toi ${euros(h.perSelf / 12)}${s.companyPer > 0 ? ' (payé par l’EURL)' : ''} · conjoint ${euros(h.perPartner / 12)} : bloqués jusqu’à la retraite`
-                : 'Aucun versement prévu dans le foyer'
-            }
+            label="Revenus du conjoint"
+            value={h ? `+ ${euros(s.partnerIncome / 12)}` : NA}
+            hint={h ? undefined : `Foyer ${s.year} non saisi`}
           />
+          <Row
+            label={
+              <>
+                Impôt sur le revenu
+                {s.tax && provisional(s.tax.year, s.year)}
+              </>
+            }
+            value={net ? `− ${euros(s.tax!.amount / 12)}` : NA}
+            hint={net ? `Impôt sur les revenus ${s.year}, réparti sur 12 mois` : undefined}
+          />
+          <Row
+            label="Allocations familiales"
+            value={s.allowances.available ? `+ ${euros(s.allowances.annual / 12)}` : NA}
+            hint={s.allowances.available ? undefined : ALLOWANCES_MISSING[s.allowances.reason](s.allowances.incomeYear)}
+          />
+          {personal > 0 && (
+            <Row
+              label="Versements PER personnels"
+              value={`− ${euros(personal / 12)}`}
+              hint={`Depuis vos comptes : toi ${euros((h!.perSelf - s.companyPer) / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
+            />
+          )}
           <Row
             label={personal > 0 ? 'Revenu net du foyer, PER personnel déduit' : 'Revenu net du foyer'}
             value={net ? euros(left) : NA}
             strong
-            hint={
-              <>
-                {'Par mois, après impôt, allocations perçues comprises' +
-                  (personal > 0 ? ', moins les versements PER faits depuis vos comptes personnels' : '') +
-                  (s.companyPer > 0 ? ' ; le PER payé par l’EURL n’en sort pas' : '')}
-                {net && (
-                  <Text span size="xs" c="dimmed" display="block" mt={2}>
-                    {[
-                      `${s.selfEmployed ? 'Bénéfice' : 'Versement EURL'} ${euros(s.remuneration / 12)}`,
-                      `+ conjoint ${euros(s.partnerIncome / 12)}`,
-                      `− impôt ${euros(s.tax!.amount / 12)}`,
-                      ...(s.allowances.available && s.allowances.annual > 0
-                        ? [`+ allocations ${euros(s.allowances.annual / 12)}`]
-                        : []),
-                      ...(personal > 0 ? [`− PER personnel ${euros(personal / 12)}`] : []),
-                    ].join(' ')}
-                  </Text>
-                )}
-              </>
-            }
+            hint="Ce qui reste au foyer chaque mois pour vivre et épargner"
           />
           {need > 0 ? (
             <>
@@ -537,13 +576,6 @@ function PlanCard({ s }: { s: FinanceSummary }) {
               label="Épargne libre à constituer"
               value="—"
               hint={<>Fixe le revenu nécessaire pour vivre dans {toOptimization} pour la calculer</>}
-            />
-          )}
-          {!s.selfEmployed && s.treasury > 0 && (
-            <Row
-              label="Réserve laissée dans l’EURL"
-              value={euros(s.treasury / 12)}
-              hint={`${euros(s.treasury)} sur l’année après IS, pour l’intercontrat : à ne pas prélever une année travaillée (ressources CAF)`}
             />
           )}
         </Table.Tbody>
