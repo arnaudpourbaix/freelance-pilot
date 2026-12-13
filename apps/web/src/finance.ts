@@ -55,6 +55,8 @@ export type Household = {
   /** Plafonds PER disponibles, toi et conjoint (avis d'impôt de l'année) ; null : inconnu. */
   perCeiling: number | null
   perCeilingPartner: number | null
+  /** EURL : tes versements PER sont payés par la société (154 bis). */
+  perSelfByCompany: boolean
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
 }
@@ -117,6 +119,8 @@ export type FinanceSummary = {
   corporateTax: number
   treasury: number
   contributions: number
+  /** PER payé par l'EURL, pris sur la rémunération ; 0 sinon. */
+  companyPer: number
   remuneration: number
   /** Année en entreprise individuelle : remuneration est le bénéfice déclaré. */
   selfEmployed: boolean
@@ -267,6 +271,9 @@ export type Projection = {
   remuneration: number
   contributions: number
   per: number
+  /** PER payé par l'EURL et son plafond (154 bis) ; plafond null si tes versements sont personnels. */
+  companyPer: number
+  companyPerCeiling: number | null
   perDeduction: number
   perOverCeiling: number
   taxable: number
@@ -308,6 +315,8 @@ export type Simulation =
       ceilingsYear: number | null
       cafTier1: number | null
       perCeiling: number | null
+      /** Tes versements PER sont payés par l'EURL (154 bis). */
+      perSelfByCompany: boolean
       /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
       perCeilingEstimate: {
         fromYear: number

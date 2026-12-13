@@ -830,7 +830,11 @@ export function OptimizationPage() {
                 Plan d’épargne retraite (PER)
               </Text>
               <SimpleGrid cols={2} mt={4}>
-                <Amount label="Toi (6NS)" value={l.perSelf} onChange={(perSelf) => set({ perSelf })} />
+                <Amount
+                  label={b.perSelfByCompany ? 'Toi (payé par l’EURL)' : 'Toi (6NS)'}
+                  value={l.perSelf}
+                  onChange={(perSelf) => set({ perSelf })}
+                />
                 <Amount
                   label="Conjoint (6NT)"
                   value={l.perPartner}
@@ -839,8 +843,16 @@ export function OptimizationPage() {
               </SimpleGrid>
               <Text size="xs" c="dimmed" mt={4}>
                 Déduit du revenu imposable : l’économie vaut ta tranche marginale. Bloqué jusqu’à la
-                retraite (sauf achat de la résidence principale), imposé à la sortie. Sans effet sur
-                les ressources CAF.{' '}
+                retraite (sauf achat de la résidence principale), imposé à la sortie.{' '}
+                {b.perSelfByCompany && sc.companyPerCeiling !== null ? (
+                  <>
+                    Ton PER est payé par l’EURL : pris sur ta rémunération, il baisse aussi les
+                    ressources CAF. Plafond du gérant (154 bis) : {euros(sc.companyPerCeiling)}. Celui
+                    de l’avis vaut pour le conjoint :{' '}
+                  </>
+                ) : (
+                  <>Sans effet sur les ressources CAF. </>
+                )}
                 {b.perCeiling === null ? (
                   <>
                     Plafond inconnu : saisis-le dans le{' '}
@@ -1063,9 +1075,10 @@ export function OptimizationPage() {
                 placement, pas une baisse d’impôt.
               </List.Item>
               <List.Item>
-                <b>PER ou trésorerie ?</b> Le PER baisse l’impôt sur le revenu, pas les ressources
-                CAF. Laisser du bénéfice dans l’EURL baisse les deux, mais l’argent reste dans la
-                société.
+                <b>PER ou trésorerie ?</b>{' '}
+                {b.perSelfByCompany
+                  ? 'Ton PER, payé par l’EURL, baisse l’impôt et les ressources CAF, mais l’argent est bloqué jusqu’à la retraite. Laisser du bénéfice dans l’EURL baisse aussi les deux, et l’argent reste disponible dans la société.'
+                  : 'Le PER baisse l’impôt sur le revenu, pas les ressources CAF. Laisser du bénéfice dans l’EURL baisse les deux, mais l’argent reste dans la société.'}
               </List.Item>
               <List.Item>
                 <b>« IS à 0 »</b> (tout verser en rémunération) donne le plus de revenu disponible

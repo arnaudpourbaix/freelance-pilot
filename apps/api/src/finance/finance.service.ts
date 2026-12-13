@@ -65,6 +65,7 @@ export type HouseholdInput = {
   taxReductions?: number;
   perCeiling?: number | null;
   perCeilingPartner?: number | null;
+  perSelfByCompany?: boolean;
   retainedProfit?: number;
 };
 
@@ -467,7 +468,11 @@ export class FinanceService {
     const selfEmployed = household?.selfEmployedIncome ?? null;
     // EURL : bénéfice laissé dans la société, soumis à l'IS au lieu d'être versé.
     const retained = selfEmployed === null ? (household?.retainedProfit ?? 0) : 0;
-    const pay = remuneration(revenue, chargesTotal, socialRate, retained);
+    // PER payé par l'EURL (154 bis) : pris sur ta rémunération, hors versements personnels.
+    const companyPer =
+      selfEmployed === null && household?.perSelfByCompany ? household.perSelf : 0;
+    const personalPer = household ? household.perSelf + household.perPartner - companyPer : 0;
+    const pay = remuneration(revenue, chargesTotal, socialRate, retained, companyPer);
     const corporate = corporateTax(pay.retained);
     const own = selfEmployed ?? pay.net;
     const tax =
@@ -478,7 +483,7 @@ export class FinanceService {
             ...(selfEmployed === null
               ? { incomes: [pay.net, partnerIncome] }
               : { incomes: [partnerIncome], freeIncomes: [selfEmployed] }),
-            perDeduction: household.perSelf + household.perPartner,
+            perDeduction: personalPer,
             reductions: household.taxReductions,
           })
         : null;
@@ -527,6 +532,8 @@ export class FinanceService {
       corporateTax: corporate,
       treasury: round2(pay.retained - corporate),
       contributions: round2(pay.contributions),
+      /** PER payé par l'EURL, pris sur la rémunération (154 bis) ; 0 sinon. */
+      companyPer: round2(pay.companyPer),
       /** Rémunération nette du gérant, ou bénéfice déclaré en entreprise individuelle. */
       remuneration: round2(own),
       selfEmployed: selfEmployed !== null,
@@ -561,6 +568,7 @@ export class FinanceService {
         chargesTotal,
         socialRate,
         retained: pay.retained,
+        companyPer: pay.companyPer,
         household,
         allowance: taxP?.value.allowance ?? null,
         taxValue: taxP?.value ?? null,
@@ -581,6 +589,7 @@ export class FinanceService {
       chargesTotal: number;
       socialRate: number;
       retained: number;
+      companyPer: number;
       household: Awaited<ReturnType<FinanceService['household']>>;
       allowance: ParameterValues['TAX']['allowance'] | null;
       taxValue: ParameterValues['TAX'] | null;
@@ -620,6 +629,7 @@ export class FinanceService {
             partnerIncome,
             allowance: o.allowance,
             retained: o.retained,
+            companyPer: o.companyPer,
           }) - o.revenue
         : null;
     const tier = resources <= ceilings.tier1 ? 0 : resources <= ceilings.tier2 ? 1 : 2;
@@ -636,12 +646,13 @@ export class FinanceService {
             tax: o.taxValue,
             couple: h.couple,
             parts: h.taxParts,
-            perDeduction: h.perSelf + h.perPartner,
+            perDeduction: h.perSelf + h.perPartner - o.companyPer,
             reductions: h.taxReductions,
             partnerIncome,
             charges: o.chargesTotal,
             socialRate: o.socialRate,
             retained: o.retained,
+            companyPer: o.companyPer,
             full,
             ceilings,
           })
@@ -695,7 +706,7 @@ export class FinanceService {
   }
 
   /** Rémunération nette du gérant sur une année, d'après le calendrier ; null sans cotisations ni charges. */
-  private async remunerationOf(userId: number, year: number, now: Date, retained = 0) {
+  private async remunerationOf(userId: number, year: number, now: Date, retained = 0, companyPer = 0) {
     const [days, chargesP, socialP] = await Promise.all([
       this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
       this.parameter(userId, 'CHARGES', year, now),
@@ -704,7 +715,7 @@ export class FinanceService {
     if (!chargesP || !socialP) return null;
     const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
     const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
-    return remuneration(revenue, charges, socialP?.value.rate ?? 0, retained).net;
+    return remuneration(revenue, charges, socialP?.value.rate ?? 0, retained, companyPer).net;
   }
 
   /**
@@ -745,7 +756,13 @@ export class FinanceService {
     if (past.selfEmployedIncome !== null) {
       resources = cafResources([past.partnerIncome], taxP.value.allowance, [past.selfEmployedIncome]);
     } else {
-      const pastNet = await this.remunerationOf(userId, incomeYear, now, past.retainedProfit);
+      const pastNet = await this.remunerationOf(
+        userId,
+        incomeYear,
+        now,
+        past.retainedProfit,
+        past.perSelfByCompany ? past.perSelf : 0,
+      );
       if (pastNet === null) return missing('INCOME_YEAR');
       resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
     }
@@ -773,7 +790,13 @@ export class FinanceService {
     if (!past || !taxP) return null;
     const own =
       past.selfEmployedIncome ??
-      (await this.remunerationOf(userId, previous, now, past.retainedProfit));
+      (await this.remunerationOf(
+        userId,
+        previous,
+        now,
+        past.retainedProfit,
+        past.perSelfByCompany ? past.perSelf : 0,
+      ));
     if (own === null) return null;
     const net = (salary: number) => salary - allowanceOf(salary, taxP.value.allowance);
     const incomes = [
@@ -863,6 +886,8 @@ export class FinanceService {
           ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
           : null,
       perCeiling,
+      perSelfByCompany: selfEmployed === null && household.perSelfByCompany,
+      pass: passOf(year),
       received: received.available ? received.annual : 0,
     };
     const currentLevers: Levers = {
@@ -904,6 +929,8 @@ export class FinanceService {
       ceilingsYear: cafP?.year ?? null,
       cafTier1: input.caf?.ceilings?.tier1 ?? null,
       perCeiling,
+      /** Tes versements PER sont payés par l'EURL (154 bis). */
+      perSelfByCompany: input.perSelfByCompany,
       /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
       perCeilingEstimate: perEstimate,
       currentLevers,

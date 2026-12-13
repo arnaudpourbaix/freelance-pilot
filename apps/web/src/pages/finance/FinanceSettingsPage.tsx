@@ -931,7 +931,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
         <div>
           <SimpleGrid cols={2}>
             <Amount
-              label="PER toi (6NS)"
+              label={h.perSelfByCompany && h.selfEmployedIncome === null ? 'PER toi (payé par l’EURL)' : 'PER toi (6NS)'}
               value={h.perSelf}
               onChange={(perSelf) => set({ perSelf })}
             />
@@ -948,6 +948,15 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
             « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
           </Text>
+          {h.selfEmployedIncome === null && (
+            <Switch
+              mt="xs"
+              label="Ton PER est payé par l’EURL"
+              description="Contrat ouvert au nom de la société, cotisations comptabilisées par l’expert-comptable : elles sont prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF. Plafond propre, calculé sur ta rémunération : celui de l’avis ne sert qu’au PER du conjoint."
+              checked={h.perSelfByCompany}
+              onChange={(e) => set({ perSelfByCompany: e.currentTarget.checked })}
+            />
+          )}
         </div>
         <div>
           <SimpleGrid cols={2}>
@@ -1019,6 +1028,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   taxReductions: 0,
   perCeiling: null,
   perCeilingPartner: null,
+  perSelfByCompany: false,
   retainedProfit: 0,
 }
 
@@ -1065,7 +1075,10 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             ],
             ['Enfants à charge (CAF)', h.cafChildren],
             ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
-            ['PER retenu', `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)}`],
+            [
+              'PER retenu',
+              `toi ${euros(h.perSelf)}${h.perSelfByCompany && h.selfEmployedIncome === null ? ' (payé par l’EURL)' : ''} · conjoint ${euros(h.perPartner)}`,
+            ],
             [
               'Plafond PER disponible',
               h.perCeiling == null && h.perCeilingPartner == null

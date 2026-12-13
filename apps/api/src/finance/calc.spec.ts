@@ -5,6 +5,7 @@ import {
   cafTradeoff,
   corporateTax,
   compareStrategies,
+  companyPerCeiling,
   finalValue,
   perLast,
   estimatePerCeiling,
@@ -438,6 +439,44 @@ describe('optimisation', () => {
       (x) => x.key === 'BEST',
     )!;
     expect(best.projection.cafResources <= 78_000 || best.projection.cafResources > 80_000).toBe(true);
+  });
+
+  it('calcule le plafond PER du gérant (154 bis)', () => {
+    expect(companyPerCeiling(80_000, 48_000)).toBeCloseTo(8_000 + 0.15 * 32_000, 6);
+    expect(companyPerCeiling(10_000, 48_000)).toBe(4_800);
+    expect(companyPerCeiling(1_000_000, 48_000)).toBeCloseTo(0.1 * 384_000 + 0.15 * 336_000, 6);
+  });
+
+  it('prend le PER payé par l’EURL sur la rémunération : impôt et ressources CAF baissent', () => {
+    const company = { ...p, perSelfByCompany: true, pass: 48_000 };
+    const levers = { ...none, perSelf: 5_000 };
+    const base = projectYear(company, none);
+    const r = projectYear(company, levers);
+    // Même coût pour l'EURL : la rémunération versée baisse du PER, les cotisations non.
+    expect(r.remuneration).toBeCloseTo(base.remuneration - 5_000, 6);
+    expect(r.contributions).toBeCloseTo(base.contributions, 6);
+    expect(r.companyPer).toBe(5_000);
+    expect(r.companyPerCeiling).toBeGreaterThan(5_000);
+    // Le PER ne sort pas du foyer : le disponible baisse de la rémunération en moins,
+    // moins l'impôt économisé.
+    expect(r.available).toBeCloseTo(base.available - 5_000 + (base.incomeTax - r.incomeTax), 6);
+    // Ressources CAF : 90 % du PER en moins (abattement de 10 %).
+    expect(base.cafResources - r.cafResources).toBeCloseTo(4_500, 0);
+    // PER personnel : les ressources CAF ne bougent pas.
+    expect(projectYear(p, levers).cafResources).toBeCloseTo(base.cafResources, 6);
+    // Au-delà du plafond du 154 bis, l'excédent reste imposable.
+    const over = projectYear(company, { ...none, perSelf: r.companyPerCeiling! + 1_000 });
+    expect(over.perOverCeiling).toBeCloseTo(1_000, 6);
+  });
+
+  it('dose le PER payé par l’EURL jusqu’au plafond du 154 bis', () => {
+    const company = { ...p, perCeiling: null, perSelfByCompany: true, pass: 48_000 };
+    const o = optimize(company, none, { per: true, caf: false, reserveMonths: 0 });
+    expect(o.steps[0].key).toBe('PER');
+    expect(o.levers.perSelf).toBe(Math.floor(projectYear(company, none).companyPerCeiling!));
+    const c = compareStrategies(company, none, { per: true, caf: false, reserveMonths: 0, lockRate: 0 });
+    const best = c.strategies.find((x) => x.key === 'BEST')!;
+    expect(best.levers.perSelf).toBeGreaterThan(0);
   });
 
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {

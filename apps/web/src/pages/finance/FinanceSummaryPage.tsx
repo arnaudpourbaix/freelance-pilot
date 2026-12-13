@@ -382,6 +382,13 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
                 : `${percent(s.social.rate, 1)} de la rémunération nette`
             }
           />
+          {s.companyPer > 0 && (
+            <Row
+              label="PER payé par l’EURL"
+              value={`− ${euros(s.companyPer)}`}
+              hint="Pris sur ta rémunération et déduit de tes revenus professionnels (154 bis) : hors impôt et ressources CAF"
+            />
+          )}
           <Row label="Rémunération nette (avant impôt)" value={pay ? euros(s.remuneration) : NA} strong />
           </>
           )}
@@ -445,7 +452,9 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const net = pay && !!s.household && !!s.tax
   const h = s.household
   const per = h ? h.perSelf + h.perPartner : 0
-  const left = (s.net - per) / 12
+  // Le PER payé par l'EURL ne sort pas du foyer : seuls les versements personnels se déduisent.
+  const personal = per - s.companyPer
+  const left = (s.net - personal) / 12
   const need = goals.needOn ? goals.need : 0
   const toOptimization = (
     <Anchor component={Link} to="/finances/optimisation" size="xs">
@@ -466,7 +475,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
               strong
               hint={
                 pay
-                  ? `Rémunération nette de cotisations (${euros(s.contributions / 12)} par mois en plus, payées par l’EURL), avant impôt sur le revenu`
+                  ? `Virement mensuel vers ton compte, avant impôt sur le revenu. Coût pour l’EURL : ${euros((s.remuneration + s.contributions + s.companyPer) / 12)}, dont ${euros(s.contributions / 12)} de cotisations sociales prélevées par l’URSSAF${s.companyPer > 0 ? ` et ${euros(s.companyPer / 12)} de PER` : ''}`
                   : undefined
               }
             />
@@ -476,15 +485,19 @@ function PlanCard({ s }: { s: FinanceSummary }) {
             value={h ? euros(per / 12) : NA}
             hint={
               h && per > 0
-                ? `Toi ${euros(h.perSelf / 12)} · conjoint ${euros(h.perPartner / 12)} : bloqués jusqu’à la retraite`
+                ? `Toi ${euros(h.perSelf / 12)}${s.companyPer > 0 ? ' (payé par l’EURL)' : ''} · conjoint ${euros(h.perPartner / 12)} : bloqués jusqu’à la retraite`
                 : 'Aucun versement prévu dans le foyer'
             }
           />
           <Row
-            label="Revenu net du foyer, PER déduit"
+            label={personal > 0 ? 'Revenu net du foyer, PER personnel déduit' : 'Revenu net du foyer'}
             value={net ? euros(left) : NA}
             strong
-            hint="Revenu net du foyer par mois (après impôt, allocations perçues comprises), moins le PER"
+            hint={
+              'Par mois, après impôt, allocations perçues comprises' +
+              (personal > 0 ? ', moins les versements PER faits depuis vos comptes personnels' : '') +
+              (s.companyPer > 0 ? ' ; le PER payé par l’EURL n’en sort pas' : '')
+            }
           />
           {need > 0 ? (
             <>

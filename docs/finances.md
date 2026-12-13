@@ -410,6 +410,22 @@ Tant que l'avis de l'année n'est pas arrivé, laisse ces champs vides : la page
 L'estimation est signalée sous le PER, avec son détail. Elle demande le foyer, le barème et,
 en EURL, les cotisations et les charges de N − 1. Elle signale les versements au-delà (non déductibles).
 
+**PER payé par l'EURL** : en EURL, si ton contrat PER est au nom de la société et ses
+cotisations comptabilisées par l'expert-comptable, coche « Ton PER est payé par l'EURL ». Tes
+versements (champ « PER toi ») sont alors :
+
+- pris sur ta rémunération de gérant : le coût pour l'EURL ne change pas, la rémunération
+  versée baisse d'autant ; par prudence, les cotisations sociales restent calculées sur la
+  rémunération PER compris, à confirmer avec l'expert-comptable ;
+- déduits de tes revenus professionnels (article 154 bis), avant l'abattement de 10 % : ils
+  baissent l'impôt **et** les ressources CAF, contrairement à un PER personnel (6NS) ;
+- plafonnés à 10 % de ta rémunération jusqu'à 8 PASS, plus 15 % de la part entre 1 et 8
+  PASS, au moins 10 % du PASS ; au-delà, l'excédent reste imposable. Le plafond de l'avis
+  ne vaut alors que pour le PER du conjoint, toujours personnel.
+
+Ils ne sortent pas du revenu net du foyer : la carte Chaque mois ne déduit que les
+versements personnels, et la page Optimisation dose le PER jusqu'au plafond du 154 bis.
+
 **Bénéfice laissé dans l'EURL** : part de la marge non versée en rémunération. La synthèse la
 retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par
 défaut 0 : toute la marge est versée, l'IS est nul.

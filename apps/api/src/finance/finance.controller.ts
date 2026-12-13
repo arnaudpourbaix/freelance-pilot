@@ -133,6 +133,11 @@ class HouseholdBody {
   @Max(1_000_000)
   perCeiling?: number | null;
 
+  /** EURL : tes versements PER sont payés par la société (154 bis). */
+  @IsOptional()
+  @IsBoolean()
+  perSelfByCompany?: boolean;
+
   /** Plafond PER disponible du conjoint (avis d'impôt) ; null : inconnu. */
   @IsOptional()
   @IsInt({ message: 'Le plafond PER du conjoint est un nombre entier d’euros' })
