@@ -285,12 +285,18 @@ export type CashFlow =
       charges: Charge[]
     }
 
-/** Trésorerie de l'EURL mois par mois ; floor : seuil sous lequel la rémunération est reportée. */
-export const useCashFlow = (year: number, floor: number | null = null, enabled = true) =>
+/**
+ * Trésorerie de l'EURL mois par mois. floor : réserve sous laquelle la rémunération est
+ * reportée ; minPay : rémunération minimale d'un mois, quitte à puiser dans la réserve.
+ */
+export const useCashFlow = (year: number, floor: number | null = null, minPay = 0, enabled = true) =>
   useQuery({
-    queryKey: [...KEY, 'cashflow', year, floor],
+    queryKey: [...KEY, 'cashflow', year, floor, minPay],
     queryFn: () =>
-      api.get<CashFlow>(`/finance/cashflow?year=${year}${floor === null ? '' : `&floor=${Math.round(floor)}`}`),
+      api.get<CashFlow>(
+        `/finance/cashflow?year=${year}${floor === null ? '' : `&floor=${Math.round(floor)}`}` +
+          (minPay > 0 ? `&minPay=${Math.round(minPay)}` : ''),
+      ),
     enabled,
     // En changeant le seuil, le tableau de la même année reste affiché pendant le calcul.
     placeholderData: (previous, query) => (query?.queryKey[2] === year ? previous : undefined),

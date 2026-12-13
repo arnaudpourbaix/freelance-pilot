@@ -160,6 +160,11 @@ export function cashFlow(o: {
    * l'année ne change pas. Null : rémunération lissée, sans ajustement.
    */
   floor?: number | null;
+  /**
+   * Rémunération minimale d'un mois : pour l'atteindre, le compte peut descendre sous le
+   * seuil (réserve de sécurité), jamais sous zéro. 0 : la réserve n'est jamais entamée.
+   */
+  minPay?: number;
 }) {
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
@@ -193,11 +198,15 @@ export function cashFlow(o: {
   /** Rémunération reportée, à rattraper les mois suivants. */
   let deferred = 0;
   const floor = o.floor ?? null;
+  const minPay = Math.max(0, o.minPay ?? 0);
   const result: CashMonth[] = months.map((m) => {
     const other = m.receipts - m.charges - m.companyPer - m.contributions - m.corporateTax;
     const due = m.pay + deferred;
-    // Ce que le compte peut verser sans passer sous le seuil, sans dépasser ce qui est dû.
-    const pay = floor === null ? due : Math.min(due, Math.max(0, balance + other - floor));
+    // Ce que le compte peut verser sans passer sous le seuil, sans dépasser ce qui est dû ;
+    // au moins minPay en puisant dans la réserve, tant que le compte reste positif.
+    const room = balance + other;
+    const pay =
+      floor === null ? due : Math.min(due, Math.max(0, room - floor, Math.min(minPay, room)));
     deferred = due - pay;
     const flow = other - pay;
     balance += flow;

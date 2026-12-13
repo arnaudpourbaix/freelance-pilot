@@ -719,7 +719,13 @@ export class FinanceService {
    * délai de paiement de chaque mission, charges à leur mois, rémunération, cotisations et
    * PER payé par l'EURL lissés, acomptes et solde d'IS. Mêmes montants annuels que la synthèse.
    */
-  async cashflow(userId: number, year: number, floor: number | null = null, now = new Date()) {
+  async cashflow(
+    userId: number,
+    year: number,
+    floor: number | null = null,
+    minPay = 0,
+    now = new Date(),
+  ) {
     const s = await this.summary(userId, year, now);
     if (s.selfEmployed) return { year, available: false as const, reason: 'SELF_EMPLOYED' as const };
     if (s.missing.includes('CHARGES') || s.missing.includes('SOCIAL'))
@@ -757,6 +763,7 @@ export class FinanceService {
       corporateTaxPrevious: previous,
       corporateTaxBeforePrevious: beforePrevious,
       floor,
+      minPay,
     });
     return {
       year,

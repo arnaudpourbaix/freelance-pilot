@@ -583,6 +583,28 @@ describe('trésorerie mois par mois', () => {
     expect(smooth.payDeferred).toBe(0);
   });
 
+  it('puise dans la réserve pour verser le minimum, sans passer sous zéro, puis la reconstitue', () => {
+    const invoices = [
+      { year: 2027, month: 1, amount: 2_250, paymentDays: 30 },
+      { year: 2027, month: 2, amount: 30_000, paymentDays: 30 },
+    ];
+    // Réserve de 3 000 € ; 2 000 € par mois ; janvier et février sans encaissement.
+    const o = { ...base, openingCash: 5_000, pay: 24_000, invoices, floor: 3_000 };
+    const strict = cashFlow(o);
+    expect(strict.months.slice(0, 2).map((m) => Math.round(m.pay))).toEqual([2_000, 0]);
+    const eased = cashFlow({ ...o, minPay: 1_500 });
+    // Février : 1 500 € versés en puisant dans la réserve (3 000 → 1 500 €).
+    expect(eased.months.slice(0, 2).map((m) => Math.round(m.pay))).toEqual([2_000, 1_500]);
+    expect(eased.months[1].balance).toBe(1_500);
+    // Mars : 2 250 € encaissés, la réserve se reconstitue avant tout rattrapage.
+    expect(Math.round(eased.months[2].pay)).toBe(1_500);
+    expect(eased.months[2].balance).toBe(2_250);
+    // Jamais sous zéro, même si le minimum n'est pas atteignable.
+    const dry = cashFlow({ ...o, openingCash: 1_000, invoices: [], minPay: 1_500 });
+    expect(dry.months[0].pay).toBe(1_000);
+    expect(Math.min(...dry.months.map((m) => m.balance))).toBe(0);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,

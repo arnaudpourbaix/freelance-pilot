@@ -10,6 +10,8 @@ export type StoredGoals = Omit<Goals, 'needMonthly'> & {
    * de l'EURL (banque en ligne, sans découvert : 0 au minimum).
    */
   cashFloor: number
+  /** Rémunération minimale d'un mois, quitte à puiser dans cette réserve (jamais sous 0). */
+  minPay: number
 }
 export const DEFAULT_GOALS: StoredGoals = {
   per: true,
@@ -22,6 +24,7 @@ export const DEFAULT_GOALS: StoredGoals = {
   lockRate: 0.1,
   cafMargin: 1_000,
   cashFloor: 0,
+  minPay: 0,
 }
 
 /** Objectifs de la page, gardés dans le navigateur. */

@@ -451,7 +451,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const [goals] = useGoals()
   // Versements ajustés au seuil de trésorerie de la page Trésorerie (pas de découvert).
   const floorOn = !s.selfEmployed
-  const { data: cash } = useCashFlow(s.year, Math.max(0, goals.cashFloor), floorOn)
+  const { data: cash } = useCashFlow(s.year, Math.max(0, goals.cashFloor), Math.max(0, goals.minPay), floorOn)
   const adjusted =
     floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - cash.basePay) >= 0.5)
       ? cash

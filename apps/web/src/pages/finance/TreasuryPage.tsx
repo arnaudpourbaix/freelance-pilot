@@ -213,13 +213,30 @@ function FloorControl() {
           step={500}
           w={130}
         />
-        <Text size="sm">sur le compte de l’EURL</Text>
+        <Text size="sm">sur le compte de l’EURL (réserve de sécurité)</Text>
+      </Group>
+      <Group gap="sm" wrap="wrap" mt="xs">
+        <Text size="sm">Me verser au moins</Text>
+        <NumberInput
+          aria-label="Rémunération minimale du mois"
+          value={Math.max(0, goals.minPay)}
+          onChange={(v) => set({ minPay: typeof v === 'number' ? Math.max(0, v) : 0 })}
+          min={0}
+          allowNegative={false}
+          allowDecimal={false}
+          thousandSeparator=" "
+          suffix=" €"
+          step={500}
+          w={130}
+        />
+        <Text size="sm">par mois, quitte à puiser dans la réserve</Text>
       </Group>
       <Text size="xs" c="dimmed" mt={4}>
-        Le compte n’a pas de découvert : un mois où il passerait sous ce montant, ta rémunération
-        est réduite d’autant, puis rattrapée dès que les factures sont payées. Le total de l’année
-        ne change pas : ni l’IS, ni les cotisations, ni ton impôt. Les mois ajustés sont en orange.
-        0 € : aucune marge de sécurité.
+        Le compte n’a pas de découvert : un mois où il passerait sous la réserve, ta rémunération
+        est réduite d’autant, puis rattrapée dès que les factures sont payées. Pour verser au moins
+        le minimum, la réserve peut être entamée, jamais le compte mis sous zéro ; elle se
+        reconstitue avant les rattrapages. Le total de l’année ne change pas : ni l’IS, ni les
+        cotisations, ni ton impôt. Les mois ajustés sont en orange.
       </Text>
     </Card>
   )
@@ -229,7 +246,11 @@ function FloorControl() {
 export function TreasuryPage() {
   const [year] = useYear()
   const [goals] = useGoals()
-  const { data, isPending, isError, error } = useCashFlow(year, Math.max(0, goals.cashFloor))
+  const { data, isPending, isError, error } = useCashFlow(
+    year,
+    Math.max(0, goals.cashFloor),
+    Math.max(0, goals.minPay),
+  )
   return (
     <Stack>
       <Title order={2}>Trésorerie {year}</Title>

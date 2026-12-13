@@ -240,6 +240,14 @@ class CashflowQuery extends YearQuery {
   @Min(-10_000_000)
   @Max(10_000_000)
   floor?: number;
+
+  /** Rémunération minimale d'un mois, quitte à puiser dans la réserve (sans passer sous 0). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Le minimum est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  minPay?: number;
 }
 
 class CraQuery {
@@ -262,7 +270,7 @@ export class FinanceController {
 
   @Get('cashflow')
   cashflow(@UserId() userId: number, @Query() q: CashflowQuery) {
-    return this.finance.cashflow(userId, q.year, q.floor ?? null);
+    return this.finance.cashflow(userId, q.year, q.floor ?? null, q.minPay ?? 0);
   }
 
   @Post('simulation')
