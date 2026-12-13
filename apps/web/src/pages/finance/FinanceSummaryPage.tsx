@@ -100,6 +100,15 @@ function CafCard({ s }: { s: FinanceSummary }) {
       <Text size="sm" mt="sm">
         {caf.revenueMargin === null ? (
           <>Année en entreprise individuelle : bénéfice déclaré, pas de marge à calculer.</>
+        ) : caf.revenueMargin >= 0 && caf.daysMargin !== null && caf.daysMargin < 0.5 ? (
+          <>
+            <b>Pile au plafond</b> ({euros(caf.revenueMargin)} de chiffre d’affaires possible) : le
+            moindre jour facturé en plus le dépasse. Garde une marge de sécurité dans{' '}
+            <Anchor component={Link} to="/finances/optimisation" size="sm">
+              Optimisation
+            </Anchor>
+            .
+          </>
         ) : caf.revenueMargin >= 0 ? (
           <>
             Encore <b>{euros(caf.revenueMargin)}</b> de chiffre d’affaires possible

@@ -494,12 +494,17 @@ export class FinanceService {
     const net =
       own + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
 
-    // TJM de référence pour les jours restants : mission en cours, sinon la plus récente.
+    // TJM de référence pour les jours restants : mission en cours à une date de l'année
+    // affichée (aujourd'hui pour l'année en cours, le 1er janvier pour une année à venir,
+    // le 31 décembre pour une année passée), sinon la plus récente commencée avant sa fin.
     const todayDate = parseDay(day);
+    const yearStart = utcDay(year, 1, 1);
+    const yearEnd = utcDay(year, 12, 31);
+    const refDate = todayDate < yearStart ? yearStart : todayDate > yearEnd ? yearEnd : todayDate;
     const current =
-      missions.find(
-        (m) => m.startDate <= todayDate && (!m.endDate || m.endDate >= todayDate),
-      ) ?? missions[0];
+      missions.find((m) => m.startDate <= refDate && (!m.endDate || m.endDate >= refDate)) ??
+      missions.find((m) => m.startDate <= yearEnd) ??
+      missions[0];
 
     return {
       year,
