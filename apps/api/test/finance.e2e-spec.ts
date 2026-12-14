@@ -344,6 +344,10 @@ describe('Finances (e2e)', () => {
       .put('/finance/parameters/CHARGES/2030')
       .send({ value: { items: [{ label: 'CFE', amount: 703, month: 13 }] } })
       .expect(400);
+    await http()
+      .put('/finance/parameters/CHARGES/2030')
+      .send({ value: { items: [{ label: 'CFE', amount: 703, recurring: 'oui' }] } })
+      .expect(400);
     await http().put('/finance/households/2030').send({ ...HOUSEHOLD, openingCash: 5_000, cashFloor: 1_000, minPay: 500 }).expect(204);
 
     const c = (await http().get('/finance/cashflow?year=2030').expect(200)).body as {

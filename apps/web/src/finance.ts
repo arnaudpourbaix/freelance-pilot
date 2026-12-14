@@ -87,8 +87,17 @@ export type Triple = [number, number, number]
 /** debits : prélèvements URSSAF de janvier à décembre ; absents : cotisations lissées. */
 export type SocialValue = { rate: number; debits?: number[] | null }
 /** Charge : montant annuel, payé en une fois le mois indiqué, sinon par douzièmes. */
-/** months : montant de chaque mois, de janvier à décembre (amount en est la somme). */
-export type Charge = { label: string; amount: number; month?: number | null; months?: number[] | null }
+/**
+ * months : montant de chaque mois, de janvier à décembre (amount en est la somme).
+ * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
+ */
+export type Charge = {
+  label: string
+  amount: number
+  month?: number | null
+  months?: number[] | null
+  recurring?: boolean
+}
 export type ChargesValue = { items: Charge[] }
 
 export type ParameterValues = {

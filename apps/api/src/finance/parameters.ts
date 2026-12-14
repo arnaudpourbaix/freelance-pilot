@@ -38,9 +38,16 @@ export type SocialValue = { rate: number; debits?: number[] | null };
  * month : mois où elle est payée en une fois (CFE en décembre), absent ou null :
  * payée chaque mois, un douzième du montant. months : montant de chaque mois, de
  * janvier à décembre, pour une charge qui varie (amount en est alors la somme).
+ * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
  */
 export type ChargesValue = {
-  items: { label: string; amount: number; month?: number | null; months?: number[] | null }[];
+  items: {
+    label: string;
+    amount: number;
+    month?: number | null;
+    months?: number[] | null;
+    recurring?: boolean;
+  }[];
 };
 
 export type ParameterValues = {
@@ -171,7 +178,8 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
               (Array.isArray(i.months) &&
                 i.months.length === 12 &&
                 i.months.every((m) => isAmount(m)) &&
-                Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)),
+                Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)) &&
+            (i.recurring === undefined || typeof i.recurring === 'boolean'),
         )
       )
         return 'Charges invalides';

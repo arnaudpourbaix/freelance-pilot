@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Center,
+  Checkbox,
   Group,
   Loader,
   NumberInput,
@@ -35,21 +36,23 @@ const round2 = (x: number) => Math.round(x * 100) / 100
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
 const num = (v: string | number) => (typeof v === 'number' ? v : Number(v) || 0)
 
-type Row = { label: string; months: number[] }
+type Row = { label: string; months: number[]; recurring: boolean }
 
 /** Montants mois par mois d'une charge ; une charge mensuelle est répartie au centime près. */
 function toRow(c: Charge): Row {
-  if (c.months) return { label: c.label, months: [...c.months] }
-  if (c.month) return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)) }
+  const recurring = c.recurring ?? true
+  if (c.months) return { label: c.label, months: [...c.months], recurring }
+  if (c.month)
+    return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)), recurring }
   const each = round2(c.amount / 12)
   const months = Array(12).fill(each) as number[]
   months[11] = round2(c.amount - each * 11)
-  return { label: c.label, months }
+  return { label: c.label, months, recurring }
 }
 
 const toCharge = (r: Row): Charge => {
   const months = r.months.map(round2)
-  return { label: r.label.trim(), amount: round2(sum(months)), month: null, months }
+  return { label: r.label.trim(), amount: round2(sum(months)), month: null, months, recurring: r.recurring }
 }
 
 const toParameters = (
@@ -101,19 +104,21 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
         <Title order={4}>Charges de la société</Title>
         <Group gap="xs">
           {other && (
-            <Button
-              size="compact-sm"
-              variant="default"
-              onClick={() => update(other.value.items.map(toRow))}
-            >
-              Reprendre {other.year}
-            </Button>
+            <Tooltip label={`Recopie les charges récurrentes de ${other.year}, à la place de celles-ci`}>
+              <Button
+                size="compact-sm"
+                variant="default"
+                onClick={() => update(other.value.items.filter((c) => c.recurring ?? true).map(toRow))}
+              >
+                Reprendre {other.year}
+              </Button>
+            </Tooltip>
           )}
           <Button
             size="compact-sm"
             variant="light"
             leftSection={<IconPlus size={14} />}
-            onClick={() => update([...rows, { label: '', months: Array(12).fill(0) }])}
+            onClick={() => update([...rows, { label: '', months: Array(12).fill(0), recurring: true }])}
           >
             Ajouter une charge
           </Button>
@@ -121,7 +126,8 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
       </Group>
       <Text size="sm" c="dimmed" mb="xs">
         Montants HT payés par l’EURL, mois par mois (sa part seulement pour une charge partagée).
-        La Trésorerie les prend tels quels ; la synthèse et l’IS, leur total sur l’année.
+        La Trésorerie les prend tels quels ; la synthèse et l’IS, leur total sur l’année. Seules
+        les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
       </Text>
       {rows.length === 0 ? (
         <Text size="sm" c="dimmed">
@@ -134,6 +140,11 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Charge</Table.Th>
+                <Table.Th ta="center">
+                  <Tooltip label="Récurrente : reprise d’une année sur l’autre">
+                    <span>Réc.</span>
+                  </Tooltip>
+                </Table.Th>
                 {SHORT.map((m) => (
                   <Table.Th key={m} ta="right">
                     {m}
@@ -155,6 +166,14 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
                       error={!r.label.trim()}
                       maxLength={80}
                       w={170}
+                    />
+                  </Table.Td>
+                  <Table.Td ta="center">
+                    <Checkbox
+                      aria-label="Récurrente"
+                      checked={r.recurring}
+                      onChange={(e) => setRow(i, { recurring: e.currentTarget.checked })}
+                      style={{ display: 'inline-block' }}
                     />
                   </Table.Td>
                   {r.months.map((a, m) => (
@@ -198,6 +217,7 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
             <Table.Tfoot>
               <Table.Tr fw={700}>
                 <Table.Td>Total</Table.Td>
+                <Table.Td />
                 {totals.map((t, m) => (
                   <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
                     {euros(t)}
