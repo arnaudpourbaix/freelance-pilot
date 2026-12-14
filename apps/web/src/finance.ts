@@ -477,7 +477,7 @@ export type Goals = {
 }
 
 export type OptimizationStep =
-  | { key: 'PER'; amount: number }
+  | { key: 'PER'; amount: number; company: number; personal: number }
   | { key: 'PER_NO_CEILING' }
   | { key: 'PER_FULL' }
   | { key: 'CAF'; retained: number }

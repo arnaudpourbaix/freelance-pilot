@@ -115,17 +115,30 @@ type Line = {
   hide?: boolean
 }
 
+/** Répartition d'un total PER : pro (payé par l'EURL) et perso (toi et conjoint). */
+const perSplit = (p: Projection) =>
+  p.companyPer > 0
+    ? `Dont ${euros(p.companyPer)} de PER pro et ${euros(p.per - p.companyPer)} de PER perso`
+    : 'PER perso'
+
 /** Explication d'une étape de la proposition. */
 function stepText(s: OptimizationStep, allowanceYear: number): ReactNode {
   switch (s.key) {
     case 'PER':
       return (
         <>
-          Verser <b>{euros(s.amount)}</b> de plus sur le PER, jusqu’au plafond disponible.
+          Verser <b>{euros(s.amount)}</b> de plus sur le PER, jusqu’aux plafonds :{' '}
+          {[
+            s.company > 0 && `${euros(s.company)} sur le PER pro (payé par l’EURL)`,
+            s.personal > 0 && `${euros(s.personal)} sur ton PER perso`,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          .
         </>
       )
     case 'PER_NO_CEILING':
-      return 'PER : plafond disponible inconnu, à saisir dans le foyer (avis d’impôt).'
+      return 'PER perso : plafond disponible inconnu, à saisir dans le foyer (avis d’impôt).'
     case 'PER_FULL':
       return 'PER : les versements atteignent déjà le plafond.'
     case 'CAF':
@@ -435,12 +448,12 @@ function GoalsCard({
                   />
                 )}
                 <Stat
-                  label="PER par mois"
+                  label="PER par mois (pro + perso)"
                   value={euros(best.projection.per / 12)}
                   hint={
                     best.projection.per > 0 ? (
                       <>
-                        {euros(best.projection.per)} par an, {euros(best.perSaving)} d’impôt en moins (
+                        {perSplit(best.projection)}. {euros(best.projection.per)} par an, {euros(best.perSaving)} d’impôt en moins (
                         {Math.round((best.perSaving / best.projection.per) * 100)} % en moyenne).
                         {best.perLastRate !== null && (
                           <>
@@ -537,7 +550,7 @@ function GoalsCard({
                     <Table.Th ta="right">Revenu net / mois</Table.Th>
                     <Table.Th ta="right">Épargne / mois</Table.Th>
                     <Table.Th ta="right">Laissé dans l’EURL</Table.Th>
-                    <Table.Th ta="right">PER / an</Table.Th>
+                    <Table.Th ta="right">PER / an (pro + perso)</Table.Th>
                     {comparison.reserveTarget > 0 && <Table.Th ta="right">Réserve</Table.Th>}
                     <Table.Th ta="right">Allocations {year + 2}</Table.Th>
                     <Table.Th ta="right">Valeur finale</Table.Th>
@@ -577,6 +590,12 @@ function GoalsCard({
                         </Table.Td>
                         <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                           {euros(x.projection.per)}
+                          {x.projection.companyPer > 0 && x.projection.per - x.projection.companyPer > 0.5 && (
+                            <Text size="xs" c="dimmed">
+                              pro {euros(x.projection.companyPer)} · perso{' '}
+                              {euros(x.projection.per - x.projection.companyPer)}
+                            </Text>
+                          )}
                           {x.perSaving > 0 && (
                             <Text size="xs" c="dimmed">
                               − {euros(x.perSaving)} d’impôt
@@ -739,7 +758,23 @@ export function OptimizationPage() {
       value: (p) => p.allowances,
       good: 'up',
     },
-    { label: 'Versements PER', value: (p) => p.per, good: null },
+    { label: 'Versements PER (pro + perso)', value: (p) => p.per, good: null },
+    ...(b.eurl
+      ? [
+          {
+            label: 'dont PER pro (payé par l’EURL)',
+            hint: 'Pris sur ta rémunération : baisse l’impôt et les ressources CAF',
+            value: (p: Projection) => p.companyPer,
+            good: null,
+          },
+          {
+            label: 'dont PER perso (toi et conjoint)',
+            hint: 'Depuis vos comptes : baisse l’impôt, pas les ressources CAF',
+            value: (p: Projection) => p.per - p.companyPer,
+            good: null,
+          },
+        ]
+      : []),
     { label: 'Dons et services payés', value: (p) => p.spending, good: null },
     {
       label: 'Disponible cette année',
@@ -777,7 +812,7 @@ export function OptimizationPage() {
         ]
       : []),
     {
-      label: 'PER par mois',
+      label: 'PER par mois (pro + perso)',
       hint: 'Bloqué jusqu’à la retraite (sauf achat de la résidence principale)',
       value: (p) => p.per / 12,
       good: null,
@@ -850,7 +885,7 @@ export function OptimizationPage() {
                   onChange={(perSelf) => set({ perSelf })}
                 />
                 <Amount
-                  label="Conjoint (6NT)"
+                  label="PER perso conjoint (6NT)"
                   value={l.perPartner}
                   onChange={(perPartner) => set({ perPartner })}
                 />

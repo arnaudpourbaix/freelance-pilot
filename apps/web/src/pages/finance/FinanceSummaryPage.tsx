@@ -238,8 +238,9 @@ function Tradeoff({
       <Text size="xs" c="dimmed" mt={4}>
         Revenu du foyer : rémunération + conjoint − impôt {year} + allocations {allowanceYear},
         perçues deux ans plus tard. Juste au-dessus du plafond, le complément dégressif retire
-        1 € d’allocations par euro de ressources, jusqu’à la moitié du taux plein. Le PER baisse
-        l’impôt, pas les ressources retenues par la CAF.
+        1 € d’allocations par euro de ressources, jusqu’à la moitié du taux plein. Le PER perso
+        baisse l’impôt, pas les ressources retenues par la CAF ; le PER pro, payé par l’EURL,
+        baisse les deux.
       </Text>
     </>
   )
@@ -385,7 +386,7 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           />
           {s.companyPer > 0 && (
             <Row
-              label="PER payé par l’EURL"
+              label="PER pro payé par l’EURL"
               value={`− ${euros(s.companyPer)}`}
               hint="Pris sur ta rémunération et déduit de tes revenus professionnels (154 bis) : hors impôt et ressources CAF"
             />
@@ -407,7 +408,7 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
               net && s.tax
                 ? `Après l’abattement de 10 % pour frais (${euros(s.tax.allowance)})` +
                   (s.household!.perSelf + s.household!.perPartner
-                    ? ` et les versements PER (${euros(s.household!.perSelf + s.household!.perPartner)})`
+                    ? ` et les versements PER perso (${euros(s.household!.perSelf + s.household!.perPartner)})`
                     : '') +
                   ` : ligne « Revenu imposable » de l’avis d’impôt ${s.year + 1}`
                 : undefined
@@ -541,7 +542,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
               />
               {s.companyPer > 0 && (
                 <Row
-                  label="PER payé par l’EURL"
+                  label="PER pro payé par l’EURL"
                   value={`− ${euros(mo.companyPer)}`}
                   hint="Pris sur ta rémunération, bloqué jusqu’à la retraite"
                 />
@@ -596,13 +597,13 @@ function PlanCard({ s }: { s: FinanceSummary }) {
           />
           {personal > 0 && (
             <Row
-              label="Versements PER personnels"
+              label="Versements PER perso"
               value={`− ${euros(mo.personal)}`}
               hint={`Depuis vos comptes : toi ${euros(h!.perSelf / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
             />
           )}
           <Row
-            label={personal > 0 ? 'Revenu net du foyer, PER personnel déduit' : 'Revenu net du foyer'}
+            label={personal > 0 ? 'Revenu net du foyer, PER perso déduit' : 'Revenu net du foyer'}
             value={net ? euros(left) : NA}
             strong
             hint="Ce qui reste au foyer chaque mois pour vivre et épargner"

@@ -789,7 +789,7 @@ function withCafMargin(p: ProjectionInput, margin: number): ProjectionInput {
 }
 
 export type OptimizationStep =
-  | { key: 'PER'; amount: number }
+  | { key: 'PER'; amount: number; company: number; personal: number }
   | { key: 'PER_NO_CEILING' }
   | { key: 'PER_FULL' }
   | { key: 'CAF'; retained: number }
@@ -832,18 +832,19 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
   if (goals.per) {
     // PER pro payé par l'EURL d'abord (il réduit aussi les ressources CAF), jusqu'au plafond
     // du 154 bis ; puis les PER personnels, jusqu'au plafond de l'avis.
-    let added = 0;
+    let company = 0;
+    let personalAdded = 0;
     if (base.companyPerCeiling !== null) {
-      const room = Math.max(0, Math.floor(base.companyPerCeiling - current.perCompany));
-      levers = { ...levers, perCompany: current.perCompany + room };
-      added += room;
+      company = Math.max(0, Math.floor(base.companyPerCeiling - current.perCompany));
+      levers = { ...levers, perCompany: current.perCompany + company };
     }
     const personal = current.perSelf + current.perPartner;
     if (p.perCeiling !== null && personal < p.perCeiling) {
-      levers = { ...levers, perSelf: current.perSelf + (p.perCeiling - personal) };
-      added += p.perCeiling - personal;
+      personalAdded = p.perCeiling - personal;
+      levers = { ...levers, perSelf: current.perSelf + personalAdded };
     }
-    if (added > 0) steps.push({ key: 'PER', amount: added });
+    const added = company + personalAdded;
+    if (added > 0) steps.push({ key: 'PER', amount: added, company, personal: personalAdded });
     else if (p.perCeiling !== null || base.companyPerCeiling !== null) steps.push({ key: 'PER_FULL' });
     if (p.perCeiling === null) steps.push({ key: 'PER_NO_CEILING' });
   }

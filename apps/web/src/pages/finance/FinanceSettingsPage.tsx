@@ -1019,7 +1019,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
               onChange={(perSelf) => set({ perSelf })}
             />
             <Amount
-              label="PER conjoint (6NT)"
+              label="PER perso conjoint (6NT)"
               value={h.perPartner}
               onChange={(perPartner) => set({ perPartner })}
             />

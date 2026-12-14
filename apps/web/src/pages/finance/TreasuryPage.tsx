@@ -99,7 +99,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       },
       total: out(sum('pay')),
     },
-    ...(per ? [{ label: 'PER', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
+    ...(per ? [{ label: 'PER pro', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
     { label: 'Cotisations', value: (m) => out(m.contributions), total: out(sum('contributions')) },
     { label: 'IS', value: (m) => out(m.corporateTax), total: out(sum('corporateTax')) },
     { label: 'Compte en fin de mois', value: (m) => <Signed value={m.balance} strong />, total: <Signed value={c.closing} strong /> },
