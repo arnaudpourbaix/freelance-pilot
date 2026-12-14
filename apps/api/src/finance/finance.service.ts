@@ -724,7 +724,7 @@ export class FinanceService {
   async cashflow(userId: number, year: number, now = new Date()) {
     const r = await this.simulate(userId, year, now);
     if (!r.available) return { year, available: false as const, reason: r.reason };
-    const { s, c, opening, previous, beforePrevious, previousPay } = r;
+    const { s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed } = r;
     return {
       year,
       available: true as const,
@@ -742,6 +742,8 @@ export class FinanceService {
        * null : N − 1 pas simulable (foyer, solde au 1er janvier ou paramètres manquants).
        */
       previousPay: previousPay === null ? null : round2(previousPay),
+      /** N − 1 en entreprise individuelle : ses factures ne sont pas encaissées par l'EURL. */
+      previousSelfEmployed,
       /** Reste de N − 1 encore dû au 31 décembre. */
       previousPayLeft: round2(c.previousPayLeft),
       months: c.months.map((m) => ({
@@ -784,6 +786,7 @@ export class FinanceService {
         previous: number;
         beforePrevious: number;
         previousPay: number | null;
+        previousSelfEmployed: boolean;
       }
   > {
     const s = await this.summary(userId, year, now);
@@ -799,10 +802,14 @@ export class FinanceService {
       this.corporateTaxOf(userId, year - 2, now),
     ]);
     const delay = new Map(missions.map((m) => [m.id, m.paymentDays]));
+    // N − 1 en entreprise individuelle : son travail est encaissé par l'EI, pas par l'EURL.
+    const before = await this.household(userId, year - 1);
+    const previousSelfEmployed = !!before && before.selfEmployedIncome !== null;
     const invoices = new Map<string, { year: number; month: number; amount: number; paymentDays: number }>();
     for (const d of days) {
       if (!d.presence || !d.tjm || d.missionId === null) continue;
       const y = Number(d.date.slice(0, 4));
+      if (previousSelfEmployed && y < year) continue;
       const m = Number(d.date.slice(5, 7));
       const k = `${y}-${m}-${d.missionId}`;
       const inv = invoices.get(k) ?? { year: y, month: m, amount: 0, paymentDays: delay.get(d.missionId) ?? 30 };
@@ -810,9 +817,10 @@ export class FinanceService {
       invoices.set(k, inv);
     }
 
-    // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu.
-    let previousPay: number | null = null;
-    if (depth < 5 && (await this.household(userId, year - 1))?.openingCash != null) {
+    // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu ; rien
+    // après une année en entreprise individuelle.
+    let previousPay: number | null = previousSelfEmployed ? 0 : null;
+    if (!previousSelfEmployed && depth < 5 && before?.openingCash != null) {
       const p = await this.simulate(userId, year - 1, now, depth + 1);
       if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
     }
@@ -833,7 +841,7 @@ export class FinanceService {
       minPay: s.household?.minPay ?? 0,
       previousPay: previousPay ?? 0,
     });
-    return { available: true, s, c, opening, previous, beforePrevious, previousPay };
+    return { available: true, s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed };
   }
 
   /** IS d'un exercice : celui du bénéfice laissé dans l'EURL ; 0 sans foyer ou en entreprise individuelle. */

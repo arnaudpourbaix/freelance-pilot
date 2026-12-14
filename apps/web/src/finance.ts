@@ -287,6 +287,8 @@ export type CashFlow =
       previousPay: number | null
       /** Reste de N − 1 encore dû au 31 décembre. */
       previousPayLeft: number
+      /** N − 1 en entreprise individuelle : ses factures ne sont pas encaissées par l'EURL. */
+      previousSelfEmployed: boolean
       months: CashMonth[]
       closing: number
       lowest: { month: number; balance: number }

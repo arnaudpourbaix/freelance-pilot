@@ -208,6 +208,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           </Anchor>{' '}
           : à 30 jours, le travail de janvier est encaissé en mars, celui de décembre {c.year - 1} en
           février. Montants HT, hors TVA.
+          {c.previousSelfEmployed &&
+            ` ${c.year - 1} était en entreprise individuelle : son travail, payé début ${c.year}, revient à l’EI, pas à l’EURL.`}
         </Text>
         <Text size="xs" c="dimmed">
           Charges : par douzièmes, sauf celles payées un mois donné
