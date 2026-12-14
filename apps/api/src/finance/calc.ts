@@ -187,16 +187,17 @@ export function cashFlow(o: {
   contributionDebits?: number[] | null;
   /**
    * Cotisations de N − 1 restant à régulariser (dues moins prélevées), sans
-   * prélèvements saisis : réparties de septembre à décembre.
+   * prélèvements saisis : réparties de juillet à septembre, comme l'URSSAF en général.
    */
   contributionsCatchUp?: number;
 }) {
   const start = Math.min(12, Math.max(1, o.startMonth ?? 1));
   const open = 13 - start;
   const debits = o.contributionDebits ?? null;
-  // Régularisation de N − 1 : de septembre (ou de l'ouverture) à décembre.
-  const catchUpFrom = Math.max(9, start);
-  const catchUp = debits ? 0 : (o.contributionsCatchUp ?? 0) / (13 - catchUpFrom);
+  // Régularisation de N − 1 : de juillet à septembre (à partir de l'ouverture du compte).
+  const catchUpFrom = Math.max(7, start);
+  const catchUpTo = Math.max(9, start);
+  const catchUp = debits ? 0 : (o.contributionsCatchUp ?? 0) / (catchUpTo - catchUpFrom + 1);
   const months = Array.from({ length: 12 }, (_, i) => {
     const active = i + 1 >= start;
     return {
@@ -213,7 +214,7 @@ export function cashFlow(o: {
           : active
             ? debits[i]
             : 0
-        : (active ? o.contributions / open : 0) + (i + 1 >= catchUpFrom ? catchUp : 0),
+        : (active ? o.contributions / open : 0) + (i + 1 >= catchUpFrom && i + 1 <= catchUpTo ? catchUp : 0),
       corporateTax: 0,
     };
   });

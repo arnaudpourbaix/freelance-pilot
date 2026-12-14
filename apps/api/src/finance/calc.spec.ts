@@ -654,11 +654,12 @@ describe('trésorerie mois par mois', () => {
     const debits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 663, 783, 665];
     const real = cashFlow({ ...base, contributions: 12_000, contributionDebits: debits, contributionsCatchUp: 4_000 });
     expect(real.months.map((m) => m.contributions)).toEqual(debits);
-    // Sans prélèvements saisis : 1 000 € par mois, plus 1 000 € de septembre à décembre.
-    const smooth = cashFlow({ ...base, contributions: 12_000, contributionsCatchUp: 4_000 });
+    // Sans prélèvements saisis : 1 000 € par mois, plus 1 500 € de juillet à septembre.
+    const smooth = cashFlow({ ...base, contributions: 12_000, contributionsCatchUp: 4_500 });
     expect(smooth.months.map((m) => m.contributions)).toEqual([
-      ...Array(8).fill(1_000),
-      ...Array(4).fill(2_000),
+      ...Array(6).fill(1_000),
+      ...Array(3).fill(2_500),
+      ...Array(3).fill(1_000),
     ]);
     // Compte ouvert en octobre : ce qui était prélevé avant l'est à l'ouverture.
     const late = cashFlow({ ...base, startMonth: 10, contributionDebits: [0, 0, 0, 0, 0, 0, 0, 0, 300, 663, 783, 665] });

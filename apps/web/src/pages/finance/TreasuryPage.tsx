@@ -179,7 +179,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           {c.contributions.previous > 0
             ? `${euros(c.contributions.previous)} à payer`
             : `${euros(-c.contributions.previous)} trop prélevés, à récupérer`}
-          , répartis de septembre à décembre faute d’échéancier. Saisis les prélèvements URSSAF{' '}
+          , répartis de juillet à septembre (période habituelle de l’URSSAF) faute d’échéancier. Saisis les prélèvements URSSAF{' '}
           {c.year} dans les {toParameters} quand tu les connais.
         </Alert>
       )}
