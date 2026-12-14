@@ -666,6 +666,12 @@ describe('trésorerie mois par mois', () => {
     expect(late.months.slice(8).map((m) => m.contributions)).toEqual([0, 963, 783, 665]);
   });
 
+  it('prend le montant de chaque mois d’une charge qui varie', () => {
+    const months = [100, 120, 90, 100, 100, 100, 100, 100, 100, 100, 100, 500];
+    const c = cashFlow({ ...base, charges: [{ amount: 1_610, months }] });
+    expect(c.months.map((m) => m.charges)).toEqual(months);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,

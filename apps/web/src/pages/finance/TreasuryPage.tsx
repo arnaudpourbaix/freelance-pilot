@@ -252,7 +252,11 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
             ` ${c.year - 1} était en entreprise individuelle : son travail, payé début ${c.year}, revient à l’EI, pas à l’EURL.`}
         </Text>
         <Text size="xs" c="dimmed">
-          Charges : par douzièmes, sauf celles payées un mois donné
+          Charges : les montants mois par mois de la page{' '}
+          <Anchor component={Link} to="/finances/charges" size="xs">
+            Charges et cotisations
+          </Anchor>
+          ; une charge saisie à l’année est répartie par douzièmes, sauf celles payées un mois donné
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
           . Cotisations : les prélèvements URSSAF saisis avec le taux de l’année, sinon les

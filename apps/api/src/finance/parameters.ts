@@ -36,10 +36,11 @@ export type SocialValue = { rate: number; debits?: number[] | null };
 /**
  * Charges annuelles de la société (comptable, assurance, mutuelle…). Montant annuel ;
  * month : mois où elle est payée en une fois (CFE en décembre), absent ou null :
- * payée chaque mois, un douzième du montant.
+ * payée chaque mois, un douzième du montant. months : montant de chaque mois, de
+ * janvier à décembre, pour une charge qui varie (amount en est alors la somme).
  */
 export type ChargesValue = {
-  items: { label: string; amount: number; month?: number | null }[];
+  items: { label: string; amount: number; month?: number | null; months?: number[] | null }[];
 };
 
 export type ParameterValues = {
@@ -165,7 +166,12 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
             isAmount(i.amount) &&
             (i.month === undefined ||
               i.month === null ||
-              (Number.isInteger(i.month) && (i.month as number) >= 1 && (i.month as number) <= 12)),
+              (Number.isInteger(i.month) && (i.month as number) >= 1 && (i.month as number) <= 12)) &&
+            (i.months == null ||
+              (Array.isArray(i.months) &&
+                i.months.length === 12 &&
+                i.months.every((m) => isAmount(m)) &&
+                Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)),
         )
       )
         return 'Charges invalides';

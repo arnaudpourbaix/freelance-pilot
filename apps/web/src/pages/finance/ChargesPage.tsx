@@ -1,0 +1,363 @@
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Button,
+  Card,
+  Center,
+  Group,
+  Loader,
+  NumberInput,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { IconArrowsRight, IconPlus, IconTrash } from '@tabler/icons-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import {
+  MONTHS,
+  euros,
+  useFinanceMutations,
+  useFinanceParameters,
+  type Charge,
+  type ParameterInfo,
+} from '../../finance.ts'
+import { useYear } from './useYear.ts'
+
+const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
+
+const round2 = (x: number) => Math.round(x * 100) / 100
+const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
+const num = (v: string | number) => (typeof v === 'number' ? v : Number(v) || 0)
+
+type Row = { label: string; months: number[] }
+
+/** Montants mois par mois d'une charge ; une charge mensuelle est répartie au centime près. */
+function toRow(c: Charge): Row {
+  if (c.months) return { label: c.label, months: [...c.months] }
+  if (c.month) return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)) }
+  const each = round2(c.amount / 12)
+  const months = Array(12).fill(each) as number[]
+  months[11] = round2(c.amount - each * 11)
+  return { label: c.label, months }
+}
+
+const toCharge = (r: Row): Charge => {
+  const months = r.months.map(round2)
+  return { label: r.label.trim(), amount: round2(sum(months)), month: null, months }
+}
+
+const toParameters = (
+  <Anchor component={Link} to="/finances/parametres">
+    Paramètres
+  </Anchor>
+)
+
+/** Champ d'un montant du tableau, compact. */
+function Cell({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  return (
+    <NumberInput
+      aria-label={label}
+      size="xs"
+      hideControls
+      value={value || ''}
+      onChange={(v) => onChange(Math.max(0, num(v)))}
+      min={0}
+      allowNegative={false}
+      decimalScale={2}
+      decimalSeparator=","
+      thousandSeparator=" "
+      w={78}
+      styles={{ input: { textAlign: 'right' } }}
+    />
+  )
+}
+
+function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: number }) {
+  const { setParameter } = useFinanceMutations()
+  const own = info.years.find((y) => y.year === year)
+  const [rows, setRows] = useState<Row[]>(() => (own?.value.items ?? []).map(toRow))
+  const [dirty, setDirty] = useState(false)
+  const update = (next: Row[]) => {
+    setRows(next)
+    setDirty(true)
+  }
+  const setRow = (i: number, patch: Partial<Row>) => update(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  // Année la plus proche saisie, pour reprendre ses charges.
+  const other = info.years
+    .filter((y) => y.year !== year)
+    .sort((a, b) => Math.abs(a.year - year) - Math.abs(b.year - year) || b.year - a.year)[0]
+  const invalid = rows.some((r) => !r.label.trim())
+  const totals = MONTHS.map((_, i) => sum(rows.map((r) => r.months[i])))
+
+  return (
+    <Card withBorder>
+      <Group justify="space-between" mb="xs">
+        <Title order={4}>Charges de la société</Title>
+        <Group gap="xs">
+          {other && (
+            <Button
+              size="compact-sm"
+              variant="default"
+              onClick={() => update(other.value.items.map(toRow))}
+            >
+              Reprendre {other.year}
+            </Button>
+          )}
+          <Button
+            size="compact-sm"
+            variant="light"
+            leftSection={<IconPlus size={14} />}
+            onClick={() => update([...rows, { label: '', months: Array(12).fill(0) }])}
+          >
+            Ajouter une charge
+          </Button>
+        </Group>
+      </Group>
+      <Text size="sm" c="dimmed" mb="xs">
+        Montants HT payés par l’EURL, mois par mois (sa part seulement pour une charge partagée).
+        La Trésorerie les prend tels quels ; la synthèse et l’IS, leur total sur l’année.
+      </Text>
+      {rows.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          Aucune charge saisie pour {year}.
+        </Text>
+      ) : (
+        <Table.ScrollContainer minWidth={1350}>
+          <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Charge</Table.Th>
+                {SHORT.map((m) => (
+                  <Table.Th key={m} ta="right">
+                    {m}
+                  </Table.Th>
+                ))}
+                <Table.Th ta="right">Année</Table.Th>
+                <Table.Th />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((r, i) => (
+                <Table.Tr key={i}>
+                  <Table.Td>
+                    <TextInput
+                      aria-label="Libellé"
+                      size="xs"
+                      value={r.label}
+                      onChange={(e) => setRow(i, { label: e.currentTarget.value })}
+                      error={!r.label.trim()}
+                      maxLength={80}
+                      w={170}
+                    />
+                  </Table.Td>
+                  {r.months.map((a, m) => (
+                    <Table.Td key={m}>
+                      <Cell
+                        label={`${r.label || 'Charge'}, ${MONTHS[m].toLowerCase()}`}
+                        value={a}
+                        onChange={(v) => setRow(i, { months: r.months.map((x, k) => (k === m ? v : x)) })}
+                      />
+                    </Table.Td>
+                  ))}
+                  <Table.Td ta="right" fw={600} style={{ whiteSpace: 'nowrap' }}>
+                    {euros(sum(r.months))}
+                  </Table.Td>
+                  <Table.Td>
+                    <Group gap={2} wrap="nowrap">
+                      <Tooltip label="Recopier le montant de janvier sur tous les mois">
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label="Même montant chaque mois"
+                          onClick={() => setRow(i, { months: Array(12).fill(r.months[0]) })}
+                        >
+                          <IconArrowsRight size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                      <Tooltip label="Retirer">
+                        <ActionIcon
+                          variant="subtle"
+                          color="red"
+                          aria-label="Retirer"
+                          onClick={() => update(rows.filter((_, j) => j !== i))}
+                        >
+                          <IconTrash size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+            <Table.Tfoot>
+              <Table.Tr fw={700}>
+                <Table.Td>Total</Table.Td>
+                {totals.map((t, m) => (
+                  <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                    {euros(t)}
+                  </Table.Td>
+                ))}
+                <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                  {euros(sum(totals))}
+                </Table.Td>
+                <Table.Td />
+              </Table.Tr>
+            </Table.Tfoot>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      <Group justify="flex-end" mt="sm">
+        {dirty && (
+          <Button
+            variant="default"
+            onClick={() => {
+              setRows((own?.value.items ?? []).map(toRow))
+              setDirty(false)
+            }}
+          >
+            Annuler
+          </Button>
+        )}
+        <Button
+          disabled={!dirty || invalid}
+          loading={setParameter.isPending}
+          onClick={() =>
+            setParameter.mutate(
+              { key: 'CHARGES', year, value: { items: rows.map(toCharge) } },
+              { onSuccess: () => setDirty(false) },
+            )
+          }
+        >
+          Enregistrer
+        </Button>
+      </Group>
+    </Card>
+  )
+}
+
+function UrssafCard({ info, year }: { info: ParameterInfo<'SOCIAL'>; year: number }) {
+  const { setParameter } = useFinanceMutations()
+  const own = info.years.find((y) => y.year === year)
+  const [debits, setDebits] = useState<number[] | null>(own?.value.debits ?? null)
+  const [dirty, setDirty] = useState(false)
+  const update = (next: number[] | null) => {
+    setDebits(next)
+    setDirty(true)
+  }
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Prélèvements URSSAF
+      </Title>
+      {!own ? (
+        <Text size="sm" c="dimmed">
+          Saisis d’abord le taux de cotisations {year} dans les {toParameters}.
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          <Switch
+            label="Saisir les prélèvements de l’année"
+            description="Montants réellement prélevés, ou annoncés par l’échéancier : provisionnels, puis régularisation (en général de juillet à septembre). Ils remplacent les cotisations lissées dans la Trésorerie ; l’écart avec les cotisations dues sur ta rémunération est régularisé l’année suivante."
+            checked={debits !== null}
+            onChange={(e) => update(e.currentTarget.checked ? Array(12).fill(0) : null)}
+          />
+          {debits && (
+            <Table.ScrollContainer minWidth={1100}>
+              <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
+                <Table.Thead>
+                  <Table.Tr>
+                    {SHORT.map((m) => (
+                      <Table.Th key={m} ta="right">
+                        {m}
+                      </Table.Th>
+                    ))}
+                    <Table.Th ta="right">Année</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  <Table.Tr>
+                    {debits.map((d, m) => (
+                      <Table.Td key={m}>
+                        <Cell
+                          label={`Prélèvement URSSAF, ${MONTHS[m].toLowerCase()}`}
+                          value={d}
+                          onChange={(v) => update(debits.map((x, k) => (k === m ? v : x)))}
+                        />
+                      </Table.Td>
+                    ))}
+                    <Table.Td ta="right" fw={700} style={{ whiteSpace: 'nowrap' }}>
+                      {euros(sum(debits))}
+                    </Table.Td>
+                  </Table.Tr>
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          )}
+          <Group justify="flex-end">
+            {dirty && (
+              <Button
+                variant="default"
+                onClick={() => {
+                  setDebits(own.value.debits ?? null)
+                  setDirty(false)
+                }}
+              >
+                Annuler
+              </Button>
+            )}
+            <Button
+              disabled={!dirty}
+              loading={setParameter.isPending}
+              onClick={() =>
+                setParameter.mutate(
+                  { key: 'SOCIAL', year, value: { ...own.value, debits: debits?.map(round2) ?? null } },
+                  { onSuccess: () => setDirty(false) },
+                )
+              }
+            >
+              Enregistrer
+            </Button>
+          </Group>
+        </Stack>
+      )}
+    </Card>
+  )
+}
+
+/** Charges de la société et prélèvements URSSAF, mois par mois. */
+export function ChargesPage() {
+  const [year] = useYear()
+  const { data, isPending, isError, error } = useFinanceParameters()
+  const charges = data?.parameters.find((p) => p.key === 'CHARGES') as ParameterInfo<'CHARGES'> | undefined
+  const social = data?.parameters.find((p) => p.key === 'SOCIAL') as ParameterInfo<'SOCIAL'> | undefined
+  const selfEmployed =
+    (data?.households.find((h) => h.year === year)?.selfEmployedIncome ?? null) !== null
+  // Remonter les cartes quand l'année ou les valeurs enregistrées changent.
+  const stamp = (info?: ParameterInfo) => `${year}-${info?.years.find((y) => y.year === year)?.updatedAt ?? ''}`
+  return (
+    <Stack>
+      <Title order={2}>Charges et cotisations {year}</Title>
+      {isPending ? (
+        <Center p="xl">
+          <Loader />
+        </Center>
+      ) : isError ? (
+        <Alert color="red">{error.message}</Alert>
+      ) : selfEmployed ? (
+        <Alert color="gray">
+          {year} est en entreprise individuelle : pas de charges ni de cotisations de société à suivre.
+        </Alert>
+      ) : (
+        <>
+          {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} />}
+          {social && <UrssafCard key={stamp(social)} info={social} year={year} />}
+        </>
+      )}
+    </Stack>
+  )
+}

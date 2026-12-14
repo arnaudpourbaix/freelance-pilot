@@ -26,6 +26,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { modals } from '@mantine/modals'
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import {
   MONTHS,
   decimal,
@@ -411,37 +412,13 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
           {computed === null ? 'Calculer' : `Prendre ${percent(computed, 2)}`}
         </Button>
       </Group>
-      <Switch
-        label="Saisir les prélèvements URSSAF de l’année"
-        description="Montants réellement prélevés (ou annoncés par l’échéancier) : provisionnels, puis régularisation. Ils remplacent les cotisations lissées dans la Trésorerie ; l’écart avec les cotisations dues est régularisé l’année suivante."
-        checked={!!value.debits}
-        onChange={(e) =>
-          onChange({ ...value, debits: e.currentTarget.checked ? Array(12).fill(0) : null })
-        }
-      />
-      {value.debits && (
-        <>
-          <SimpleGrid cols={{ base: 3, sm: 4 }}>
-            {MONTHS.map((m, i) => (
-              <NumberInput
-                key={m}
-                label={m}
-                value={value.debits![i] || ''}
-                onChange={(v) =>
-                  onChange({ ...value, debits: value.debits!.map((d, j) => (j === i ? num(v) : d)) })
-                }
-                min={0}
-                allowNegative={false}
-                thousandSeparator=" "
-                suffix=" €"
-              />
-            ))}
-          </SimpleGrid>
-          <Text size="sm">
-            Total prélevé sur l’année : <b>{euros(value.debits.reduce((t, d) => t + d, 0))}</b>
-          </Text>
-        </>
-      )}
+      <Text size="sm" c="dimmed">
+        Les prélèvements URSSAF réels, mois par mois, se saisissent dans{' '}
+        <Anchor component={Link} to="/finances/charges" size="sm">
+          Charges et cotisations
+        </Anchor>
+        .
+      </Text>
     </Stack>
   )
 }
@@ -1372,6 +1349,28 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
   )
 }
 
+/** Charges de la société : saisies mois par mois sur leur propre page. */
+function ChargesLinkCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: number }) {
+  const own = info.years.find((y) => y.year === year)
+  const total = (own?.value.items ?? []).reduce((t, c) => t + c.amount, 0)
+  return (
+    <Card withBorder>
+      <Group justify="space-between">
+        <Title order={4}>{info.label}</Title>
+        <Button component={Link} to="/finances/charges" size="compact-sm" variant="light">
+          Gérer mois par mois
+        </Button>
+      </Group>
+      <Text size="sm" mt="xs" c={own ? undefined : 'dimmed'}>
+        {own
+          ? `${own.value.items.length} charge${own.value.items.length > 1 ? 's' : ''}, ${euros(total)} sur l’année ${year}.`
+          : `Aucune charge saisie pour ${year}.`}{' '}
+        Elles se saisissent dans la page Charges et cotisations.
+      </Text>
+    </Card>
+  )
+}
+
 /** Paramètres propres à la société, affichés avec l'entreprise. */
 const COMPANY: string[] = ['CHARGES', 'SOCIAL']
 
@@ -1400,9 +1399,13 @@ export function FinanceSettingsPage() {
           {/* Charges et cotisations de la société d'abord, juste après l'entreprise. */}
           {[...data.parameters]
             .sort((a, b) => Number(!COMPANY.includes(a.key)) - Number(!COMPANY.includes(b.key)))
-            .map((p) => (
-              <ParameterCard key={p.key} info={p} year={year} households={data.households} />
-            ))}
+            .map((p) =>
+              p.key === 'CHARGES' ? (
+                <ChargesLinkCard key={p.key} info={p as ParameterInfo<'CHARGES'>} year={year} />
+              ) : (
+                <ParameterCard key={p.key} info={p} year={year} households={data.households} />
+              ),
+            )}
         </>
       )}
     </Stack>

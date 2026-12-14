@@ -150,7 +150,7 @@ export function cashFlow(o: {
   openingCash: number;
   /** Chiffre d'affaires HT par mois de travail, avec le délai de paiement du client. */
   invoices: { year: number; month: number; amount: number; paymentDays: number }[];
-  charges: { amount: number; month?: number | null }[];
+  charges: { amount: number; month?: number | null; months?: number[] | null }[];
   pay: number;
   companyPer: number;
   contributions: number;
@@ -229,7 +229,8 @@ export function cashFlow(o: {
     else if (y > o.year && inv.year === o.year) receivables += inv.amount;
   }
   for (const c of o.charges) {
-    if (c.month) months[Math.max(c.month, start) - 1].charges += c.amount;
+    if (c.months) c.months.forEach((a, i) => (months[Math.max(i + 1, start) - 1].charges += a));
+    else if (c.month) months[Math.max(c.month, start) - 1].charges += c.amount;
     else for (const m of months) if (m.active) m.charges += c.amount / open;
   }
   const installments = isInstallments(o.corporateTaxPrevious);
