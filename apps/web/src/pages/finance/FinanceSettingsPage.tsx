@@ -1251,7 +1251,7 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
             />
             <Euros
               label={h.accountOpenMonth ? 'Solde du compte à son ouverture' : 'Solde du compte de l’EURL au 1er janvier'}
-              description="Point de départ de la page Trésorerie (capital déposé, la première année). Vide : inconnu, la trésorerie part de zéro."
+              description="Point de départ de la page Trésorerie (capital déposé, la première année). Vide : repris du 31 décembre de l’année précédente, si elle est simulée ; à saisir en cas d’écart avec le relevé."
               value={h.openingCash}
               onChange={(openingCash) => set({ openingCash })}
               negative
@@ -1324,7 +1324,7 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
                     : []),
                   [
                     h.accountOpenMonth ? 'Solde à l’ouverture' : 'Solde du compte au 1er janvier',
-                    h.openingCash == null ? 'non saisi' : euros(h.openingCash),
+                    h.openingCash == null ? 'repris du 31 décembre précédent' : euros(h.openingCash),
                   ],
                   ['Réserve de sécurité', euros(h.cashFloor ?? 0)],
                   [

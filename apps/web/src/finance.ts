@@ -295,6 +295,8 @@ export type CashFlow =
       year: number
       available: true
       openingCash: number | null
+      /** Solde de départ saisi, ou repris du 31 décembre de l'année précédente simulée. */
+      openingSource: 'entered' | 'previous' | null
       /** Réserve de sécurité du compte et rémunération minimale du mois (entreprise). */
       floor: number
       minPay: number

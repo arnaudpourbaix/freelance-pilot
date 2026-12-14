@@ -735,12 +735,16 @@ export class FinanceService {
   async cashflow(userId: number, year: number, now = new Date()) {
     const r = await this.simulate(userId, year, now);
     if (!r.available) return { year, available: false as const, reason: r.reason };
-    const { s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed, contributions } = r;
+    const { s, c, opening, openingSource, previous, beforePrevious, previousPay, previousSelfEmployed, contributions } = r;
     return {
       year,
       available: true as const,
-      /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
-      openingCash: opening,
+      /**
+       * Solde au 1er janvier (ou à l'ouverture) : saisi avec l'entreprise, sinon repris du
+       * 31 décembre N − 1 simulé ; null : inconnu, la simulation part de 0.
+       */
+      openingCash: opening === null ? null : round2(opening),
+      openingSource,
       /** Réserve de sécurité et rémunération minimale du mois, saisies avec l'entreprise. */
       floor: s.household?.cashFloor ?? 0,
       minPay: s.household?.minPay ?? 0,
@@ -805,6 +809,7 @@ export class FinanceService {
         s: Awaited<ReturnType<FinanceService['summary']>>;
         c: ReturnType<typeof cashFlow>;
         opening: number | null;
+        openingSource: 'entered' | 'previous' | null;
         previous: number;
         beforePrevious: number;
         previousPay: number | null;
@@ -846,14 +851,18 @@ export class FinanceService {
       invoices.set(k, inv);
     }
 
-    // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu ; rien
-    // après une année en entreprise individuelle.
-    // Compte ouvert dans l'année : pas de société en N − 1, rien à reprendre.
+    // Simulation de N − 1, si elle part d'un solde connu (saisi, ou repris de N − 2) : reste
+    // de sa rémunération, et son solde au 31 décembre pour un 1er janvier non saisi. Rien
+    // après une année en entreprise individuelle, ni l'année d'ouverture du compte.
     const newCompany = s.household?.accountOpenMonth != null;
     let previousPay: number | null = previousSelfEmployed || newCompany ? 0 : null;
-    if (!previousSelfEmployed && !newCompany && depth < 5 && before?.openingCash != null) {
+    let previousClosing: number | null = null;
+    if (!previousSelfEmployed && !newCompany && depth < 5 && before) {
       const p = await this.simulate(userId, year - 1, now, depth + 1);
-      if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
+      if (p.available && p.opening !== null) {
+        previousPay = p.c.payDeferred + p.c.previousPayLeft;
+        previousClosing = p.c.closing;
+      }
     }
 
     // Cotisations : prélèvements URSSAF saisis, sinon lissées ; régularisation de N − 1.
@@ -861,7 +870,10 @@ export class FinanceService {
     const catchUp =
       previousSelfEmployed || newCompany ? 0 : await this.contributionGap(userId, year - 1, now);
 
-    const opening = s.household?.openingCash ?? null;
+    // Solde au 1er janvier : saisi, sinon celui du 31 décembre N − 1 simulé.
+    const entered = s.household?.openingCash ?? null;
+    const opening = entered ?? previousClosing;
+    const openingSource = entered !== null ? ('entered' as const) : opening !== null ? ('previous' as const) : null;
     const c = cashFlow({
       year,
       openingCash: opening ?? 0,
@@ -897,6 +909,7 @@ export class FinanceService {
       s,
       c,
       opening,
+      openingSource,
       previous,
       beforePrevious,
       previousPay,

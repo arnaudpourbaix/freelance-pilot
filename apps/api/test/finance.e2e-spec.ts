@@ -413,6 +413,21 @@ describe('Finances (e2e)', () => {
     };
     expect(paid.months[6]).toMatchObject({ pay: 250, payEntered: true });
     expect(paid.months[7].payEntered).toBe(false);
+    // 1er janvier 2031 non saisi : repris du 31 décembre 2030 simulé.
+    await http().put('/finance/parameters/SOCIAL/2031').send({ value: { rate: 0.46 } }).expect(204);
+    await http()
+      .put('/finance/parameters/CHARGES/2031')
+      .send({ value: { items: [{ label: 'Banque', amount: 120 }] } })
+      .expect(204);
+    await http().put('/finance/households/2031').send(HOUSEHOLD).expect(204);
+    const next = (await http().get('/finance/cashflow?year=2031').expect(200)).body as {
+      openingCash: number;
+      openingSource: string;
+    };
+    const last = (await http().get('/finance/cashflow?year=2030').expect(200)).body as { closing: number };
+    expect(next.openingSource).toBe('previous');
+    expect(next.openingCash).toBe(last.closing);
+    await http().delete('/finance/households/2031').expect(204);
   });
 
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {

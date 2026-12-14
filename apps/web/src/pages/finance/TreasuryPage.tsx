@@ -107,8 +107,9 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
     <>
       {c.openingCash === null && (
         <Alert color="orange" icon={<IconInfoCircle />}>
-          Solde du compte de l’EURL {c.accountOpenMonth ? 'à son ouverture' : `au 1er janvier ${c.year}`} non saisi : la trésorerie part de zéro.
-          Saisis-le avec l’entreprise {c.year} dans les {toParameters}.
+          Solde du compte de l’EURL {c.accountOpenMonth ? 'à son ouverture' : `au 1er janvier ${c.year}`} non saisi, et
+          pas de trésorerie {c.year - 1} pour le reprendre : la trésorerie part de zéro. Saisis-le
+          avec l’entreprise {c.year} dans les {toParameters}.
         </Alert>
       )}
       <Text size="sm" c="dimmed">
@@ -119,7 +120,14 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       <SimpleGrid cols={{ base: 2, md: 4 }}>
         <Stat
           label={c.accountOpenMonth ? `À l’ouverture (${MONTHS[c.accountOpenMonth - 1].toLowerCase()})` : 'Au 1er janvier'}
-          value={c.openingCash === null ? '—' : <Signed value={c.openingCash} />} />
+          value={c.openingCash === null ? '—' : <Signed value={c.openingCash} />}
+          hint={
+            c.openingSource === 'previous'
+              ? `Repris du 31 décembre ${c.year - 1}`
+              : c.openingSource === 'entered'
+                ? 'Saisi avec l’entreprise'
+                : undefined
+          } />
         <Stat
           label="Point bas"
           value={<Signed value={c.lowest.balance} />}
