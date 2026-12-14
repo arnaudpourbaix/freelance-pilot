@@ -344,17 +344,20 @@ describe('Finances (e2e)', () => {
       .put('/finance/parameters/CHARGES/2030')
       .send({ value: { items: [{ label: 'CFE', amount: 703, month: 13 }] } })
       .expect(400);
-    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, openingCash: 5_000 }).expect(204);
+    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, openingCash: 5_000, cashFloor: 1_000, minPay: 500 }).expect(204);
 
     const c = (await http().get('/finance/cashflow?year=2030').expect(200)).body as {
       available: true;
       openingCash: number;
+      floor: number;
+      minPay: number;
       months: { receipts: number; charges: number; flow: number; balance: number }[];
       closing: number;
       receivables: number;
     };
     expect(c.available).toBe(true);
     expect(c.openingCash).toBe(5_000);
+    expect([c.floor, c.minPay]).toEqual([1_000, 500]);
     expect(c.months).toHaveLength(12);
     // Rien de travaillé en décembre 2029 : rien d'encaissé en janvier.
     expect(c.months[0].receipts).toBe(0);

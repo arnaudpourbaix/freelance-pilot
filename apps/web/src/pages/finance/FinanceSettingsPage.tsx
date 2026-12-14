@@ -951,28 +951,6 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
   return (
     <Modal opened onClose={onClose} title={`Foyer (revenus ${h.year}, avis d’impôt ${h.year + 1})`}>
       <Stack>
-        <div>
-          <Text size="sm" fw={500} mb={4}>
-            Ton statut en {h.year}
-          </Text>
-          <SegmentedControl
-            fullWidth
-            value={h.selfEmployedIncome === null ? 'eurl' : 'ei'}
-            onChange={(v) => set({ selfEmployedIncome: v === 'eurl' ? null : (h.selfEmployedIncome ?? 0) })}
-            data={[
-              { value: 'eurl', label: 'EURL à l’IS' },
-              { value: 'ei', label: 'Entreprise individuelle' },
-            ]}
-          />
-        </div>
-        {h.selfEmployedIncome !== null && (
-          <Amount
-            label="Ton bénéfice imposable"
-            description={`Montant retenu sur l’avis d’impôt ${h.year + 1} (revenus ${h.year}), ou bénéfice déclaré. Sans abattement de 10 % ; il remplace la rémunération calculée d’après le calendrier, pour l’impôt et la CAF.`}
-            value={h.selfEmployedIncome}
-            onChange={(selfEmployedIncome) => set({ selfEmployedIncome })}
-          />
-        )}
         <Switch
           label="Marié ou pacsé (imposition commune)"
           checked={h.couple}
@@ -1063,25 +1041,6 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             inconnus, la page Optimisation ne contrôle pas le plafond.
           </Text>
         </div>
-        {h.selfEmployedIncome === null && (
-          <Amount
-            label="Bénéfice laissé dans l’EURL"
-            description="Part de la marge non versée en rémunération (bénéfice avant IS) : ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €). 0 : toute la marge est versée, IS nul."
-            value={h.retainedProfit}
-            onChange={(retainedProfit) => set({ retainedProfit })}
-          />
-        )}
-        {h.selfEmployedIncome === null && (
-          <NumberInput
-            label="Solde du compte de l’EURL au 1er janvier"
-            description="Point de départ de la page Trésorerie. Vide : inconnu, la trésorerie part de zéro."
-            value={h.openingCash ?? ''}
-            onChange={(v) => set({ openingCash: v === '' ? null : num(v) })}
-            allowDecimal={false}
-            thousandSeparator=" "
-            suffix=" €"
-          />
-        )}
         <Amount
           label="Réductions et crédits d’impôt"
           description={`Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis ${h.year + 1}, ou estimation. Retirés de l’impôt après décote, sans le rendre négatif.`}
@@ -1118,6 +1077,8 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   perSelfByCompany: false,
   retainedProfit: 0,
   openingCash: null,
+  cashFloor: 0,
+  minPay: 0,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
@@ -1148,16 +1109,6 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
         <Facts
           rows={[
             [
-              'Ton statut',
-              h.selfEmployedIncome === null ? (
-                'EURL à l’IS (rémunération calculée d’après le calendrier)'
-              ) : (
-                <>
-                  Entreprise individuelle, bénéfice <b>{euros(h.selfEmployedIncome)}</b>
-                </>
-              ),
-            ],
-            [
               'Situation',
               `${h.couple ? 'Couple (imposition commune)' : 'Seul'}, ${decimal(h.taxParts)} parts`,
             ],
@@ -1173,15 +1124,6 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
                 ? 'non saisi'
                 : `toi ${h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)} · conjoint ${h.perCeilingPartner == null ? 'non saisi' : euros(h.perCeilingPartner)} · foyer ${euros((h.perCeiling ?? 0) + (h.perCeilingPartner ?? 0))}`,
             ],
-            ...(h.selfEmployedIncome === null
-              ? [
-                  ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)] as [string, ReactNode],
-                  [
-                    'Solde de l’EURL au 1er janvier',
-                    h.openingCash == null ? 'non saisi' : euros(h.openingCash),
-                  ] as [string, ReactNode],
-                ]
-              : []),
             ['Réductions et crédits d’impôt', euros(h.taxReductions ?? 0)],
           ]}
         />
@@ -1201,6 +1143,167 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
     </Card>
   )
 }
+
+// ---------------------------------------------------------------- Entreprise
+
+/** Montant en euros, vide autorisé (null : inconnu), éventuellement négatif. */
+function Euros(props: {
+  label: string
+  description?: string
+  value: number | null
+  onChange: (v: number | null) => void
+  negative?: boolean
+}) {
+  return (
+    <NumberInput
+      label={props.label}
+      description={props.description}
+      value={props.value ?? ''}
+      onChange={(v) => props.onChange(v === '' ? null : num(v))}
+      min={props.negative ? undefined : 0}
+      allowNegative={!!props.negative}
+      allowDecimal={false}
+      thousandSeparator=" "
+      suffix=" €"
+    />
+  )
+}
+
+function EnterpriseModal({ household, onClose }: { household: Household; onClose: () => void }) {
+  const { setHousehold } = useFinanceMutations()
+  const [h, setH] = useState(household)
+  const set = (patch: Partial<Household>) => setH({ ...h, ...patch })
+  const eurl = h.selfEmployedIncome === null
+  return (
+    <Modal opened onClose={onClose} title={`Entreprise (exercice ${h.year})`}>
+      <Stack>
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            Ton statut en {h.year}
+          </Text>
+          <SegmentedControl
+            fullWidth
+            value={h.selfEmployedIncome === null ? 'eurl' : 'ei'}
+            onChange={(v) => set({ selfEmployedIncome: v === 'eurl' ? null : (h.selfEmployedIncome ?? 0) })}
+            data={[
+              { value: 'eurl', label: 'EURL à l’IS' },
+              { value: 'ei', label: 'Entreprise individuelle' },
+            ]}
+          />
+        </div>
+        {h.selfEmployedIncome !== null && (
+          <Amount
+            label="Ton bénéfice imposable"
+            description={`Montant retenu sur l’avis d’impôt ${h.year + 1} (revenus ${h.year}), ou bénéfice déclaré. Sans abattement de 10 % ; il remplace la rémunération calculée d’après le calendrier, pour l’impôt et la CAF.`}
+            value={h.selfEmployedIncome}
+            onChange={(selfEmployedIncome) => set({ selfEmployedIncome })}
+          />
+        )}
+        {eurl && (
+          <>
+            <Amount
+              label="Bénéfice laissé dans l’EURL"
+              description="Part de la marge non versée en rémunération (bénéfice avant IS) : ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €). 0 : toute la marge est versée, IS nul."
+              value={h.retainedProfit}
+              onChange={(retainedProfit) => set({ retainedProfit })}
+            />
+            <Euros
+              label="Solde du compte de l’EURL au 1er janvier"
+              description="Point de départ de la page Trésorerie. Vide : inconnu, la trésorerie part de zéro."
+              value={h.openingCash}
+              onChange={(openingCash) => set({ openingCash })}
+              negative
+            />
+            <SimpleGrid cols={2}>
+              <Amount
+                label="Réserve de sécurité"
+                description="Gardée sur le compte : un mois où il passerait dessous, ta rémunération est reportée."
+                value={h.cashFloor}
+                onChange={(cashFloor) => set({ cashFloor })}
+              />
+              <Amount
+                label="Rémunération minimale par mois"
+                description="Versée quitte à puiser dans la réserve, jamais sous zéro. 0 : la réserve n’est pas entamée."
+                value={h.minPay}
+                onChange={(minPay) => set({ minPay })}
+              />
+            </SimpleGrid>
+          </>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button
+            loading={setHousehold.isPending}
+            onClick={() => setHousehold.mutate(h, { onSuccess: onClose })}
+          >
+            Enregistrer
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function EnterpriseCard({ households, year }: { households: Household[]; year: number }) {
+  const [editing, setEditing] = useState(false)
+  const current = pick(households, year)
+  const own = current?.own ?? false
+  const h = current?.row
+  const start = h ?? nearest(households, year)
+  return (
+    <Card withBorder>
+      <YearCardHeader
+        title="Entreprise"
+        help="Statut de l’année, bénéfice laissé dans l’EURL et compte de la société (trésorerie). Enregistré avec le foyer de la même année : supprimer le foyer efface aussi ces valeurs."
+        year={year}
+        state={current && { own, from: current.row.year }}
+        actions={<EditButton own={own} year={year} onClick={() => setEditing(true)} />}
+      />
+      {h ? (
+        <Facts
+          rows={[
+            [
+              'Statut',
+              h.selfEmployedIncome === null ? (
+                'EURL à l’IS (rémunération calculée d’après le calendrier)'
+              ) : (
+                <>
+                  Entreprise individuelle, bénéfice <b>{euros(h.selfEmployedIncome)}</b>
+                </>
+              ),
+            ],
+            ...(h.selfEmployedIncome === null
+              ? ([
+                  ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)],
+                  ['Solde du compte au 1er janvier', h.openingCash == null ? 'non saisi' : euros(h.openingCash)],
+                  ['Réserve de sécurité', euros(h.cashFloor ?? 0)],
+                  [
+                    'Rémunération minimale',
+                    h.minPay ? `${euros(h.minPay)} par mois, quitte à puiser dans la réserve` : 'aucune',
+                  ],
+                ] as [string, ReactNode][])
+              : []),
+          ]}
+        />
+      ) : (
+        <Text size="sm" mt="xs" c="dimmed">
+          Rien de saisi.
+        </Text>
+      )}
+      {editing && (
+        <EnterpriseModal
+          household={{ ...EMPTY_HOUSEHOLD, ...start, year }}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </Card>
+  )
+}
+
+/** Paramètres propres à la société, affichés avec l'entreprise. */
+const COMPANY: string[] = ['CHARGES', 'SOCIAL']
 
 export function FinanceSettingsPage() {
   const { data, isPending, isError, error } = useFinanceParameters()
@@ -1223,9 +1326,13 @@ export function FinanceSettingsPage() {
       ) : (
         <>
           <HouseholdCard households={data.households} year={year} />
-          {data.parameters.map((p) => (
-            <ParameterCard key={p.key} info={p} year={year} households={data.households} />
-          ))}
+          <EnterpriseCard households={data.households} year={year} />
+          {/* Charges et cotisations de la société d'abord, juste après l'entreprise. */}
+          {[...data.parameters]
+            .sort((a, b) => Number(!COMPANY.includes(a.key)) - Number(!COMPANY.includes(b.key)))
+            .map((p) => (
+              <ParameterCard key={p.key} info={p} year={year} households={data.households} />
+            ))}
         </>
       )}
     </Stack>

@@ -63,6 +63,9 @@ export type Household = {
   retainedProfit: number
   /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */
   openingCash: number | null
+  /** EURL : réserve de sécurité du compte, et rémunération minimale d'un mois. */
+  cashFloor: number
+  minPay: number
 }
 
 export type TaxValue = {
@@ -273,8 +276,9 @@ export type CashFlow =
       year: number
       available: true
       openingCash: number | null
-      /** Seuil appliqué au compte ; null : rémunération lissée. */
-      floor: number | null
+      /** Réserve de sécurité du compte et rémunération minimale du mois (entreprise). */
+      floor: number
+      minPay: number
       /** Rémunération lissée d'un mois, avant ajustement. */
       basePay: number
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
@@ -291,21 +295,12 @@ export type CashFlow =
       charges: Charge[]
     }
 
-/**
- * Trésorerie de l'EURL mois par mois. floor : réserve sous laquelle la rémunération est
- * reportée ; minPay : rémunération minimale d'un mois, quitte à puiser dans la réserve.
- */
-export const useCashFlow = (year: number, floor: number | null = null, minPay = 0, enabled = true) =>
+/** Trésorerie de l'EURL mois par mois, avec la réserve et le minimum saisis pour l'entreprise. */
+export const useCashFlow = (year: number, enabled = true) =>
   useQuery({
-    queryKey: [...KEY, 'cashflow', year, floor, minPay],
-    queryFn: () =>
-      api.get<CashFlow>(
-        `/finance/cashflow?year=${year}${floor === null ? '' : `&floor=${Math.round(floor)}`}` +
-          (minPay > 0 ? `&minPay=${Math.round(minPay)}` : ''),
-      ),
+    queryKey: [...KEY, 'cashflow', year],
+    queryFn: () => api.get<CashFlow>(`/finance/cashflow?year=${year}`),
     enabled,
-    // En changeant le seuil, le tableau de la même année reste affiché pendant le calcul.
-    placeholderData: (previous, query) => (query?.queryKey[2] === year ? previous : undefined),
   })
 
 /** Leviers d'un scénario d'optimisation (montants annuels). */

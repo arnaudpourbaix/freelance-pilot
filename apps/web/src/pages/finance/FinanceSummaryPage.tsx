@@ -451,7 +451,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const [goals] = useGoals()
   // Versements ajustés au seuil de trésorerie de la page Trésorerie (pas de découvert).
   const floorOn = !s.selfEmployed
-  const { data: cash } = useCashFlow(s.year, Math.max(0, goals.cashFloor), Math.max(0, goals.minPay), floorOn)
+  const { data: cash } = useCashFlow(s.year, floorOn)
   const adjusted =
     floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - m.previousPay - cash.basePay) >= 0.5)
       ? cash
@@ -567,7 +567,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                         .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay - m.previousPay)}`)
                         .join(' · ')}
                       {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} versés début ${s.year + 1}`}
-                      . Pour garder au moins {euros(Math.max(0, goals.cashFloor))} sur le compte de
+                      . Pour garder au moins {euros(adjusted.floor)} sur le compte de
                       l’EURL : voir {toTreasury}.
                     </>
                   }
@@ -636,7 +636,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
         </Table.Tbody>
       </Table>
       <Text size="xs" c="dimmed" mt="xs">
-        D’après le foyer {s.year} : pour changer le PER ou le bénéfice laissé dans l’EURL, applique un
+        D’après le foyer et l’entreprise {s.year} : pour changer le PER ou le bénéfice laissé dans l’EURL, applique un
         scénario depuis {toOptimization}.
       </Text>
     </Card>
@@ -726,7 +726,7 @@ export function FinanceSummaryPage({ view }: { view: SummaryView }) {
                 <Anchor component={Link} to="/finances/calendrier" size="xs">
                   calendrier
                 </Anchor>
-                . Hors bénéfice laissé dans l’EURL (foyer), toute la marge est versée en rémunération, sans dividendes.
+                . Hors bénéfice laissé dans l’EURL (entreprise), toute la marge est versée en rémunération, sans dividendes.
               </Text>
             </>
           )}

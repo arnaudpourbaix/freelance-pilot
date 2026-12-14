@@ -165,6 +165,20 @@ class HouseholdBody {
   @Min(-10_000_000)
   @Max(10_000_000)
   openingCash?: number | null;
+
+  /** Réserve de sécurité du compte de l'EURL. */
+  @IsOptional()
+  @IsInt({ message: 'La réserve est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  cashFloor?: number;
+
+  /** Rémunération minimale d'un mois, quitte à puiser dans la réserve. */
+  @IsOptional()
+  @IsInt({ message: 'Le minimum est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  minPay?: number;
 }
 
 const euroField = () => (target: object, key: string) => {
@@ -232,23 +246,6 @@ class YearQuery {
   year!: number;
 }
 
-class CashflowQuery extends YearQuery {
-  /** Seuil du compte de l'EURL : la rémunération est reportée pour ne pas passer dessous. */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'Le seuil est un nombre entier d’euros' })
-  @Min(-10_000_000)
-  @Max(10_000_000)
-  floor?: number;
-
-  /** Rémunération minimale d'un mois, quitte à puiser dans la réserve (sans passer sous 0). */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'Le minimum est un nombre entier d’euros' })
-  @Min(0)
-  @Max(1_000_000)
-  minPay?: number;
-}
 
 class CraQuery {
   @Type(() => Number)
@@ -269,8 +266,8 @@ export class FinanceController {
   }
 
   @Get('cashflow')
-  cashflow(@UserId() userId: number, @Query() q: CashflowQuery) {
-    return this.finance.cashflow(userId, q.year, q.floor ?? null, q.minPay ?? 0);
+  cashflow(@UserId() userId: number, @Query() q: YearQuery) {
+    return this.finance.cashflow(userId, q.year);
   }
 
   @Post('simulation')

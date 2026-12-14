@@ -3,9 +3,7 @@ import {
   Anchor,
   Card,
   Center,
-  Group,
   Loader,
-  NumberInput,
   SimpleGrid,
   Stack,
   Table,
@@ -17,7 +15,6 @@ import { IconInfoCircle } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { MONTHS, euros, useCashFlow, type CashFlow, type CashMonth } from '../../finance.ts'
-import { useGoals } from './goals.ts'
 import { useYear } from './useYear.ts'
 
 const toParameters = (
@@ -106,9 +103,14 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       {c.openingCash === null && (
         <Alert color="orange" icon={<IconInfoCircle />}>
           Solde du compte de l’EURL au 1er janvier {c.year} non saisi : la trésorerie part de zéro.
-          Saisis-le avec le foyer {c.year} dans les {toParameters}.
+          Saisis-le avec l’entreprise {c.year} dans les {toParameters}.
         </Alert>
       )}
+      <Text size="sm" c="dimmed">
+        Réserve de sécurité : <b>{euros(c.floor)}</b> gardés sur le compte ; rémunération minimale :{' '}
+        {c.minPay > 0 ? <b>{euros(c.minPay)} par mois</b> : 'aucune'}, quitte à puiser dans la
+        réserve. À régler avec l’entreprise {c.year}, dans les {toParameters}.
+      </Text>
       <SimpleGrid cols={{ base: 2, md: 4 }}>
         <Stat label="Au 1er janvier" value={c.openingCash === null ? '—' : <Signed value={c.openingCash} />} />
         <Stat
@@ -147,7 +149,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           <Alert color="orange" icon={<IconInfoCircle />}>
             {euros(c.payDeferred)} de ta rémunération {c.year} restent à verser au 31 décembre, plus
             que les {euros(c.receivables)} encore à encaisser : le compte ne suffira pas à les verser
-            début {c.year + 1}. Baisse le seuil, ou laisse davantage de bénéfice dans l’EURL.
+            début {c.year + 1}. Baisse la réserve, ou laisse davantage de bénéfice dans l’EURL.
           </Alert>
         ))}
       {c.lowest.balance < 0 && (
@@ -212,10 +214,13 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
           . Rémunération et cotisations : les montants de l’année, lissés sur 12 mois, sauf la
-          rémunération ajustée par le seuil. Ce qui n’est pas versé au 31 décembre est versé
-          l’année suivante, en priorité sur les premiers encaissements.
+          rémunération ajustée par la réserve : un mois où le compte passerait dessous, elle est
+          réduite d’autant (en orange), puis rattrapée dès que les factures sont payées ; pour
+          verser le minimum, la réserve peut être entamée, jamais le compte mis sous zéro. Le
+          total de l’année ne change pas. Ce qui n’est pas versé au 31 décembre est versé l’année
+          suivante, en priorité sur les premiers encaissements.
           {c.previousPay === null &&
-            ` Reste de la rémunération ${c.year - 1} non calculé : saisis le solde du compte au 1er janvier ${c.year - 1} avec le foyer ${c.year - 1}.`}
+            ` Reste de la rémunération ${c.year - 1} non calculé : saisis le solde du compte au 1er janvier ${c.year - 1} avec l’entreprise ${c.year - 1}.`}
         </Text>
         <Text size="xs" c="dimmed">
           IS : acomptes les 15 mars, juin, septembre et décembre si l’IS {c.year - 1} (
@@ -228,67 +233,13 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   )
 }
 
-/** Réglage du seuil : reporter la rémunération pour garder un minimum sur le compte. */
-function FloorControl() {
-  const [goals, set] = useGoals()
-  return (
-    <Card withBorder padding="sm">
-      <Group gap="sm" wrap="wrap">
-        <Text size="sm">Garder au moins</Text>
-        <NumberInput
-          aria-label="Seuil du compte"
-          value={Math.max(0, goals.cashFloor)}
-          onChange={(v) => set({ cashFloor: typeof v === 'number' ? Math.max(0, v) : 0 })}
-          min={0}
-          allowNegative={false}
-          allowDecimal={false}
-          thousandSeparator=" "
-          suffix=" €"
-          step={500}
-          w={130}
-        />
-        <Text size="sm">sur le compte de l’EURL (réserve de sécurité)</Text>
-      </Group>
-      <Group gap="sm" wrap="wrap" mt="xs">
-        <Text size="sm">Me verser au moins</Text>
-        <NumberInput
-          aria-label="Rémunération minimale du mois"
-          value={Math.max(0, goals.minPay)}
-          onChange={(v) => set({ minPay: typeof v === 'number' ? Math.max(0, v) : 0 })}
-          min={0}
-          allowNegative={false}
-          allowDecimal={false}
-          thousandSeparator=" "
-          suffix=" €"
-          step={500}
-          w={130}
-        />
-        <Text size="sm">par mois, quitte à puiser dans la réserve</Text>
-      </Group>
-      <Text size="xs" c="dimmed" mt={4}>
-        Le compte n’a pas de découvert : un mois où il passerait sous la réserve, ta rémunération
-        est réduite d’autant, puis rattrapée dès que les factures sont payées. Pour verser au moins
-        le minimum, la réserve peut être entamée, jamais le compte mis sous zéro ; elle se
-        reconstitue avant les rattrapages. Le total de l’année ne change pas : ni l’IS, ni les
-        cotisations, ni ton impôt. Les mois ajustés sont en orange.
-      </Text>
-    </Card>
-  )
-}
-
 /** Trésorerie de l'EURL mois par mois : ce qui entre, ce qui sort, le solde du compte. */
 export function TreasuryPage() {
   const [year] = useYear()
-  const [goals] = useGoals()
-  const { data, isPending, isError, error } = useCashFlow(
-    year,
-    Math.max(0, goals.cashFloor),
-    Math.max(0, goals.minPay),
-  )
+  const { data, isPending, isError, error } = useCashFlow(year)
   return (
     <Stack>
       <Title order={2}>Trésorerie {year}</Title>
-      {!(data && !data.available) && <FloorControl />}
       {isPending ? (
         <Center p="xl">
           <Loader />

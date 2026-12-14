@@ -71,6 +71,8 @@ export type HouseholdInput = {
   perSelfByCompany?: boolean;
   retainedProfit?: number;
   openingCash?: number | null;
+  cashFloor?: number;
+  minPay?: number;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -719,14 +721,8 @@ export class FinanceService {
    * délai de paiement de chaque mission, charges à leur mois, rémunération, cotisations et
    * PER payé par l'EURL lissés, acomptes et solde d'IS. Mêmes montants annuels que la synthèse.
    */
-  async cashflow(
-    userId: number,
-    year: number,
-    floor: number | null = null,
-    minPay = 0,
-    now = new Date(),
-  ) {
-    const r = await this.simulate(userId, year, floor, minPay, now);
+  async cashflow(userId: number, year: number, now = new Date()) {
+    const r = await this.simulate(userId, year, now);
     if (!r.available) return { year, available: false as const, reason: r.reason };
     const { s, c, opening, previous, beforePrevious, previousPay } = r;
     return {
@@ -734,8 +730,9 @@ export class FinanceService {
       available: true as const,
       /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
       openingCash: opening,
-      /** Seuil appliqué ; null : rémunération lissée. */
-      floor,
+      /** Réserve de sécurité et rémunération minimale du mois, saisies avec l'entreprise. */
+      floor: s.household?.cashFloor ?? 0,
+      minPay: s.household?.minPay ?? 0,
       /** Rémunération lissée d'un mois, avant ajustement. */
       basePay: round2(s.remuneration / 12),
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
@@ -775,8 +772,6 @@ export class FinanceService {
   private async simulate(
     userId: number,
     year: number,
-    floor: number | null,
-    minPay: number,
     now: Date,
     depth = 0,
   ): Promise<
@@ -818,7 +813,7 @@ export class FinanceService {
     // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu.
     let previousPay: number | null = null;
     if (depth < 5 && (await this.household(userId, year - 1))?.openingCash != null) {
-      const p = await this.simulate(userId, year - 1, floor, minPay, now, depth + 1);
+      const p = await this.simulate(userId, year - 1, now, depth + 1);
       if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
     }
 
@@ -834,8 +829,8 @@ export class FinanceService {
       corporateTax: s.corporateTax,
       corporateTaxPrevious: previous,
       corporateTaxBeforePrevious: beforePrevious,
-      floor,
-      minPay,
+      floor: Math.max(0, s.household?.cashFloor ?? 0),
+      minPay: s.household?.minPay ?? 0,
       previousPay: previousPay ?? 0,
     });
     return { available: true, s, c, opening, previous, beforePrevious, previousPay };

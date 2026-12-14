@@ -588,6 +588,12 @@ model Household {
   /// EURL : solde du compte de la société au 1er janvier, point de départ de la
   /// trésorerie mois par mois. Null : inconnu, la trésorerie part de zéro.
   openingCash    Int?
+  /// EURL : réserve de sécurité, sous laquelle le compte ne descend pas : la rémunération
+  /// du mois est reportée d'autant, puis rattrapée (pas de découvert).
+  cashFloor      Int     @default(0)
+  /// EURL : rémunération minimale d'un mois, quitte à puiser dans la réserve (jamais
+  /// sous zéro). 0 : la réserve n'est jamais entamée.
+  minPay         Int     @default(0)
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
