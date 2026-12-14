@@ -597,6 +597,9 @@ model Household {
   /// EURL, première année : mois (1 à 12) où le compte de la société est devenu actif.
   /// Rien n'entre ni ne sort avant. Null : ouvert toute l'année.
   accountOpenMonth Int?
+  /// EURL : rémunération réellement versée chaque mois, de janvier à décembre (null : mois
+  /// calculé par la trésorerie). Null : tous les mois calculés.
+  payments       Json?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

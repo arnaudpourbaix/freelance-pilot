@@ -68,6 +68,8 @@ export type Household = {
   minPay: number
   /** Première année : mois d'ouverture du compte de l'EURL ; null : toute l'année. */
   accountOpenMonth: number | null
+  /** Rémunération versée chaque mois, de janvier à décembre (null : calculée) ; null : aucune. */
+  payments: (number | null)[] | null
 }
 
 export type TaxValue = {
@@ -276,6 +278,8 @@ export type CashMonth = {
   pay: number
   /** Part de pay qui solde la rémunération de l'année précédente. */
   previousPay: number
+  /** Rémunération saisie (versement réel), pas calculée. */
+  payEntered: boolean
   /** Compte ouvert ce mois-là. */
   active: boolean
   companyPer: number

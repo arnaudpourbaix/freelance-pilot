@@ -14,6 +14,9 @@ import {
 } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -186,6 +189,13 @@ class HouseholdBody {
   @Min(1)
   @Max(12)
   accountOpenMonth?: number | null;
+
+  /** Rémunération versée chaque mois (null : calculée) ; vérifiée par le service. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
+  payments?: (number | null)[] | null;
 }
 
 const euroField = () => (target: object, key: string) => {

@@ -401,6 +401,18 @@ describe('Finances (e2e)', () => {
     expect(urssaf.contributions.paid).toBe(2_111);
     expect(urssaf.contributions.gap).toBeCloseTo(urssaf.contributions.due - 2_111, 1);
     await http().put('/finance/parameters/SOCIAL/2030').send({ value: { rate: 0.46 } }).expect(204);
+    // Rémunération versée : un montant (ou rien) par mois, repris tel quel.
+    const payments = [null, null, null, null, null, null, 250, null, null, null, null, null];
+    await http()
+      .put('/finance/households/2030')
+      .send({ ...HOUSEHOLD, payments: payments.map((p) => (p === null ? null : -1)) })
+      .expect(400);
+    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, accountOpenMonth: 6, payments }).expect(204);
+    const paid = (await http().get('/finance/cashflow?year=2030').expect(200)).body as {
+      months: { pay: number; payEntered: boolean }[];
+    };
+    expect(paid.months[6]).toMatchObject({ pay: 250, payEntered: true });
+    expect(paid.months[7].payEntered).toBe(false);
   });
 
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {

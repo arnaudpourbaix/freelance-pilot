@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { NotificationType } from '../generated/prisma/enums.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay, today } from '../common/dates.js';
 import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -74,6 +74,7 @@ export type HouseholdInput = {
   cashFloor?: number;
   minPay?: number;
   accountOpenMonth?: number | null;
+  payments?: (number | null)[] | null;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -395,10 +396,19 @@ export class FinanceService {
       throw new BadRequestException(
         `Au moins ${minParts} part${minParts > 1 ? 's' : ''} pour ${input.couple ? 'un couple' : 'une personne seule'}.`,
       );
+    const p = input.payments;
+    if (
+      p != null &&
+      (!Array.isArray(p) ||
+        p.length !== 12 ||
+        !p.every((x) => x === null || (typeof x === 'number' && x >= 0 && x <= 1_000_000)))
+    )
+      throw new BadRequestException('Rémunération versée invalide (un montant ou rien par mois)');
+    const data = { ...input, payments: p ?? Prisma.DbNull };
     await this.prisma.household.upsert({
       where: { userId_year: { userId, year } },
-      create: { userId, year, ...input },
-      update: input,
+      create: { userId, year, ...data },
+      update: data,
     });
   }
 
@@ -755,6 +765,7 @@ export class FinanceService {
         charges: round2(m.charges),
         pay: round2(m.pay),
         previousPay: round2(m.previousPay),
+        payEntered: m.payEntered,
         active: m.active,
         companyPer: round2(m.companyPer),
         contributions: round2(m.contributions),
@@ -866,6 +877,7 @@ export class FinanceService {
       minPay: s.household?.minPay ?? 0,
       previousPay: previousPay ?? 0,
       startMonth: s.household?.accountOpenMonth ?? null,
+      payments: (s.household?.payments as (number | null)[] | null) ?? null,
       contributionDebits: debits,
       contributionsCatchUp: catchUp,
     });

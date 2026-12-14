@@ -119,6 +119,8 @@ export type CashMonth = {
   pay: number;
   /** Part de pay qui solde la rémunération de N − 1. */
   previousPay: number;
+  /** Rémunération saisie (versement réel), pas calculée. */
+  payEntered: boolean;
   /** Compte ouvert ce mois-là (faux avant le mois d'ouverture de la première année). */
   active: boolean;
   companyPer: number;
@@ -190,6 +192,11 @@ export function cashFlow(o: {
    * prélèvements saisis : réparties de juillet à septembre, comme l'URSSAF en général.
    */
   contributionsCatchUp?: number;
+  /**
+   * Rémunération réellement versée, de janvier à décembre : un montant remplace le calcul
+   * du mois ; null : mois calculé (réserve, minimum, rattrapage).
+   */
+  payments?: (number | null)[] | null;
 }) {
   const start = Math.min(12, Math.max(1, o.startMonth ?? 1));
   const open = 13 - start;
@@ -251,14 +258,21 @@ export function cashFlow(o: {
     // Ce que le compte peut verser sans passer sous le seuil, sans dépasser ce qui est dû ;
     // au moins minPay en puisant dans la réserve, tant que le compte reste positif.
     const room = balance + other;
-    const pay =
-      floor === null ? due : Math.min(due, Math.max(0, room - floor, Math.min(minPay, room)));
+    const paid = o.payments?.[m.month - 1];
+    const entered = paid != null;
+    const pay = entered
+      ? paid
+      : Math.max(
+          0,
+          floor === null ? due : Math.min(due, Math.max(0, room - floor, Math.min(minPay, room))),
+        );
+    // Versé en plus de ce qui était dû : en avance sur les mois suivants (négatif).
     deferred = due - pay;
     const previousPay = Math.min(previousLeft, pay);
     previousLeft -= previousPay;
     const flow = other - pay;
     balance += flow;
-    return { ...m, pay, previousPay, flow, balance };
+    return { ...m, pay, payEntered: entered, previousPay, flow, balance };
   });
   const lowest = result.filter((m) => m.active).reduce((a, b) => (b.balance < a.balance ? b : a));
   return {

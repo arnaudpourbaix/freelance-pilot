@@ -60,7 +60,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
-  const sum = (k: Exclude<keyof CashMonth, 'active'>) => c.months.reduce((s, m) => s + m[k], 0)
+  const sum = (k: Exclude<keyof CashMonth, 'active' | 'payEntered'>) => c.months.reduce((s, m) => s + m[k], 0)
   const dated = c.charges.filter((x) => x.month)
   const columns: { label: string; value: (m: CashMonth) => ReactNode; total: ReactNode }[] = [
     { label: 'Encaissé', value: (m) => (m.receipts ? `+ ${euros(m.receipts)}` : '—'), total: `+ ${euros(sum('receipts'))}` },
@@ -70,8 +70,13 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       value: (m) => {
         // Mois ajusté par le seuil : en orange, avec le montant lissé en info-bulle.
         const own = m.pay - m.previousPay
-        const amount =
-          Math.abs(own - c.basePay) < 0.5 ? (
+        const amount = m.payEntered ? (
+          <Tooltip label="Versement réel, saisi dans Charges et cotisations">
+            <Text span size="sm" c="blue" fw={600}>
+              {out(m.pay)}
+            </Text>
+          </Tooltip>
+        ) : Math.abs(own - c.basePay) < 0.5 ? (
             out(m.pay)
           ) : (
             <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés pour ${c.year}`}>
@@ -138,6 +143,12 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
         <Alert color="orange" icon={<IconInfoCircle />}>
           {euros(c.previousPayLeft)} de ta rémunération {c.year - 1} ne sont toujours pas versés au
           31 décembre {c.year} : à voir avec ton expert-comptable.
+        </Alert>
+      )}
+      {c.payDeferred < -0.5 && (
+        <Alert color="orange" icon={<IconInfoCircle />}>
+          Tu t’es versé {euros(-c.payDeferred)} de plus que ta rémunération {c.year} calculée :
+          à voir avec ton expert-comptable (avance sur l’année suivante, ou rémunération à revoir).
         </Alert>
       )}
       {c.payDeferred > 0.5 &&

@@ -672,6 +672,21 @@ describe('trésorerie mois par mois', () => {
     expect(c.months.map((m) => m.charges)).toEqual(months);
   });
 
+  it('prend la rémunération réellement versée, et calcule les autres mois', () => {
+    const invoices = [{ year: 2026, month: 12, amount: 30_000, paymentDays: 30 }];
+    // 2 000 € par mois dus ; janvier : 500 € versés, février : rien saisi.
+    const payments = [500, null, null, null, null, null, null, null, null, null, null, null];
+    const c = cashFlow({ ...base, openingCash: 0, pay: 24_000, invoices, floor: 0, payments });
+    expect(c.months[0]).toMatchObject({ pay: 500, payEntered: true });
+    // Février : 30 000 € encaissés, le reste de janvier est rattrapé.
+    expect(c.months[1]).toMatchObject({ pay: 3_500, payEntered: false });
+    expect(c.payDeferred).toBe(0);
+    // Versé en trop : avance sur les mois suivants, jamais de rémunération négative.
+    const over = cashFlow({ ...base, pay: 12_000, floor: 0, payments: [3_000, ...Array(11).fill(null)] });
+    // 3 000 € couvrent janvier à mars ; avril reprend à 1 000 €.
+    expect(over.months.slice(0, 4).map((m) => m.pay)).toEqual([3_000, 0, 0, 1_000]);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,

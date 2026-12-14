@@ -26,6 +26,7 @@ import {
   useFinanceMutations,
   useFinanceParameters,
   type Charge,
+  type Household,
   type ParameterInfo,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
@@ -399,7 +400,112 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
   )
 }
 
-/** Charges de la société et prélèvements URSSAF, mois par mois. */
+function PayCard({ household, year, open }: { household?: Household; year: number; open: number }) {
+  const { setHousehold } = useFinanceMutations()
+  const [payments, setPayments] = useState<(number | null)[]>(
+    () => household?.payments ?? Array<number | null>(12).fill(null),
+  )
+  const [dirty, setDirty] = useState(false)
+  const set = (i: number, v: number | null) => {
+    setPayments(payments.map((p, k) => (k === i ? v : p)))
+    setDirty(true)
+  }
+  const entered = payments.filter((p): p is number => p !== null)
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Rémunération versée
+      </Title>
+      {!household ? (
+        <Text size="sm" c="dimmed">
+          Saisis d’abord l’entreprise {year} dans les {toParameters}.
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          <Text size="sm" c="dimmed">
+            Virements réels de l’EURL vers ton compte personnel. Un mois rempli remplace le calcul
+            de la Trésorerie (en bleu) ; un mois vide reste calculé (réserve, minimum, rattrapage).
+            Ce qui manque sur la rémunération {year} est versé l’année suivante ; mets 0 pour un
+            mois sans versement.
+          </Text>
+          <Table.ScrollContainer minWidth={1100}>
+            <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
+              <Table.Thead>
+                <Table.Tr>
+                  {SHORT.map((m, i) => (
+                    <Table.Th key={m} ta="right" c={i + 1 < open ? 'dimmed' : undefined}>
+                      {m}
+                    </Table.Th>
+                  ))}
+                  <Table.Th ta="right">Saisi</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                <Table.Tr>
+                  {payments.map((p, m) => (
+                    <Table.Td key={m}>
+                      <NumberInput
+                        aria-label={`Rémunération versée, ${MONTHS[m].toLowerCase()}`}
+                        size="xs"
+                        hideControls
+                        disabled={m + 1 < open}
+                        placeholder="calculé"
+                        value={p ?? ''}
+                        onChange={(v) => set(m, v === '' ? null : Math.max(0, num(v)))}
+                        min={0}
+                        allowNegative={false}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        thousandSeparator=" "
+                        w={78}
+                        styles={{ input: { textAlign: 'right' } }}
+                      />
+                    </Table.Td>
+                  ))}
+                  <Table.Td ta="right" fw={700} style={{ whiteSpace: 'nowrap' }}>
+                    {euros(sum(entered))}
+                  </Table.Td>
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+          <Group justify="flex-end">
+            {dirty && (
+              <Button
+                variant="default"
+                onClick={() => {
+                  setPayments(household.payments ?? Array<number | null>(12).fill(null))
+                  setDirty(false)
+                }}
+              >
+                Annuler
+              </Button>
+            )}
+            <Button
+              disabled={!dirty}
+              loading={setHousehold.isPending}
+              onClick={() =>
+                setHousehold.mutate(
+                  {
+                    ...household,
+                    payments: entered.length
+                      ? payments.map((p, i) => (i + 1 < open || p === null ? null : round2(p)))
+                      : null,
+                  },
+                  { onSuccess: () => setDirty(false) },
+                )
+              }
+            >
+              Enregistrer
+            </Button>
+          </Group>
+        </Stack>
+      )}
+    </Card>
+  )
+}
+
+/** Charges de la société, prélèvements URSSAF et rémunération versée, mois par mois. */
 export function ChargesPage() {
   const [year] = useYear()
   const { data, isPending, isError, error } = useFinanceParameters()
@@ -429,6 +535,12 @@ export function ChargesPage() {
         <>
           {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} open={open} />}
           {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
+          <PayCard
+            key={`${year}-${open}-${JSON.stringify(household?.payments ?? null)}-${!!household}`}
+            household={household}
+            year={year}
+            open={open}
+          />
         </>
       )}
     </Stack>

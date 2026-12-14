@@ -1109,6 +1109,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   cashFloor: 0,
   minPay: 0,
   accountOpenMonth: null,
+  payments: null,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
