@@ -263,9 +263,15 @@ export function cashFlow(o: {
     // (régularisation URSSAF, solde d'IS, charges annuelles) : le rattrapage n'y touche pas.
     let need = 0;
     let cum = 0;
+    // Pareil avec le minimum seulement : le mois ne verse au-delà du minimum que ce qui
+    // laisse aux mois suivants de quoi verser le leur sans passer sous le seuil.
+    let needMin = 0;
+    let cumMin = 0;
     for (let j = i + 1; j < 12; j++) {
       cum += others[j] - planned[j];
       need = Math.max(need, -cum);
+      cumMin += others[j] - (o.payments?.[j] ?? Math.min(planned[j], minPay));
+      needMin = Math.max(needMin, -cumMin);
     }
     const paid = o.payments?.[i];
     const entered = paid != null;
@@ -275,8 +281,10 @@ export function cashFlow(o: {
     else {
       // Le mois d'abord, sans passer sous le seuil ; au moins minPay en puisant dans la
       // réserve, tant que le compte reste positif.
+      // Une baisse à venir est anticipée au plus tard possible : l'argent versé tôt rapporte
+      // sur l'épargne, pas sur le compte de l'EURL.
       const free = room - floor;
-      const base = Math.max(0, Math.min(m.pay, Math.max(free, Math.min(minPay, room))));
+      const base = Math.max(0, Math.min(m.pay, Math.max(free - needMin, Math.min(minPay, room))));
       // Puis le rattrapage, sur ce qui reste une fois les mois suivants couverts.
       const catchUp = Math.max(0, Math.min(deferred, free - base - need));
       pay = Math.max(0, Math.min(due, base + catchUp));

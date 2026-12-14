@@ -629,16 +629,34 @@ describe('trésorerie mois par mois', () => {
     const strict = cashFlow(o);
     expect(strict.months.slice(0, 2).map((m) => Math.round(m.pay))).toEqual([2_000, 0]);
     const eased = cashFlow({ ...o, minPay: 1_500 });
-    // Février : 1 500 € versés en puisant dans la réserve (3 000 → 1 500 €).
-    expect(eased.months.slice(0, 2).map((m) => Math.round(m.pay))).toEqual([2_000, 1_500]);
-    expect(eased.months[1].balance).toBe(1_500);
+    // Février sans encaissement est anticipé : janvier ne verse que le minimum, pour que
+    // février le verse aussi ; la réserve n'est entamée que de 1 000 € (3 000 → 2 000 €).
+    expect(eased.months.slice(0, 2).map((m) => Math.round(m.pay))).toEqual([1_500, 1_500]);
+    expect(eased.months[1].balance).toBe(2_000);
     // Mars : 2 250 € encaissés, la réserve se reconstitue avant tout rattrapage.
     expect(Math.round(eased.months[2].pay)).toBe(1_500);
-    expect(eased.months[2].balance).toBe(2_250);
+    expect(eased.months[2].balance).toBe(2_750);
     // Jamais sous zéro, même si le minimum n'est pas atteignable.
     const dry = cashFlow({ ...o, openingCash: 1_000, invoices: [], minPay: 1_500 });
     expect(dry.months[0].pay).toBe(1_000);
     expect(Math.min(...dry.months.map((m) => m.balance))).toBe(0);
+  });
+
+  it('anticipe un creux à venir au plus tard, pour garder la réserve', () => {
+    // 4 000 € encaissés par mois, sauf septembre et octobre ; 3 900 € de rémunération par mois.
+    const invoices = Array.from({ length: 12 }, (_, k) => ({
+      year: k < 2 ? 2026 : 2027,
+      month: k < 2 ? 11 + k : k - 1,
+      amount: k === 8 || k === 9 ? 0 : 4_000,
+      paymentDays: 30,
+    }));
+    const c = cashFlow({ ...base, openingCash: 3_000, pay: 46_800, invoices, floor: 3_000, minPay: 2_000 });
+    // Septembre et octobre versent le minimum sans entamer la réserve.
+    expect(Math.min(...c.months.map((m) => m.balance))).toBeGreaterThanOrEqual(3_000 - 1e-9);
+    expect(c.months.slice(8, 10).map((m) => m.pay)).toEqual([2_000, 2_000]);
+    // La baisse tombe le plus tard possible : versé jusqu'en juin, réduit en juillet et août.
+    expect(c.months.slice(0, 6).every((m) => m.pay === 3_900)).toBe(true);
+    expect(c.months.slice(6, 8).reduce((t, m) => t + m.pay, 0)).toBe(4_600);
   });
 
   it('verse d’abord le reste de la rémunération N − 1, sur les factures de fin N − 1', () => {
