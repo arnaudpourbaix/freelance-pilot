@@ -94,7 +94,8 @@ function Count({ label, value, onChange }: { label: string; value: number; onCha
 
 /** Écart signé, en vert s'il est favorable au foyer. */
 function Delta({ value, good }: { value: number; good: 'up' | 'down' | null }) {
-  const d = Math.round(value)
+  // Moins d'un euro d'écart : arrondis des calculs, pas une vraie différence.
+  const d = Math.abs(value) < 1 ? 0 : Math.round(value)
   if (d === 0) return <Text span c="dimmed" size="sm">—</Text>
   const color = good === null ? undefined : (d > 0) === (good === 'up') ? 'teal' : 'red'
   return (

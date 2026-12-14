@@ -176,7 +176,8 @@ function Tradeoff({
     { label: `Ton année ${year}`, p: t.current },
   ]
   const diff = (p: CafPoint) => {
-    const d = Math.round(p.net - t.ceiling.net)
+    const raw = p.net - t.ceiling.net
+    const d = Math.abs(raw) < 1 ? 0 : Math.round(raw)
     return d === 0 ? '—' : `${d > 0 ? '+ ' : '− '}${euros(Math.abs(d))}`
   }
   const loss = Math.round(t.ceiling.net - t.worst.net)
