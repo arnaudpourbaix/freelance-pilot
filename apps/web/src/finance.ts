@@ -84,7 +84,8 @@ export type CafValue = {
   monthly: number | null
 }
 export type Triple = [number, number, number]
-export type SocialValue = { rate: number }
+/** debits : prélèvements URSSAF de janvier à décembre ; absents : cotisations lissées. */
+export type SocialValue = { rate: number; debits?: number[] | null }
 /** Charge : montant annuel, payé en une fois le mois indiqué, sinon par douzièmes. */
 export type Charge = { label: string; amount: number; month?: number | null }
 export type ChargesValue = { items: Charge[] }
@@ -300,6 +301,11 @@ export type CashFlow =
       lowest: { month: number; balance: number }
       receivables: number
       corporateTax: { current: number; previous: number; beforePrevious: number; due: number }
+      /**
+       * Cotisations : dues sur la rémunération de l'année, régularisation de N − 1, prélevées ;
+       * gap : reste à régulariser en N + 1 (négatif : trop prélevé), avec des prélèvements saisis.
+       */
+      contributions: { due: number; previous: number; debits: boolean; paid: number; gap: number }
       charges: Charge[]
     }
 

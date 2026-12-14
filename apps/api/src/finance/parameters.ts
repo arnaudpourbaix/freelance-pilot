@@ -26,8 +26,12 @@ export type CafValue = {
   monthly: number | null;
 };
 
-/** Cotisations sociales du gérant, en proportion de sa rémunération nette. */
-export type SocialValue = { rate: number };
+/**
+ * Cotisations sociales du gérant, en proportion de sa rémunération nette. debits :
+ * prélèvements URSSAF réels ou annoncés, de janvier à décembre (provisionnels, puis
+ * régularisation) ; absents : les cotisations de l'année sont lissées.
+ */
+export type SocialValue = { rate: number; debits?: number[] | null };
 
 /**
  * Charges annuelles de la société (comptable, assurance, mutuelle…). Montant annuel ;
@@ -140,9 +144,13 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
       if (v.monthly !== null && !isAmount(v.monthly)) return 'Montant invalide';
       return null;
     case 'SOCIAL':
-      return isNumber(v.rate) && v.rate >= 0 && v.rate <= 2
-        ? null
-        : 'Taux invalide (entre 0 et 200 %)';
+      if (!isNumber(v.rate) || v.rate < 0 || v.rate > 2) return 'Taux invalide (entre 0 et 200 %)';
+      if (
+        v.debits != null &&
+        (!Array.isArray(v.debits) || v.debits.length !== 12 || !v.debits.every((d) => isAmount(d)))
+      )
+        return 'Prélèvements URSSAF invalides (un montant par mois)';
+      return null;
     case 'CHARGES': {
       const items = v.items;
       if (

@@ -180,9 +180,23 @@ export function cashFlow(o: {
    * et charges mensuelles sont réparties sur les mois ouverts.
    */
   startMonth?: number | null;
+  /**
+   * Prélèvements URSSAF de l'année, de janvier à décembre : ils remplacent les
+   * cotisations lissées. Null : cotisations de l'année lissées sur les mois ouverts.
+   */
+  contributionDebits?: number[] | null;
+  /**
+   * Cotisations de N − 1 restant à régulariser (dues moins prélevées), sans
+   * prélèvements saisis : réparties de septembre à décembre.
+   */
+  contributionsCatchUp?: number;
 }) {
   const start = Math.min(12, Math.max(1, o.startMonth ?? 1));
   const open = 13 - start;
+  const debits = o.contributionDebits ?? null;
+  // Régularisation de N − 1 : de septembre (ou de l'ouverture) à décembre.
+  const catchUpFrom = Math.max(9, start);
+  const catchUp = debits ? 0 : (o.contributionsCatchUp ?? 0) / (13 - catchUpFrom);
   const months = Array.from({ length: 12 }, (_, i) => {
     const active = i + 1 >= start;
     return {
@@ -192,7 +206,14 @@ export function cashFlow(o: {
       charges: 0,
       pay: active ? o.pay / open : 0,
       companyPer: active ? o.companyPer / open : 0,
-      contributions: active ? o.contributions / open : 0,
+      contributions: debits
+        ? // Prélevé avant l'ouverture du compte : à l'ouverture.
+          i + 1 === start
+          ? debits.slice(0, start).reduce((t, d) => t + d, 0)
+          : active
+            ? debits[i]
+            : 0
+        : (active ? o.contributions / open : 0) + (i + 1 >= catchUpFrom ? catchUp : 0),
       corporateTax: 0,
     };
   });

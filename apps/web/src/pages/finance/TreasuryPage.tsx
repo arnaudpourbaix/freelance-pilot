@@ -154,6 +154,35 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
             début {c.year + 1}. Baisse la réserve, ou laisse davantage de bénéfice dans l’EURL.
           </Alert>
         ))}
+      {c.contributions.debits && Math.abs(c.contributions.gap) > 0.5 && (
+        <Alert color="blue" icon={<IconInfoCircle />}>
+          Cotisations {c.year} : {euros(c.contributions.due)} dues sur ta rémunération
+          {Math.abs(c.contributions.previous) > 0.5 &&
+            `, ${c.contributions.previous > 0 ? 'plus' : 'moins'} ${euros(Math.abs(c.contributions.previous))} de régularisation ${c.year - 1}`}
+          , {euros(c.contributions.paid)} prélevées par l’URSSAF.{' '}
+          {c.contributions.gap > 0 ? (
+            <>
+              Reste <b>{euros(c.contributions.gap)}</b> à régulariser en {c.year + 1}, après ta
+              déclaration de revenus : à garder sur le compte, comme l’IS.
+            </>
+          ) : (
+            <>
+              Trop prélevé : <b>{euros(-c.contributions.gap)}</b>, remboursés ou déduits en{' '}
+              {c.year + 1}.
+            </>
+          )}
+        </Alert>
+      )}
+      {!c.contributions.debits && Math.abs(c.contributions.previous) > 0.5 && (
+        <Alert color="blue" icon={<IconInfoCircle />}>
+          Régularisation des cotisations {c.year - 1} :{' '}
+          {c.contributions.previous > 0
+            ? `${euros(c.contributions.previous)} à payer`
+            : `${euros(-c.contributions.previous)} trop prélevés, à récupérer`}
+          , répartis de septembre à décembre faute d’échéancier. Saisis les prélèvements URSSAF{' '}
+          {c.year} dans les {toParameters} quand tu les connais.
+        </Alert>
+      )}
       {c.lowest.balance < 0 && (
         <Alert color="red" icon={<IconInfoCircle />}>
           Même sans te verser de rémunération, le compte passerait à − {euros(-c.lowest.balance)} fin{' '}
@@ -226,7 +255,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           Charges : par douzièmes, sauf celles payées un mois donné
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
-          . Rémunération et cotisations : les montants de l’année, lissés sur 12 mois, sauf la
+          . Cotisations : les prélèvements URSSAF saisis avec le taux de l’année, sinon les
+          cotisations de l’année lissées. Rémunération : le montant de l’année, lissé, sauf la
           rémunération ajustée par la réserve : un mois où le compte passerait dessous, elle est
           réduite d’autant (en orange), puis rattrapée dès que les factures sont payées ; pour
           verser le minimum, la réserve peut être entamée, jamais le compte mis sous zéro. Le

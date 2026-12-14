@@ -380,6 +380,23 @@ describe('Finances (e2e)', () => {
     expect(late.accountOpenMonth).toBe(6);
     expect(late.months.map((m) => m.active)).toEqual([...Array(5).fill(false), ...Array(7).fill(true)]);
     expect(late.months[0].charges).toBe(0);
+
+    // Prélèvements URSSAF : un montant par mois, pris tels quels par la trésorerie.
+    await http()
+      .put('/finance/parameters/SOCIAL/2030')
+      .send({ value: { rate: 0.46, debits: [1, 2, 3] } })
+      .expect(400);
+    const debits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 663, 783, 665];
+    await http().put('/finance/parameters/SOCIAL/2030').send({ value: { rate: 0.46, debits } }).expect(204);
+    const urssaf = (await http().get('/finance/cashflow?year=2030').expect(200)).body as {
+      months: { contributions: number }[];
+      contributions: { debits: boolean; paid: number; due: number; gap: number };
+    };
+    expect(urssaf.months.map((m) => m.contributions)).toEqual(debits);
+    expect(urssaf.contributions.debits).toBe(true);
+    expect(urssaf.contributions.paid).toBe(2_111);
+    expect(urssaf.contributions.gap).toBeCloseTo(urssaf.contributions.due - 2_111, 1);
+    await http().put('/finance/parameters/SOCIAL/2030').send({ value: { rate: 0.46 } }).expect(204);
   });
 
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {

@@ -725,7 +725,7 @@ export class FinanceService {
   async cashflow(userId: number, year: number, now = new Date()) {
     const r = await this.simulate(userId, year, now);
     if (!r.available) return { year, available: false as const, reason: r.reason };
-    const { s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed } = r;
+    const { s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed, contributions } = r;
     return {
       year,
       available: true as const,
@@ -766,6 +766,13 @@ export class FinanceService {
       lowest: { month: c.lowest.month, balance: round2(c.lowest.balance) },
       receivables: round2(c.receivables),
       corporateTax: { current: s.corporateTax, previous, beforePrevious, due: c.corporateTaxDue },
+      contributions: {
+        due: round2(contributions.due),
+        previous: round2(contributions.previous),
+        debits: contributions.debits,
+        paid: round2(contributions.paid),
+        gap: round2(contributions.gap),
+      },
       charges: s.charges.items,
     };
   }
@@ -791,6 +798,13 @@ export class FinanceService {
         beforePrevious: number;
         previousPay: number | null;
         previousSelfEmployed: boolean;
+        contributions: {
+          due: number;
+          previous: number;
+          debits: boolean;
+          paid: number;
+          gap: number;
+        };
       }
   > {
     const s = await this.summary(userId, year, now);
@@ -831,6 +845,11 @@ export class FinanceService {
       if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
     }
 
+    // Cotisations : prélèvements URSSAF saisis, sinon lissées ; régularisation de N − 1.
+    const debits = (await this.parameter(userId, 'SOCIAL', year, now))?.value.debits ?? null;
+    const catchUp =
+      previousSelfEmployed || newCompany ? 0 : await this.contributionGap(userId, year - 1, now);
+
     const opening = s.household?.openingCash ?? null;
     const c = cashFlow({
       year,
@@ -847,8 +866,50 @@ export class FinanceService {
       minPay: s.household?.minPay ?? 0,
       previousPay: previousPay ?? 0,
       startMonth: s.household?.accountOpenMonth ?? null,
+      contributionDebits: debits,
+      contributionsCatchUp: catchUp,
     });
-    return { available: true, s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed };
+    const contributions = {
+      /** Cotisations de l'année, calculées sur la rémunération. */
+      due: s.contributions,
+      /** Régularisation de N − 1 (négative : trop prélevé). */
+      previous: catchUp,
+      /** Prélèvements URSSAF saisis pour l'année. */
+      debits: debits !== null,
+      paid: c.months.reduce((t, m) => t + m.contributions, 0),
+      /** Reste à régulariser en N + 1 (négatif : trop prélevé) ; 0 sans prélèvements saisis. */
+      gap: debits ? s.contributions + catchUp - debits.reduce((t, d) => t + d, 0) : 0,
+    };
+    return {
+      available: true,
+      s,
+      c,
+      opening,
+      previous,
+      beforePrevious,
+      previousPay,
+      previousSelfEmployed,
+      contributions,
+    };
+  }
+
+  /**
+   * Cotisations d'une année restant à régulariser l'année suivante : dues (sur la
+   * rémunération) plus la régularisation de l'année d'avant, moins les prélèvements
+   * URSSAF saisis. 0 sans prélèvements saisis (cotisations lissées, donc payées), en
+   * entreprise individuelle ou sans foyer.
+   */
+  private async contributionGap(userId: number, year: number, now: Date, depth = 0): Promise<number> {
+    const h = await this.household(userId, year);
+    if (!h || h.selfEmployedIncome !== null) return 0;
+    const debits = (await this.parameter(userId, 'SOCIAL', year, now))?.value.debits;
+    if (!debits) return 0;
+    const s = await this.summary(userId, year, now);
+    const before =
+      h.accountOpenMonth == null && depth < 5
+        ? await this.contributionGap(userId, year - 1, now, depth + 1)
+        : 0;
+    return s.contributions + before - debits.reduce((t, d) => t + d, 0);
   }
 
   /** IS d'un exercice : celui du bénéfice laissé dans l'EURL ; 0 sans foyer ou en entreprise individuelle. */

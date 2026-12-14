@@ -364,7 +364,7 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
       <Rate
         label="Cotisations / rémunération nette"
         value={value.rate}
-        onChange={(rate) => onChange({ rate })}
+        onChange={(rate) => onChange({ ...value, rate })}
       />
       <Text size="sm" c="dimmed" component="div">
         Pour le calculer, deux montants suffisent : cotisations sociales et rémunération nette du
@@ -404,11 +404,44 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
         <Button
           variant="light"
           disabled={computed === null}
-          onClick={() => computed !== null && onChange({ rate: Math.round(computed * 10_000) / 10_000 })}
+          onClick={() =>
+            computed !== null && onChange({ ...value, rate: Math.round(computed * 10_000) / 10_000 })
+          }
         >
           {computed === null ? 'Calculer' : `Prendre ${percent(computed, 2)}`}
         </Button>
       </Group>
+      <Switch
+        label="Saisir les prélèvements URSSAF de l’année"
+        description="Montants réellement prélevés (ou annoncés par l’échéancier) : provisionnels, puis régularisation. Ils remplacent les cotisations lissées dans la Trésorerie ; l’écart avec les cotisations dues est régularisé l’année suivante."
+        checked={!!value.debits}
+        onChange={(e) =>
+          onChange({ ...value, debits: e.currentTarget.checked ? Array(12).fill(0) : null })
+        }
+      />
+      {value.debits && (
+        <>
+          <SimpleGrid cols={{ base: 3, sm: 4 }}>
+            {MONTHS.map((m, i) => (
+              <NumberInput
+                key={m}
+                label={m}
+                value={value.debits![i] || ''}
+                onChange={(v) =>
+                  onChange({ ...value, debits: value.debits!.map((d, j) => (j === i ? num(v) : d)) })
+                }
+                min={0}
+                allowNegative={false}
+                thousandSeparator=" "
+                suffix=" €"
+              />
+            ))}
+          </SimpleGrid>
+          <Text size="sm">
+            Total prélevé sur l’année : <b>{euros(value.debits.reduce((t, d) => t + d, 0))}</b>
+          </Text>
+        </>
+      )}
     </Stack>
   )
 }
@@ -643,12 +676,31 @@ function ParameterView<K extends ParameterKey>({
       ])
       return <Facts dimmed={dimmed} rows={rows} />
     }
-    case 'SOCIAL':
+    case 'SOCIAL': {
+      const v = value as SocialValue
+      const debits = v.debits?.map((d, i) => [i, d] as const).filter(([, d]) => d > 0)
       return (
-        <Text size="sm" mt="xs" c={dimmed ? 'dimmed' : undefined}>
-          {percent((value as SocialValue).rate, 2)} de la rémunération nette
-        </Text>
+        <Facts
+          dimmed={dimmed}
+          rows={[
+            ['Taux', `${percent(v.rate, 2)} de la rémunération nette`],
+            [
+              'Prélèvements URSSAF',
+              !v.debits ? (
+                'non saisis (cotisations lissées)'
+              ) : (
+                <>
+                  {debits!.length
+                    ? debits!.map(([i, d]) => `${MONTHS[i].toLowerCase()} ${euros(d)}`).join(' · ')
+                    : 'aucun'}{' '}
+                  (<b>{euros(v.debits.reduce((t, d) => t + d, 0))}</b> sur l’année)
+                </>
+              ),
+            ],
+          ]}
+        />
       )
+    }
     default: {
       const v = value as ChargesValue
       const monthly = v.items.filter((c) => !c.month).reduce((s, c) => s + c.amount / 12, 0)
