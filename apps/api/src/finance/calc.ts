@@ -119,6 +119,8 @@ export type CashMonth = {
   pay: number;
   /** Part de pay qui solde la rémunération de N − 1. */
   previousPay: number;
+  /** Compte ouvert ce mois-là (faux avant le mois d'ouverture de la première année). */
+  active: boolean;
   companyPer: number;
   contributions: number;
   /** Acomptes d'IS, et solde de l'exercice précédent en mai (négatif : remboursement). */
@@ -172,28 +174,41 @@ export function cashFlow(o: {
    * elle est payée en priorité, sur les factures de fin N − 1 encaissées en début d'année.
    */
   previousPay?: number;
+  /**
+   * Première année : mois d'ouverture du compte de la société. Rien n'entre ni ne sort
+   * avant : ce qui est payé plus tôt l'est à l'ouverture ; rémunération, PER, cotisations
+   * et charges mensuelles sont réparties sur les mois ouverts.
+   */
+  startMonth?: number | null;
 }) {
-  const months = Array.from({ length: 12 }, (_, i) => ({
-    month: i + 1,
-    receipts: 0,
-    charges: 0,
-    pay: o.pay / 12,
-    companyPer: o.companyPer / 12,
-    contributions: o.contributions / 12,
-    corporateTax: 0,
-  }));
+  const start = Math.min(12, Math.max(1, o.startMonth ?? 1));
+  const open = 13 - start;
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const active = i + 1 >= start;
+    return {
+      month: i + 1,
+      active,
+      receipts: 0,
+      charges: 0,
+      pay: active ? o.pay / open : 0,
+      companyPer: active ? o.companyPer / open : 0,
+      contributions: active ? o.contributions / open : 0,
+      corporateTax: 0,
+    };
+  });
   /** Factures du travail de l'année encaissées après le 31 décembre. */
   let receivables = 0;
   for (const inv of o.invoices) {
     // Pas de date exacte : 30 jours après le 1er tombe le 31 ou le 1er selon la longueur du mois.
     const cash = cashMonth(inv.year, inv.month, inv.paymentDays);
     const y = cash.year;
-    if (y === o.year) months[cash.month - 1].receipts += inv.amount;
+    // Payé avant l'ouverture du compte : encaissé à son ouverture.
+    if (y === o.year) months[Math.max(cash.month, start) - 1].receipts += inv.amount;
     else if (y > o.year && inv.year === o.year) receivables += inv.amount;
   }
   for (const c of o.charges) {
-    if (c.month) months[c.month - 1].charges += c.amount;
-    else for (const m of months) m.charges += c.amount / 12;
+    if (c.month) months[Math.max(c.month, start) - 1].charges += c.amount;
+    else for (const m of months) if (m.active) m.charges += c.amount / open;
   }
   const installments = isInstallments(o.corporateTaxPrevious);
   for (const m of IS_INSTALLMENT_MONTHS) months[m - 1].corporateTax += installments / 4;
@@ -222,7 +237,7 @@ export function cashFlow(o: {
     balance += flow;
     return { ...m, pay, previousPay, flow, balance };
   });
-  const lowest = result.reduce((a, b) => (b.balance < a.balance ? b : a));
+  const lowest = result.filter((m) => m.active).reduce((a, b) => (b.balance < a.balance ? b : a));
   return {
     months: result,
     closing: balance,

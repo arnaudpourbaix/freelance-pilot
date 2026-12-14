@@ -594,6 +594,9 @@ model Household {
   /// EURL : rémunération minimale d'un mois, quitte à puiser dans la réserve (jamais
   /// sous zéro). 0 : la réserve n'est jamais entamée.
   minPay         Int     @default(0)
+  /// EURL, première année : mois (1 à 12) où le compte de la société est devenu actif.
+  /// Rien n'entre ni ne sort avant. Null : ouvert toute l'année.
+  accountOpenMonth Int?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

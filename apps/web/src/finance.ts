@@ -66,6 +66,8 @@ export type Household = {
   /** EURL : réserve de sécurité du compte, et rémunération minimale d'un mois. */
   cashFloor: number
   minPay: number
+  /** Première année : mois d'ouverture du compte de l'EURL ; null : toute l'année. */
+  accountOpenMonth: number | null
 }
 
 export type TaxValue = {
@@ -263,6 +265,8 @@ export type CashMonth = {
   pay: number
   /** Part de pay qui solde la rémunération de l'année précédente. */
   previousPay: number
+  /** Compte ouvert ce mois-là. */
+  active: boolean
   companyPer: number
   contributions: number
   corporateTax: number
@@ -281,6 +285,8 @@ export type CashFlow =
       minPay: number
       /** Rémunération lissée d'un mois, avant ajustement. */
       basePay: number
+      /** Première année : mois d'ouverture du compte ; null : toute l'année. */
+      accountOpenMonth: number | null
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
       payDeferred: number
       /** Rémunération N − 1 restant à verser au 1er janvier ; null : N − 1 pas simulable. */

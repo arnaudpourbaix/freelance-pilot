@@ -73,6 +73,7 @@ export type HouseholdInput = {
   openingCash?: number | null;
   cashFloor?: number;
   minPay?: number;
+  accountOpenMonth?: number | null;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -734,7 +735,9 @@ export class FinanceService {
       floor: s.household?.cashFloor ?? 0,
       minPay: s.household?.minPay ?? 0,
       /** Rémunération lissée d'un mois, avant ajustement. */
-      basePay: round2(s.remuneration / 12),
+      basePay: round2(s.remuneration / (13 - (s.household?.accountOpenMonth ?? 1))),
+      /** Première année : mois d'ouverture du compte ; null : ouvert toute l'année. */
+      accountOpenMonth: s.household?.accountOpenMonth ?? null,
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
       payDeferred: round2(c.payDeferred),
       /**
@@ -819,8 +822,10 @@ export class FinanceService {
 
     // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu ; rien
     // après une année en entreprise individuelle.
-    let previousPay: number | null = previousSelfEmployed ? 0 : null;
-    if (!previousSelfEmployed && depth < 5 && before?.openingCash != null) {
+    // Compte ouvert dans l'année : pas de société en N − 1, rien à reprendre.
+    const newCompany = s.household?.accountOpenMonth != null;
+    let previousPay: number | null = previousSelfEmployed || newCompany ? 0 : null;
+    if (!previousSelfEmployed && !newCompany && depth < 5 && before?.openingCash != null) {
       const p = await this.simulate(userId, year - 1, now, depth + 1);
       if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
     }
@@ -840,6 +845,7 @@ export class FinanceService {
       floor: Math.max(0, s.household?.cashFloor ?? 0),
       minPay: s.household?.minPay ?? 0,
       previousPay: previousPay ?? 0,
+      startMonth: s.household?.accountOpenMonth ?? null,
     });
     return { available: true, s, c, opening, previous, beforePrevious, previousPay, previousSelfEmployed };
   }

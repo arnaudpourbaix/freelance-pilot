@@ -179,6 +179,13 @@ class HouseholdBody {
   @Min(0)
   @Max(1_000_000)
   minPay?: number;
+
+  /** Première année : mois d'ouverture du compte de l'EURL ; null : toute l'année. */
+  @IsOptional()
+  @IsInt({ message: 'Le mois d’ouverture est un mois de 1 à 12' })
+  @Min(1)
+  @Max(12)
+  accountOpenMonth?: number | null;
 }
 
 const euroField = () => (target: object, key: string) => {

@@ -60,7 +60,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
-  const sum = (k: keyof CashMonth) => c.months.reduce((s, m) => s + m[k], 0)
+  const sum = (k: Exclude<keyof CashMonth, 'active'>) => c.months.reduce((s, m) => s + m[k], 0)
   const dated = c.charges.filter((x) => x.month)
   const columns: { label: string; value: (m: CashMonth) => ReactNode; total: ReactNode }[] = [
     { label: 'Encaissé', value: (m) => (m.receipts ? `+ ${euros(m.receipts)}` : '—'), total: `+ ${euros(sum('receipts'))}` },
@@ -102,7 +102,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
     <>
       {c.openingCash === null && (
         <Alert color="orange" icon={<IconInfoCircle />}>
-          Solde du compte de l’EURL au 1er janvier {c.year} non saisi : la trésorerie part de zéro.
+          Solde du compte de l’EURL {c.accountOpenMonth ? 'à son ouverture' : `au 1er janvier ${c.year}`} non saisi : la trésorerie part de zéro.
           Saisis-le avec l’entreprise {c.year} dans les {toParameters}.
         </Alert>
       )}
@@ -112,7 +112,9 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
         réserve. À régler avec l’entreprise {c.year}, dans les {toParameters}.
       </Text>
       <SimpleGrid cols={{ base: 2, md: 4 }}>
-        <Stat label="Au 1er janvier" value={c.openingCash === null ? '—' : <Signed value={c.openingCash} />} />
+        <Stat
+          label={c.accountOpenMonth ? `À l’ouverture (${MONTHS[c.accountOpenMonth - 1].toLowerCase()})` : 'Au 1er janvier'}
+          value={c.openingCash === null ? '—' : <Signed value={c.openingCash} />} />
         <Stat
           label="Point bas"
           value={<Signed value={c.lowest.balance} />}
@@ -175,16 +177,25 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {c.months.map((m) => (
-                <Table.Tr key={m.month}>
-                  <Table.Td>{MONTHS[m.month - 1]}</Table.Td>
-                  {columns.map((col) => (
-                    <Table.Td key={col.label} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {col.value(m)}
+              {c.months.map((m) =>
+                m.active ? (
+                  <Table.Tr key={m.month}>
+                    <Table.Td>{MONTHS[m.month - 1]}</Table.Td>
+                    {columns.map((col) => (
+                      <Table.Td key={col.label} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                        {col.value(m)}
+                      </Table.Td>
+                    ))}
+                  </Table.Tr>
+                ) : (
+                  <Table.Tr key={m.month} c="dimmed">
+                    <Table.Td>{MONTHS[m.month - 1]}</Table.Td>
+                    <Table.Td colSpan={columns.length} ta="center" fz="xs">
+                      Compte pas encore ouvert
                     </Table.Td>
-                  ))}
-                </Table.Tr>
-              ))}
+                  </Table.Tr>
+                ),
+              )}
             </Table.Tbody>
             <Table.Tfoot>
               <Table.Tr fw={700}>

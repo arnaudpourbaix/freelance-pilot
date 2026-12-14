@@ -1079,6 +1079,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   openingCash: null,
   cashFloor: 0,
   minPay: 0,
+  accountOpenMonth: null,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
@@ -1207,9 +1208,20 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
               value={h.retainedProfit}
               onChange={(retainedProfit) => set({ retainedProfit })}
             />
+            <Select
+              label="Compte de l’EURL ouvert"
+              description="Première année : mois où le compte pro est devenu actif. Rien n’entre ni ne sort avant ; ce qui était payé plus tôt est encaissé ce mois-là."
+              data={[
+                { value: '', label: 'Toute l’année' },
+                ...MONTHS.map((m, i) => ({ value: String(i + 1), label: `En ${m.toLowerCase()}` })),
+              ]}
+              value={h.accountOpenMonth ? String(h.accountOpenMonth) : ''}
+              onChange={(v) => set({ accountOpenMonth: v ? Number(v) : null })}
+              allowDeselect={false}
+            />
             <Euros
-              label="Solde du compte de l’EURL au 1er janvier"
-              description="Point de départ de la page Trésorerie. Vide : inconnu, la trésorerie part de zéro."
+              label={h.accountOpenMonth ? 'Solde du compte à son ouverture' : 'Solde du compte de l’EURL au 1er janvier'}
+              description="Point de départ de la page Trésorerie (capital déposé, la première année). Vide : inconnu, la trésorerie part de zéro."
               value={h.openingCash}
               onChange={(openingCash) => set({ openingCash })}
               negative
@@ -1277,7 +1289,13 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
             ...(h.selfEmployedIncome === null
               ? ([
                   ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)],
-                  ['Solde du compte au 1er janvier', h.openingCash == null ? 'non saisi' : euros(h.openingCash)],
+                  ...(h.accountOpenMonth
+                    ? ([['Compte ouvert', `en ${MONTHS[h.accountOpenMonth - 1].toLowerCase()}`]] as [string, ReactNode][])
+                    : []),
+                  [
+                    h.accountOpenMonth ? 'Solde à l’ouverture' : 'Solde du compte au 1er janvier',
+                    h.openingCash == null ? 'non saisi' : euros(h.openingCash),
+                  ],
                   ['Réserve de sécurité', euros(h.cashFloor ?? 0)],
                   [
                     'Rémunération minimale',

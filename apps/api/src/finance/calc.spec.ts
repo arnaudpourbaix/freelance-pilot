@@ -625,6 +625,31 @@ describe('trésorerie mois par mois', () => {
     expect(dry.payDeferred).toBe(24_000);
   });
 
+  it('ne compte rien avant l’ouverture du compte, et y encaisse ce qui était dû', () => {
+    const c = cashFlow({
+      ...base,
+      openingCash: 1_000,
+      pay: 14_000,
+      contributions: 7_000,
+      charges: [{ amount: 700 }, { amount: 300, month: 2 }],
+      invoices: [
+        // Payé en mai, avant l'ouverture : encaissé en juin.
+        { year: 2027, month: 3, amount: 5_000, paymentDays: 30 },
+        { year: 2027, month: 6, amount: 9_000, paymentDays: 30 },
+      ],
+      startMonth: 6,
+    });
+    expect(c.months.slice(0, 5).every((m) => !m.active && m.pay === 0 && m.charges === 0)).toBe(true);
+    expect(c.months.slice(0, 5).every((m) => m.balance === 1_000)).toBe(true);
+    // Sept mois ouverts : 2 000 € de rémunération, 1 000 € de cotisations, 100 € de charges.
+    expect(c.months[5]).toMatchObject({ active: true, pay: 2_000, contributions: 1_000 });
+    // La charge de février tombe à l'ouverture.
+    expect(c.months[5].charges).toBe(400);
+    expect(c.months[5].receipts).toBe(5_000);
+    expect(c.months[7].receipts).toBe(9_000);
+    expect(c.lowest.month).toBeGreaterThanOrEqual(6);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,
