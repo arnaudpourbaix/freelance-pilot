@@ -14,7 +14,15 @@ import {
 import { IconInfoCircle } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { MONTHS, euros, useCashFlow, type CashFlow, type CashMonth } from '../../finance.ts'
+import {
+  MONTHS,
+  euros,
+  useCashFlow,
+  useFinanceSummary,
+  type CashFlow,
+  type CashMonth,
+} from '../../finance.ts'
+import { useGoals } from './goals.ts'
 import { useYear } from './useYear.ts'
 
 const toParameters = (
@@ -306,6 +314,128 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   )
 }
 
+/**
+ * Côté foyer, mois par mois : la rémunération réellement versée ce mois-là, plus les autres
+ * revenus du foyer (lissés), moins le train de vie et l'épargne programmée ; le reste va
+ * sur les livrets, ou y est pris. Pas de solde : seulement ce que l'année ajoute ou retire.
+ */
+function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) {
+  const [goals] = useGoals()
+  const { data: s } = useFinanceSummary(c.year)
+  if (!s) return null
+  const toOptimization = (
+    <Anchor component={Link} to="/finances/optimisation" size="xs">
+      Optimisation
+    </Anchor>
+  )
+  const h = s.household
+  const need = goals.need
+  const missing = !h || !s.tax ? 'Saisis le foyer de l’année dans les paramètres pour le calculer.' : null
+  const header = (
+    <Title order={4} mb="xs">
+      Côté foyer : épargne du mois
+    </Title>
+  )
+  if (missing || need <= 0)
+    return (
+      <Card withBorder>
+        {header}
+        <Text size="sm" c="dimmed">
+          {missing ?? (
+            <>Fixe le revenu nécessaire pour vivre dans {toOptimization} pour voir ce que chaque mois laisse à épargner.</>
+          )}
+        </Text>
+      </Card>
+    )
+  const r = (x: number) => Math.round(x / 12)
+  // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
+  const others = r(s.partnerIncome) + r(s.allowances.available ? s.allowances.annual : 0) - r(s.tax!.amount)
+  const scheduled = Math.round(h!.scheduledSavings ?? 0) + r(h!.perSelf + h!.perPartner)
+  const rows = c.months.reduce<{ month: number; pay: number; savings: number; cum: number }[]>((acc, m) => {
+    const pay = Math.round(m.pay)
+    const savings = pay + others - need - scheduled
+    return [...acc, { month: m.month, pay, savings, cum: (acc.at(-1)?.cum ?? 0) + savings }]
+  }, [])
+  const cum = rows[11].cum
+  const lowest = rows.reduce((a, b) => (b.cum < a.cum ? b : a))
+  const total = (f: (x: (typeof rows)[number]) => number) => rows.reduce((t, x) => t + f(x), 0)
+  return (
+    <Card withBorder>
+      {header}
+      <Text size="sm" mb="xs">
+        {lowest.cum < 0 ? (
+          <>
+            Au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : {euros(-lowest.cum)} pris sur les livrets depuis
+            janvier. L’année se termine à <Signed value={cum} strong /> sur les livrets.
+          </>
+        ) : (
+          <>
+            Les livrets ne sont jamais entamés : <Signed value={cum} strong /> placés sur l’année.
+          </>
+        )}
+      </Text>
+      <Table.ScrollContainer minWidth={640}>
+        <Table striped>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Mois</Table.Th>
+              <Table.Th ta="right">Rémunération versée</Table.Th>
+              <Table.Th ta="right">Autres revenus, impôt déduit</Table.Th>
+              <Table.Th ta="right">Train de vie</Table.Th>
+              <Table.Th ta="right">Épargne programmée</Table.Th>
+              <Table.Th ta="right">Livrets, du mois</Table.Th>
+              <Table.Th ta="right">Livrets, depuis janvier</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.map((x) => (
+              <Table.Tr key={x.month}>
+                <Table.Td>{MONTHS[x.month - 1]}</Table.Td>
+                <Table.Td ta="right">{euros(x.pay)}</Table.Td>
+                <Table.Td ta="right">
+                  <Signed value={others} />
+                </Table.Td>
+                <Table.Td ta="right">{out(need)}</Table.Td>
+                <Table.Td ta="right">{out(scheduled)}</Table.Td>
+                <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                  {x.savings > 0.5 ? `+ ${euros(x.savings)}` : <Signed value={x.savings} />}
+                </Table.Td>
+                <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                  <Signed value={x.cum} />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+          <Table.Tfoot>
+            <Table.Tr fw={700}>
+              <Table.Td>Année</Table.Td>
+              <Table.Td ta="right">{euros(total((x) => x.pay))}</Table.Td>
+              <Table.Td ta="right">
+                <Signed value={others * 12} strong />
+              </Table.Td>
+              <Table.Td ta="right">{out(need * 12)}</Table.Td>
+              <Table.Td ta="right">{out(scheduled * 12)}</Table.Td>
+              <Table.Td ta="right">
+                <Signed value={cum} strong />
+              </Table.Td>
+              <Table.Td />
+            </Table.Tr>
+          </Table.Tfoot>
+        </Table>
+      </Table.ScrollContainer>
+      <Text size="xs" c="dimmed" mt="xs">
+        Rémunération : ce qui sort du compte de l’EURL ce mois-là, tableau du dessus. Autres revenus
+        : salaire net imposable du conjoint et allocations familiales, moins l’impôt sur le revenu{' '}
+        {c.year} (prélèvement à la source), répartis sur 12 mois. Train de vie : le revenu
+        nécessaire pour vivre de la page {toOptimization}. Épargne programmée : assurances vie
+        ({euros(h!.scheduledSavings ?? 0)} par mois) et PER perso ({euros(r(h!.perSelf + h!.perPartner))}{' '}
+        par mois), saisis avec le foyer. Le reste va sur les livrets ; négatif, il y est pris.
+        Sans les soldes des livrets : seulement ce que l’année y ajoute ou y prend.
+      </Text>
+    </Card>
+  )
+}
+
 /** Trésorerie de l'EURL mois par mois : ce qui entre, ce qui sort, le solde du compte. */
 export function TreasuryPage() {
   const [year] = useYear()
@@ -320,7 +450,10 @@ export function TreasuryPage() {
       ) : isError ? (
         <Alert color="red">{error.message}</Alert>
       ) : data.available ? (
-        <Treasury c={data} />
+        <>
+          <Treasury c={data} />
+          <HouseholdSavings c={data} />
+        </>
       ) : (
         <Alert color="gray" icon={<IconInfoCircle />}>
           {UNAVAILABLE[data.reason]}

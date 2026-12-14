@@ -69,6 +69,7 @@ export type HouseholdInput = {
   perCeiling?: number | null;
   perCeilingPartner?: number | null;
   perCompany?: number;
+  scheduledSavings?: number;
   retainedProfit?: number;
   openingCash?: number | null;
   cashFloor?: number;

@@ -59,6 +59,8 @@ export type Household = {
   perCeilingPartner: number | null
   /** EURL : PER pro payé par la société (154 bis), à part de perSelf (6NS). */
   perCompany: number
+  /** Épargne programmée chaque mois (assurances vie…), hors PER perso, en euros par mois. */
+  scheduledSavings: number
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
   /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */

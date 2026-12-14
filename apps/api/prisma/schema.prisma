@@ -582,6 +582,9 @@ model Household {
   /// EURL : PER pro, payé par la société et déduit de ta rémunération de gérant
   /// (article 154 bis), à part de tes versements personnels (perSelf, case 6NS).
   perCompany       Int     @default(0)
+  /// Versements d'épargne programmés chaque mois depuis les comptes du foyer (assurances
+  /// vie…), hors PER perso (euros par mois). Suivi de l'épargne mois par mois.
+  scheduledSavings Int     @default(0)
   /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
   /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
   retainedProfit Int    @default(0)

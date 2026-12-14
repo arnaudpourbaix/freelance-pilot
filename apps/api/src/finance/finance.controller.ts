@@ -150,6 +150,13 @@ class HouseholdBody {
   @Max(1_000_000)
   perCompany?: number;
 
+  /** Épargne programmée chaque mois (assurances vie…), hors PER perso. */
+  @IsOptional()
+  @IsInt({ message: 'L’épargne programmée est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  scheduledSavings?: number;
+
   /** Plafond PER disponible du conjoint (avis d'impôt) ; null : inconnu. */
   @IsOptional()
   @IsInt({ message: 'Le plafond PER du conjoint est un nombre entier d’euros' })

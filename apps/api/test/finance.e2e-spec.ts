@@ -70,6 +70,7 @@ const HOUSEHOLD = {
   perCeiling: null,
   perCeilingPartner: null,
   perCompany: 0,
+  scheduledSavings: 0,
   retainedProfit: 0,
 };
 
