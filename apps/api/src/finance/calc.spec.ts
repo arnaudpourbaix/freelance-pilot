@@ -298,10 +298,25 @@ describe('optimisation', () => {
   });
 
   it('propose le PER au plafond et la CAF sous le plafond', () => {
+    // Sans PER, il faudrait laisser du bénéfice dans l'EURL pour passer sous le plafond.
+    expect(projectYear(p, none).cafResources).toBeGreaterThan(80_000);
     const o = optimize(p, none, { per: true, caf: true, reserveMonths: 0 });
     expect(o.levers.perSelf).toBe(10_000);
+    expect(o.levers.perCompany).toBeGreaterThan(0);
+    // Le PER pro baisse assez les ressources : rien à laisser, pas d'IS.
     expect(o.projection.cafResources).toBeLessThanOrEqual(80_000);
-    expect(o.steps.map((x) => x.key)).toEqual(['PER', 'CAF']);
+    expect(o.levers.retainedProfit).toBe(0);
+    expect(o.steps.map((x) => x.key)).toEqual(['PER', 'CAF_OK']);
+    // Un bénéfice déjà laissé au-delà du nécessaire est ramené au juste nécessaire.
+    const kept = optimize(p, { ...none, retainedProfit: 9_000 }, { per: true, caf: true, reserveMonths: 0 });
+    expect(kept.levers.retainedProfit).toBe(0);
+    // Sans l'objectif PER : juste ce qu'il faut pour passer sous le plafond.
+    const caf = optimize(p, none, { per: false, caf: true, reserveMonths: 0 });
+    expect(caf.steps.map((x) => x.key)).toEqual(['CAF']);
+    expect(caf.projection.cafResources).toBeLessThanOrEqual(80_000);
+    expect(projectYear(p, { ...none, retainedProfit: caf.levers.retainedProfit - 2 }).cafResources).toBeGreaterThan(
+      80_000,
+    );
   });
 
   it('explique les objectifs sans effet', () => {

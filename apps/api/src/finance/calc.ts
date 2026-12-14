@@ -827,47 +827,68 @@ function smallest(lo: number, hi: number, ok: (v: number) => boolean) {
 export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
   const steps: OptimizationStep[] = [];
   const base = projectYear(p, current);
+  const eurl = p.selfEmployed === null;
+  const maxRetained = Math.max(0, Math.floor(base.margin));
+  const tier1 = p.caf?.ceilings?.tier1;
+  const sizeCaf = goals.caf && eurl && tier1 !== undefined;
+
+  // PER pro payé par l'EURL d'abord (il réduit aussi les ressources CAF), jusqu'au plafond
+  // du 154 bis ; puis les PER personnels, jusqu'au plafond de l'avis.
+  const fillPer = (retainedProfit: number) => {
+    let next = { ...current, retainedProfit };
+    let company = 0;
+    let personal = 0;
+    const ceiling = projectYear(p, next).companyPerCeiling;
+    if (ceiling !== null) {
+      company = Math.max(0, Math.floor(ceiling - current.perCompany));
+      next = { ...next, perCompany: current.perCompany + company };
+    }
+    const paid = current.perSelf + current.perPartner;
+    if (p.perCeiling !== null && paid < p.perCeiling) {
+      personal = p.perCeiling - paid;
+      next = { ...next, perSelf: current.perSelf + personal };
+    }
+    return { levers: next, company, personal, ceiling };
+  };
+  // Bénéfice laissé juste nécessaire pour rester sous le plafond CAF avec ces leviers : le PER
+  // pro baisse les ressources CAF, il y a d'autant moins à laisser (et moins d'IS).
+  const cafRetained = (l: Levers) =>
+    smallest(0, maxRetained, (v) => projectYear(p, { ...l, retainedProfit: v }).cafResources <= tier1!);
+
   let levers = { ...current };
+  let retained = current.retainedProfit;
+  let cafResult: number | null | undefined;
 
   if (goals.per) {
-    // PER pro payé par l'EURL d'abord (il réduit aussi les ressources CAF), jusqu'au plafond
-    // du 154 bis ; puis les PER personnels, jusqu'au plafond de l'avis.
-    let company = 0;
-    let personalAdded = 0;
-    if (base.companyPerCeiling !== null) {
-      company = Math.max(0, Math.floor(base.companyPerCeiling - current.perCompany));
-      levers = { ...levers, perCompany: current.perCompany + company };
+    // Le plafond du PER pro suit la rémunération, qui baisse avec le bénéfice laissé : avec
+    // l'objectif CAF, on cherche ensemble le PER et le bénéfice laissé (point fixe).
+    let at = sizeCaf ? 0 : current.retainedProfit;
+    let fill = fillPer(at);
+    if (sizeCaf) {
+      for (let i = 0; i < 8; i++) {
+        cafResult = cafRetained(fill.levers);
+        if (cafResult === null || cafResult === at) break;
+        at = cafResult;
+        fill = fillPer(at);
+      }
     }
-    const personal = current.perSelf + current.perPartner;
-    if (p.perCeiling !== null && personal < p.perCeiling) {
-      personalAdded = p.perCeiling - personal;
-      levers = { ...levers, perSelf: current.perSelf + personalAdded };
-    }
-    const added = company + personalAdded;
-    if (added > 0) steps.push({ key: 'PER', amount: added, company, personal: personalAdded });
-    else if (p.perCeiling !== null || base.companyPerCeiling !== null) steps.push({ key: 'PER_FULL' });
+    levers = { ...fill.levers, retainedProfit: current.retainedProfit };
+    const added = fill.company + fill.personal;
+    if (added > 0) steps.push({ key: 'PER', amount: added, company: fill.company, personal: fill.personal });
+    else if (p.perCeiling !== null || fill.ceiling !== null) steps.push({ key: 'PER_FULL' });
     if (p.perCeiling === null) steps.push({ key: 'PER_NO_CEILING' });
   }
 
-  const eurl = p.selfEmployed === null;
-  const maxRetained = Math.max(0, Math.floor(base.margin));
-  let retained = current.retainedProfit;
   if (goals.caf && !eurl) steps.push({ key: 'NOT_EURL' });
 
   if (goals.caf && eurl) {
-    const tier1 = p.caf?.ceilings?.tier1;
     if (tier1 === undefined) steps.push({ key: 'CAF_UNKNOWN' });
-    else if (base.cafResources <= tier1) steps.push({ key: 'CAF_OK' });
     else {
-      const r = smallest(
-        current.retainedProfit,
-        maxRetained,
-        (v) => projectYear(p, { ...current, retainedProfit: v }).cafResources <= tier1,
-      );
+      const r = cafRetained(levers);
       if (r === null) steps.push({ key: 'CAF_IMPOSSIBLE' });
       else {
-        retained = Math.max(retained, r);
-        steps.push({ key: 'CAF', retained: r });
+        retained = r;
+        steps.push(r > 0 ? { key: 'CAF', retained: r } : { key: 'CAF_OK' });
       }
     }
   }
