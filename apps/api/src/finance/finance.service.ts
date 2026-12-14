@@ -755,6 +755,7 @@ export class FinanceService {
         charges: round2(m.charges),
         pay: round2(m.pay),
         previousPay: round2(m.previousPay),
+        active: m.active,
         companyPer: round2(m.companyPer),
         contributions: round2(m.contributions),
         corporateTax: round2(m.corporateTax),

@@ -351,7 +351,7 @@ describe('Finances (e2e)', () => {
       openingCash: number;
       floor: number;
       minPay: number;
-      months: { receipts: number; charges: number; flow: number; balance: number }[];
+      months: { active: boolean; receipts: number; charges: number; flow: number; balance: number }[];
       closing: number;
       receivables: number;
     };
@@ -359,6 +359,7 @@ describe('Finances (e2e)', () => {
     expect(c.openingCash).toBe(5_000);
     expect([c.floor, c.minPay]).toEqual([1_000, 500]);
     expect(c.months).toHaveLength(12);
+    expect(c.months.every((m) => m.active)).toBe(true);
     // Rien de travaillé en décembre 2029 : rien d'encaissé en janvier.
     expect(c.months[0].receipts).toBe(0);
     expect(c.months[11].charges).toBeCloseTo(13_000 / 12 + 703, 1);
@@ -366,6 +367,19 @@ describe('Finances (e2e)', () => {
     expect(c.closing).toBeCloseTo(5_000 + c.months.reduce((s, m) => s + m.flow, 0), 0);
     // Le travail de décembre est payé en 2031.
     expect(c.receivables).toBeGreaterThan(0);
+
+    // Compte ouvert en juin : rien avant, tout à partir de juin.
+    await http()
+      .put('/finance/households/2030')
+      .send({ ...HOUSEHOLD, openingCash: 5_000, accountOpenMonth: 6 })
+      .expect(204);
+    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, accountOpenMonth: 13 }).expect(400);
+    const late = (await http().get('/finance/cashflow?year=2030').expect(200)).body as typeof c & {
+      accountOpenMonth: number;
+    };
+    expect(late.accountOpenMonth).toBe(6);
+    expect(late.months.map((m) => m.active)).toEqual([...Array(5).fill(false), ...Array(7).fill(true)]);
+    expect(late.months[0].charges).toBe(0);
   });
 
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {
