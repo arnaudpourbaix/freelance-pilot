@@ -285,7 +285,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           . Cotisations : les prélèvements URSSAF saisis avec le taux de l’année, sinon les
           cotisations de l’année lissées. Rémunération : le montant de l’année, lissé, sauf la
           rémunération ajustée par la réserve : un mois où le compte passerait dessous, elle est
-          réduite d’autant (en orange), puis rattrapée dès que les factures sont payées ; pour
+          réduite d’autant (en orange), puis rattrapée sur ce qui reste une fois couverts les mois
+          suivants jusqu’en décembre (rémunération du mois, régularisation URSSAF, IS, charges) ; pour
           verser le minimum, la réserve peut être entamée, jamais le compte mis sous zéro. Le
           total de l’année ne change pas. Ce qui n’est pas versé au 31 décembre est versé l’année
           suivante, en priorité sur les premiers encaissements.

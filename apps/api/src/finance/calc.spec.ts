@@ -613,9 +613,10 @@ describe('trésorerie mois par mois', () => {
     ];
     const o = { ...base, openingCash: 0, pay: 24_000, invoices, floor: 0, previousPay: 8_000 };
     const c = cashFlow(o);
-    // Janvier : 6 000 € encaissés, tout part sur 2026 ; février : 2 000 € de 2026, 4 000 € de 2027.
-    expect(c.months.slice(0, 2).map((m) => m.pay)).toEqual([6_000, 6_000]);
-    expect(c.months.slice(0, 2).map((m) => m.previousPay)).toEqual([6_000, 2_000]);
+    // Plus rien n'arrive ensuite : l'argent est gardé pour les mois suivants, 2 000 € par mois,
+    // imputés d'abord sur 2026.
+    expect(c.months.slice(0, 7).map((m) => m.pay)).toEqual([2_000, 2_000, 2_000, 2_000, 2_000, 2_000, 0]);
+    expect(c.months.slice(0, 5).map((m) => m.previousPay)).toEqual([2_000, 2_000, 2_000, 2_000, 0]);
     expect(c.previousPayLeft).toBe(0);
     // 2027 : 4 000 € versés sur 24 000 €, le reste attend les factures suivantes.
     expect(c.payDeferred).toBe(20_000);
@@ -685,6 +686,32 @@ describe('trésorerie mois par mois', () => {
     const over = cashFlow({ ...base, pay: 12_000, floor: 0, payments: [3_000, ...Array(11).fill(null)] });
     // 3 000 € couvrent janvier à mars ; avril reprend à 1 000 €.
     expect(over.months.slice(0, 4).map((m) => m.pay)).toEqual([3_000, 0, 0, 1_000]);
+  });
+
+  it('garde de quoi payer les mois suivants avant de rattraper (régularisation URSSAF)', () => {
+    // 8 000 € encaissés en janvier, puis 1 000 € par mois ; 1 000 € de rémunération par mois.
+    const invoices = [
+      { year: 2026, month: 11, amount: 8_000, paymentDays: 30 },
+      ...Array.from({ length: 11 }, (_, k) => ({
+        year: k === 0 ? 2026 : 2027,
+        month: k === 0 ? 12 : k,
+        amount: 1_000,
+        paymentDays: 30,
+      })),
+    ];
+    const c = cashFlow({
+      ...base,
+      openingCash: 0,
+      pay: 12_000,
+      invoices,
+      floor: 0,
+      previousPay: 5_000,
+      contributionsCatchUp: 3_000,
+    });
+    // Janvier : le mois et 4 000 € de rattrapage ; 3 000 € gardés pour juillet à septembre.
+    expect(c.months[0].pay).toBe(5_000);
+    expect(c.months.map((m) => m.pay).slice(1)).toEqual(Array(11).fill(1_000));
+    expect(c.payDeferred).toBe(1_000);
   });
 
   it('trouve le mois où le compte est au plus bas', () => {

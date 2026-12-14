@@ -252,20 +252,35 @@ export function cashFlow(o: {
   let deferred = previousLeft;
   const floor = o.floor ?? null;
   const minPay = Math.max(0, o.minPay ?? 0);
-  const result: CashMonth[] = months.map((m) => {
-    const other = m.receipts - m.charges - m.companyPer - m.contributions - m.corporateTax;
+  const others = months.map((m) => m.receipts - m.charges - m.companyPer - m.contributions - m.corporateTax);
+  // Rémunération prévue de chaque mois : saisie, sinon lissée.
+  const planned = months.map((m, i) => o.payments?.[i] ?? m.pay);
+  const result: CashMonth[] = months.map((m, i) => {
+    const other = others[i];
     const due = m.pay + deferred;
-    // Ce que le compte peut verser sans passer sous le seuil, sans dépasser ce qui est dû ;
-    // au moins minPay en puisant dans la réserve, tant que le compte reste positif.
     const room = balance + other;
-    const paid = o.payments?.[m.month - 1];
+    // De quoi couvrir les mois suivants jusqu'en décembre, rémunération normale comprise
+    // (régularisation URSSAF, solde d'IS, charges annuelles) : le rattrapage n'y touche pas.
+    let need = 0;
+    let cum = 0;
+    for (let j = i + 1; j < 12; j++) {
+      cum += others[j] - planned[j];
+      need = Math.max(need, -cum);
+    }
+    const paid = o.payments?.[i];
     const entered = paid != null;
-    const pay = entered
-      ? paid
-      : Math.max(
-          0,
-          floor === null ? due : Math.min(due, Math.max(0, room - floor, Math.min(minPay, room))),
-        );
+    let pay: number;
+    if (entered) pay = paid;
+    else if (floor === null) pay = Math.max(0, due);
+    else {
+      // Le mois d'abord, sans passer sous le seuil ; au moins minPay en puisant dans la
+      // réserve, tant que le compte reste positif.
+      const free = room - floor;
+      const base = Math.max(0, Math.min(m.pay, Math.max(free, Math.min(minPay, room))));
+      // Puis le rattrapage, sur ce qui reste une fois les mois suivants couverts.
+      const catchUp = Math.max(0, Math.min(deferred, free - base - need));
+      pay = Math.max(0, Math.min(due, base + catchUp));
+    }
     // Versé en plus de ce qui était dû : en avance sur les mois suivants (négatif).
     deferred = due - pay;
     const previousPay = Math.min(previousLeft, pay);
