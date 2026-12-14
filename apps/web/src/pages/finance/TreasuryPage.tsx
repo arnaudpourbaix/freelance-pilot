@@ -70,17 +70,29 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
     { label: 'Charges', value: (m) => out(m.charges), total: out(sum('charges')) },
     {
       label: 'Rémunération',
-      value: (m) =>
+      value: (m) => {
         // Mois ajusté par le seuil : en orange, avec le montant lissé en info-bulle.
-        Math.abs(m.pay - c.basePay) < 0.5 ? (
-          out(m.pay)
-        ) : (
-          <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés`}>
-            <Text span size="sm" c="orange" fw={600}>
-              {out(m.pay)}
+        const own = m.pay - m.previousPay
+        const amount =
+          Math.abs(own - c.basePay) < 0.5 ? (
+            out(m.pay)
+          ) : (
+            <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés pour ${c.year}`}>
+              <Text span size="sm" c="orange" fw={600}>
+                {out(m.pay)}
+              </Text>
+            </Tooltip>
+          )
+        if (m.previousPay < 0.5) return amount
+        return (
+          <>
+            {amount}
+            <Text size="xs" c="dimmed">
+              dont {euros(m.previousPay)} de {c.year - 1}
             </Text>
-          </Tooltip>
-        ),
+          </>
+        )
+      },
       total: out(sum('pay')),
     },
     ...(per ? [{ label: 'PER', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
@@ -111,14 +123,33 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           hint={`Travail ${c.year} payé en ${c.year + 1}`}
         />
       </SimpleGrid>
-      {c.payDeferred > 0.5 && (
-        <Alert color="orange" icon={<IconInfoCircle />}>
-          Avec ce seuil, {euros(c.payDeferred)} de ta rémunération {c.year} ne peuvent pas être versés
-          avant le 31 décembre. Pour qu’ils restent une rémunération {c.year}, ils sont en général
-          inscrits à ton compte courant d’associé au 31 décembre et versés ensuite : à voir avec ton
-          expert-comptable. Sinon, baisse le seuil.
+      {c.previousPay !== null && c.previousPay > 0.5 && (
+        <Alert color="blue" icon={<IconInfoCircle />}>
+          Au 1er janvier, {euros(c.previousPay)} de ta rémunération {c.year - 1} restaient à verser
+          (rémunération à payer au bilan {c.year - 1}). Ils sont versés en priorité, sur les factures
+          de fin {c.year - 1} encaissées en début d’année.
         </Alert>
       )}
+      {c.previousPayLeft > 0.5 && (
+        <Alert color="orange" icon={<IconInfoCircle />}>
+          {euros(c.previousPayLeft)} de ta rémunération {c.year - 1} ne sont toujours pas versés au
+          31 décembre {c.year} : à voir avec ton expert-comptable.
+        </Alert>
+      )}
+      {c.payDeferred > 0.5 &&
+        (c.payDeferred + c.previousPayLeft <= c.receivables + 0.5 ? (
+          <Alert color="blue" icon={<IconInfoCircle />}>
+            {euros(c.payDeferred)} de ta rémunération {c.year} restent à verser au 31 décembre :
+            inscrits en rémunération à payer, ils comptent bien en {c.year} (IS, cotisations, impôt)
+            et seront versés début {c.year + 1}, sur les {euros(c.receivables)} encore à encaisser.
+          </Alert>
+        ) : (
+          <Alert color="orange" icon={<IconInfoCircle />}>
+            {euros(c.payDeferred)} de ta rémunération {c.year} restent à verser au 31 décembre, plus
+            que les {euros(c.receivables)} encore à encaisser : le compte ne suffira pas à les verser
+            début {c.year + 1}. Baisse le seuil, ou laisse davantage de bénéfice dans l’EURL.
+          </Alert>
+        ))}
       {c.lowest.balance < 0 && (
         <Alert color="red" icon={<IconInfoCircle />}>
           Même sans te verser de rémunération, le compte passerait à − {euros(-c.lowest.balance)} fin{' '}
@@ -181,7 +212,10 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
           . Rémunération et cotisations : les montants de l’année, lissés sur 12 mois, sauf la
-          rémunération ajustée par le seuil.
+          rémunération ajustée par le seuil. Ce qui n’est pas versé au 31 décembre est versé
+          l’année suivante, en priorité sur les premiers encaissements.
+          {c.previousPay === null &&
+            ` Reste de la rémunération ${c.year - 1} non calculé : saisis le solde du compte au 1er janvier ${c.year - 1} avec le foyer ${c.year - 1}.`}
         </Text>
         <Text size="xs" c="dimmed">
           IS : acomptes les 15 mars, juin, septembre et décembre si l’IS {c.year - 1} (

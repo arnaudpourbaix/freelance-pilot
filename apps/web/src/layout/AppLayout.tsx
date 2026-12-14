@@ -66,8 +66,8 @@ const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: Do
     links: [
       { to: '/finances', label: 'Synthèse mensuelle', icon: IconCoin },
       { to: '/finances/annuelle', label: 'Synthèse annuelle', icon: IconReportMoney },
-      { to: '/finances/caf', label: 'Plafond CAF', icon: IconScale },
       { to: '/finances/tresorerie', label: 'Trésorerie', icon: IconBuildingBank },
+      { to: '/finances/caf', label: 'Plafond CAF', icon: IconScale },
       { to: '/finances/calendrier', label: 'Calendrier', icon: IconCalendarMonth },
       { to: '/finances/missions', label: 'Missions', icon: IconFileText },
       { to: '/finances/optimisation', label: 'Optimisation', icon: IconPigMoney },

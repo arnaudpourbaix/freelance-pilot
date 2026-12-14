@@ -605,6 +605,26 @@ describe('trésorerie mois par mois', () => {
     expect(Math.min(...dry.months.map((m) => m.balance))).toBe(0);
   });
 
+  it('verse d’abord le reste de la rémunération N − 1, sur les factures de fin N − 1', () => {
+    const invoices = [
+      // Novembre et décembre 2026 : encaissés en janvier et février 2027.
+      { year: 2026, month: 11, amount: 6_000, paymentDays: 30 },
+      { year: 2026, month: 12, amount: 6_000, paymentDays: 30 },
+    ];
+    const o = { ...base, openingCash: 0, pay: 24_000, invoices, floor: 0, previousPay: 8_000 };
+    const c = cashFlow(o);
+    // Janvier : 6 000 € encaissés, tout part sur 2026 ; février : 2 000 € de 2026, 4 000 € de 2027.
+    expect(c.months.slice(0, 2).map((m) => m.pay)).toEqual([6_000, 6_000]);
+    expect(c.months.slice(0, 2).map((m) => m.previousPay)).toEqual([6_000, 2_000]);
+    expect(c.previousPayLeft).toBe(0);
+    // 2027 : 4 000 € versés sur 24 000 €, le reste attend les factures suivantes.
+    expect(c.payDeferred).toBe(20_000);
+    // Sans encaissement, le reste de 2026 est toujours dû au 31 décembre.
+    const dry = cashFlow({ ...o, invoices: [] });
+    expect(dry.previousPayLeft).toBe(8_000);
+    expect(dry.payDeferred).toBe(24_000);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,

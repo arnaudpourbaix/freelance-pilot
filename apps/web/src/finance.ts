@@ -258,6 +258,8 @@ export type CashMonth = {
   receipts: number
   charges: number
   pay: number
+  /** Part de pay qui solde la rémunération de l'année précédente. */
+  previousPay: number
   companyPer: number
   contributions: number
   corporateTax: number
@@ -277,6 +279,10 @@ export type CashFlow =
       basePay: number
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
       payDeferred: number
+      /** Rémunération N − 1 restant à verser au 1er janvier ; null : N − 1 pas simulable. */
+      previousPay: number | null
+      /** Reste de N − 1 encore dû au 31 décembre. */
+      previousPayLeft: number
       months: CashMonth[]
       closing: number
       lowest: { month: number; balance: number }

@@ -117,6 +117,8 @@ export type CashMonth = {
   charges: number;
   /** Rémunération versée au gérant (hors PER payé par l'EURL). */
   pay: number;
+  /** Part de pay qui solde la rémunération de N − 1. */
+  previousPay: number;
   companyPer: number;
   contributions: number;
   /** Acomptes d'IS, et solde de l'exercice précédent en mai (négatif : remboursement). */
@@ -165,6 +167,11 @@ export function cashFlow(o: {
    * seuil (réserve de sécurité), jamais sous zéro. 0 : la réserve n'est jamais entamée.
    */
   minPay?: number;
+  /**
+   * Rémunération de N − 1 restant à verser au 1er janvier : inscrite en charge de N − 1,
+   * elle est payée en priorité, sur les factures de fin N − 1 encaissées en début d'année.
+   */
+  previousPay?: number;
 }) {
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
@@ -195,8 +202,9 @@ export function cashFlow(o: {
     o.corporateTaxPrevious - isInstallments(o.corporateTaxBeforePrevious);
 
   let balance = o.openingCash;
-  /** Rémunération reportée, à rattraper les mois suivants. */
-  let deferred = 0;
+  /** Rémunération reportée, à rattraper les mois suivants ; d'abord le reste de N − 1. */
+  let previousLeft = Math.max(0, o.previousPay ?? 0);
+  let deferred = previousLeft;
   const floor = o.floor ?? null;
   const minPay = Math.max(0, o.minPay ?? 0);
   const result: CashMonth[] = months.map((m) => {
@@ -208,9 +216,11 @@ export function cashFlow(o: {
     const pay =
       floor === null ? due : Math.min(due, Math.max(0, room - floor, Math.min(minPay, room)));
     deferred = due - pay;
+    const previousPay = Math.min(previousLeft, pay);
+    previousLeft -= previousPay;
     const flow = other - pay;
     balance += flow;
-    return { ...m, pay, flow, balance };
+    return { ...m, pay, previousPay, flow, balance };
   });
   const lowest = result.reduce((a, b) => (b.balance < a.balance ? b : a));
   return {
@@ -219,7 +229,9 @@ export function cashFlow(o: {
     lowest: { month: lowest.month, balance: lowest.balance },
     receivables,
     /** Rémunération de l'année que le seuil n'a pas permis de verser avant le 31 décembre. */
-    payDeferred: deferred,
+    payDeferred: deferred - previousLeft,
+    /** Reste de N − 1 toujours pas versé au 31 décembre. */
+    previousPayLeft: previousLeft,
     /** IS de l'exercice restant à payer au solde, le 15 mai suivant. */
     corporateTaxDue: o.corporateTax - installments,
   };

@@ -726,10 +726,75 @@ export class FinanceService {
     minPay = 0,
     now = new Date(),
   ) {
+    const r = await this.simulate(userId, year, floor, minPay, now);
+    if (!r.available) return { year, available: false as const, reason: r.reason };
+    const { s, c, opening, previous, beforePrevious, previousPay } = r;
+    return {
+      year,
+      available: true as const,
+      /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
+      openingCash: opening,
+      /** Seuil appliqué ; null : rémunération lissée. */
+      floor,
+      /** Rémunération lissée d'un mois, avant ajustement. */
+      basePay: round2(s.remuneration / 12),
+      /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
+      payDeferred: round2(c.payDeferred),
+      /**
+       * Rémunération de N − 1 restant à verser au 1er janvier, d'après la simulation de N − 1 ;
+       * null : N − 1 pas simulable (foyer, solde au 1er janvier ou paramètres manquants).
+       */
+      previousPay: previousPay === null ? null : round2(previousPay),
+      /** Reste de N − 1 encore dû au 31 décembre. */
+      previousPayLeft: round2(c.previousPayLeft),
+      months: c.months.map((m) => ({
+        month: m.month,
+        receipts: round2(m.receipts),
+        charges: round2(m.charges),
+        pay: round2(m.pay),
+        previousPay: round2(m.previousPay),
+        companyPer: round2(m.companyPer),
+        contributions: round2(m.contributions),
+        corporateTax: round2(m.corporateTax),
+        flow: round2(m.flow),
+        balance: round2(m.balance),
+      })),
+      closing: round2(c.closing),
+      lowest: { month: c.lowest.month, balance: round2(c.lowest.balance) },
+      receivables: round2(c.receivables),
+      corporateTax: { current: s.corporateTax, previous, beforePrevious, due: c.corporateTaxDue },
+      charges: s.charges.items,
+    };
+  }
+
+  /**
+   * Simulation de trésorerie d'une année. La rémunération de N − 1 non versée au
+   * 31 décembre N − 1 (charge à payer) est versée en priorité en début d'année ; elle
+   * vient de la simulation de N − 1, si son foyer donne le solde au 1er janvier.
+   */
+  private async simulate(
+    userId: number,
+    year: number,
+    floor: number | null,
+    minPay: number,
+    now: Date,
+    depth = 0,
+  ): Promise<
+    | { available: false; reason: 'SELF_EMPLOYED' | 'PAY' }
+    | {
+        available: true;
+        s: Awaited<ReturnType<FinanceService['summary']>>;
+        c: ReturnType<typeof cashFlow>;
+        opening: number | null;
+        previous: number;
+        beforePrevious: number;
+        previousPay: number | null;
+      }
+  > {
     const s = await this.summary(userId, year, now);
-    if (s.selfEmployed) return { year, available: false as const, reason: 'SELF_EMPLOYED' as const };
+    if (s.selfEmployed) return { available: false, reason: 'SELF_EMPLOYED' };
     if (s.missing.includes('CHARGES') || s.missing.includes('SOCIAL'))
-      return { year, available: false as const, reason: 'PAY' as const };
+      return { available: false, reason: 'PAY' };
 
     // Délai de paiement jusqu'à 120 jours : le travail d'août N − 1 peut encore tomber en janvier.
     const [days, missions, previous, beforePrevious] = await Promise.all([
@@ -750,6 +815,13 @@ export class FinanceService {
       invoices.set(k, inv);
     }
 
+    // Reste de la rémunération N − 1 : seulement si N − 1 part d'un solde connu.
+    let previousPay: number | null = null;
+    if (depth < 5 && (await this.household(userId, year - 1))?.openingCash != null) {
+      const p = await this.simulate(userId, year - 1, floor, minPay, now, depth + 1);
+      if (p.available) previousPay = p.c.payDeferred + p.c.previousPayLeft;
+    }
+
     const opening = s.household?.openingCash ?? null;
     const c = cashFlow({
       year,
@@ -764,35 +836,9 @@ export class FinanceService {
       corporateTaxBeforePrevious: beforePrevious,
       floor,
       minPay,
+      previousPay: previousPay ?? 0,
     });
-    return {
-      year,
-      available: true as const,
-      /** Solde au 1er janvier saisi avec le foyer ; null : inconnu, la simulation part de 0. */
-      openingCash: opening,
-      /** Seuil appliqué ; null : rémunération lissée. */
-      floor,
-      /** Rémunération lissée d'un mois, avant ajustement. */
-      basePay: round2(s.remuneration / 12),
-      /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
-      payDeferred: round2(c.payDeferred),
-      months: c.months.map((m) => ({
-        month: m.month,
-        receipts: round2(m.receipts),
-        charges: round2(m.charges),
-        pay: round2(m.pay),
-        companyPer: round2(m.companyPer),
-        contributions: round2(m.contributions),
-        corporateTax: round2(m.corporateTax),
-        flow: round2(m.flow),
-        balance: round2(m.balance),
-      })),
-      closing: round2(c.closing),
-      lowest: { month: c.lowest.month, balance: round2(c.lowest.balance) },
-      receivables: round2(c.receivables),
-      corporateTax: { current: s.corporateTax, previous, beforePrevious, due: c.corporateTaxDue },
-      charges: s.charges.items,
-    };
+    return { available: true, s, c, opening, previous, beforePrevious, previousPay };
   }
 
   /** IS d'un exercice : celui du bénéfice laissé dans l'EURL ; 0 sans foyer ou en entreprise individuelle. */

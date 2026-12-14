@@ -453,7 +453,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const floorOn = !s.selfEmployed
   const { data: cash } = useCashFlow(s.year, Math.max(0, goals.cashFloor), Math.max(0, goals.minPay), floorOn)
   const adjusted =
-    floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - cash.basePay) >= 0.5)
+    floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - m.previousPay - cash.basePay) >= 0.5)
       ? cash
       : null
   const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
@@ -564,9 +564,9 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                   hint={
                     <>
                       {adjusted.months
-                        .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay)}`)
+                        .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay - m.previousPay)}`)
                         .join(' · ')}
-                      {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} non versés au 31 décembre`}
+                      {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} versés début ${s.year + 1}`}
                       . Pour garder au moins {euros(Math.max(0, goals.cashFloor))} sur le compte de
                       l’EURL : voir {toTreasury}.
                     </>
