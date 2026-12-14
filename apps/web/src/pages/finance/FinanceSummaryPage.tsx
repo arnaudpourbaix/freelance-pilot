@@ -460,9 +460,8 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   const pay = s.selfEmployed || (!miss('CHARGES') && !miss('SOCIAL'))
   const net = pay && !!s.household && !!s.tax
   const h = s.household
-  const per = h ? h.perSelf + h.perPartner : 0
-  // Le PER payé par l'EURL ne sort pas du foyer : seuls les versements personnels se déduisent.
-  const personal = per - s.companyPer
+  // Le PER pro payé par l'EURL ne sort pas du foyer : seuls les versements personnels se déduisent.
+  const personal = h ? h.perSelf + h.perPartner : 0
   // Montants du mois arrondis à l'euro, pour que chaque sous-total soit la somme des lignes
   // affichées : les cotisations absorbent l'écart d'arrondi de la rémunération.
   const r = (x: number) => Math.round(x / 12)
@@ -599,7 +598,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
             <Row
               label="Versements PER personnels"
               value={`− ${euros(mo.personal)}`}
-              hint={`Depuis vos comptes : toi ${euros((h!.perSelf - s.companyPer) / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
+              hint={`Depuis vos comptes : toi ${euros(h!.perSelf / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
             />
           )}
           <Row

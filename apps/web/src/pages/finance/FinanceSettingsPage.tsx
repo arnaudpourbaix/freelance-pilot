@@ -1014,7 +1014,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
         <div>
           <SimpleGrid cols={2}>
             <Amount
-              label={h.perSelfByCompany && h.selfEmployedIncome === null ? 'PER toi (payé par l’EURL)' : 'PER toi (6NS)'}
+              label="PER perso toi (6NS)"
               value={h.perSelf}
               onChange={(perSelf) => set({ perSelf })}
             />
@@ -1029,17 +1029,9 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             <b>{h.year + 1}</b> (revenus {h.year}), prends le <b>montant retenu</b>, pas le montant déclaré : la
             déduction est plafonnée pour chaque déclarant, et seul le montant retenu est retiré du
             revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
-            « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
+            « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF. Le
+            PER pro payé par l’EURL se saisit avec l’entreprise.
           </Text>
-          {h.selfEmployedIncome === null && (
-            <Switch
-              mt="xs"
-              label="Ton PER est payé par l’EURL"
-              description="Contrat ouvert au nom de la société, cotisations comptabilisées par l’expert-comptable : elles sont prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF. Plafond propre, calculé sur ta rémunération : celui de l’avis ne sert qu’au PER du conjoint."
-              checked={h.perSelfByCompany}
-              onChange={(e) => set({ perSelfByCompany: e.currentTarget.checked })}
-            />
-          )}
         </div>
         <div>
           <SimpleGrid cols={2}>
@@ -1103,7 +1095,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   taxReductions: 0,
   perCeiling: null,
   perCeilingPartner: null,
-  perSelfByCompany: false,
+  perCompany: 0,
   retainedProfit: 0,
   openingCash: null,
   cashFloor: 0,
@@ -1147,7 +1139,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
             [
               'PER retenu',
-              `toi ${euros(h.perSelf)}${h.perSelfByCompany && h.selfEmployedIncome === null ? ' (payé par l’EURL)' : ''} · conjoint ${euros(h.perPartner)}`,
+              `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)} (versements personnels)`,
             ],
             [
               'Plafond PER disponible',
@@ -1232,6 +1224,12 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
         )}
         {eurl && (
           <>
+            <Amount
+              label="PER pro payé par l’EURL"
+              description="Contrat au nom de la société, cotisations comptabilisées par l’expert-comptable : prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF. Plafond propre, calculé sur ta rémunération ; ton PER perso reste dans le foyer."
+              value={h.perCompany}
+              onChange={(perCompany) => set({ perCompany })}
+            />
             <Amount
               label="Bénéfice laissé dans l’EURL"
               description="Part de la marge non versée en rémunération (bénéfice avant IS) : ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €). 0 : toute la marge est versée, IS nul."
@@ -1318,6 +1316,7 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
             ],
             ...(h.selfEmployedIncome === null
               ? ([
+                  ['PER pro payé par l’EURL', euros(h.perCompany ?? 0)],
                   ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)],
                   ...(h.accountOpenMonth
                     ? ([['Compte ouvert', `en ${MONTHS[h.accountOpenMonth - 1].toLowerCase()}`]] as [string, ReactNode][])

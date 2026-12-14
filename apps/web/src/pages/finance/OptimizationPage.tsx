@@ -694,6 +694,7 @@ export function OptimizationPage() {
         ...household,
         perSelf: l.perSelf,
         perPartner: l.perPartner,
+        perCompany: b.eurl ? l.perCompany : 0,
         retainedProfit: b.eurl ? l.retainedProfit : 0,
         taxReductions: l.otherReductions + sc.breaks.reductions + sc.breaks.credits,
       },
@@ -817,7 +818,13 @@ export function OptimizationPage() {
           // Garde les autres leviers du scénario (dons, enfants…).
           setEdited({
             year,
-            levers: { ...l, perSelf: p.perSelf, perPartner: p.perPartner, retainedProfit: p.retainedProfit },
+            levers: {
+              ...l,
+              perSelf: p.perSelf,
+              perPartner: p.perPartner,
+              perCompany: p.perCompany,
+              retainedProfit: p.retainedProfit,
+            },
           })
         }
       />
@@ -829,9 +836,16 @@ export function OptimizationPage() {
               <Text fw={600} size="sm">
                 Plan d’épargne retraite (PER)
               </Text>
-              <SimpleGrid cols={2} mt={4}>
+              <SimpleGrid cols={b.eurl ? 3 : 2} mt={4}>
+                {b.eurl && (
+                  <Amount
+                    label="PER pro (payé par l’EURL)"
+                    value={l.perCompany}
+                    onChange={(perCompany) => set({ perCompany })}
+                  />
+                )}
                 <Amount
-                  label={b.perSelfByCompany ? 'Toi (payé par l’EURL)' : 'Toi (6NS)'}
+                  label="PER perso toi (6NS)"
                   value={l.perSelf}
                   onChange={(perSelf) => set({ perSelf })}
                 />
@@ -844,11 +858,11 @@ export function OptimizationPage() {
               <Text size="xs" c="dimmed" mt={4}>
                 Déduit du revenu imposable : l’économie vaut ta tranche marginale. Bloqué jusqu’à la
                 retraite (sauf achat de la résidence principale), imposé à la sortie.{' '}
-                {b.perSelfByCompany && sc.companyPerCeiling !== null ? (
+                {b.eurl && sc.companyPerCeiling !== null ? (
                   <>
-                    Ton PER est payé par l’EURL : pris sur ta rémunération, il baisse aussi les
-                    ressources CAF. Plafond du gérant (154 bis) : {euros(sc.companyPerCeiling)}. Celui
-                    de l’avis vaut pour le conjoint :{' '}
+                    Le PER pro, payé par l’EURL, est pris sur ta rémunération : il baisse aussi les
+                    ressources CAF, dans le plafond du gérant (154 bis) : {euros(sc.companyPerCeiling)}.
+                    Les PER perso n’ont pas d’effet sur la CAF ; plafond de l’avis :{' '}
                   </>
                 ) : (
                   <>Sans effet sur les ressources CAF. </>
@@ -1076,8 +1090,8 @@ export function OptimizationPage() {
               </List.Item>
               <List.Item>
                 <b>PER ou trésorerie ?</b>{' '}
-                {b.perSelfByCompany
-                  ? 'Ton PER, payé par l’EURL, baisse l’impôt et les ressources CAF, mais l’argent est bloqué jusqu’à la retraite. Laisser du bénéfice dans l’EURL baisse aussi les deux, et l’argent reste disponible dans la société.'
+                {b.eurl
+                  ? 'Le PER pro, payé par l’EURL, baisse l’impôt et les ressources CAF ; le PER perso, l’impôt seulement. Dans les deux cas, l’argent est bloqué jusqu’à la retraite. Laisser du bénéfice dans l’EURL baisse aussi l’impôt et les ressources CAF, et l’argent reste disponible dans la société.'
                   : 'Le PER baisse l’impôt sur le revenu, pas les ressources CAF. Laisser du bénéfice dans l’EURL baisse les deux, mais l’argent reste dans la société.'}
               </List.Item>
               <List.Item>

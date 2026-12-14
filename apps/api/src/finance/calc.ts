@@ -614,21 +614,21 @@ export type ProjectionInput = {
   caf: { full: number; ceilings: { tier1: number; tier2: number } | null } | null;
   /** Plafond PER disponible du foyer (avis d'impôt) ; null : inconnu. */
   perCeiling: number | null;
-  /**
-   * EURL : tes versements PER (perSelf) sont payés par la société et déduits de ta
-   * rémunération (article 154 bis), plafond propre calculé sur cette rémunération et le
-   * PASS. Ceux du conjoint restent personnels, sous le plafond de l'avis.
-   */
-  perSelfByCompany?: boolean;
-  /** PASS de l'année, pour le plafond du 154 bis. */
+  /** PASS de l'année, pour le plafond du PER payé par l'EURL (154 bis). */
   pass?: number;
   /** Allocations perçues dans l'année (d'après les ressources de N − 2), par an ; 0 si inconnues. */
   received?: number;
 };
 
 export type Levers = TaxBreakInput & {
+  /** PER personnels, déduits du revenu global (6NS, 6NT) dans le plafond de l'avis. */
   perSelf: number;
   perPartner: number;
+  /**
+   * EURL : PER pro payé par la société, déduit de ta rémunération (154 bis), plafond
+   * propre calculé sur cette rémunération et le PASS.
+   */
+  perCompany: number;
   retainedProfit: number;
   otherReductions: number;
 };
@@ -673,23 +673,22 @@ export function estimatePerCeiling(o: {
  */
 export function projectYear(p: ProjectionInput, l: Levers) {
   const eurl = p.selfEmployed === null;
-  const byCompany = eurl && !!p.perSelfByCompany;
   const pay = remuneration(
     p.revenue,
     p.charges,
     p.socialRate,
     eurl ? l.retainedProfit : 0,
-    byCompany ? l.perSelf : 0,
+    eurl ? l.perCompany : 0,
   );
   const corporate = eurl ? corporateTax(pay.retained) : 0;
   // PER payé par l'EURL : déduit de la rémunération dans son plafond (154 bis) ; l'excédent
   // reste imposable et compte dans les ressources CAF.
-  const companyCeiling = byCompany ? companyPerCeiling(pay.gross, p.pass ?? passOf(9999)) : null;
+  const companyCeiling = eurl ? companyPerCeiling(pay.gross, p.pass ?? passOf(9999)) : null;
   const companyExcess = companyCeiling === null ? 0 : Math.max(0, pay.companyPer - companyCeiling);
   const own = eurl ? pay.net : p.selfEmployed!;
   const taxedOwn = own + companyExcess;
   // Versements personnels : déduits du revenu global, dans le plafond de l'avis.
-  const personal = (byCompany ? 0 : l.perSelf) + l.perPartner;
+  const personal = l.perSelf + l.perPartner;
   const per = pay.companyPer + personal;
   // Au-delà du plafond, les versements ne sont pas déductibles.
   const perDeduction = p.perCeiling === null ? personal : Math.min(personal, p.perCeiling);
@@ -730,7 +729,7 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     perDeduction,
     perOverCeiling:
       companyExcess + (p.perCeiling !== null && personal > p.perCeiling ? personal - p.perCeiling : 0),
-    /** PER payé par l'EURL et son plafond (154 bis) ; null si tes versements sont personnels. */
+    /** PER payé par l'EURL et son plafond (154 bis) ; plafond null hors EURL. */
     companyPer: pay.companyPer,
     companyPerCeiling: companyCeiling,
     taxable: tax.taxable,
@@ -830,22 +829,23 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
   const base = projectYear(p, current);
   let levers = { ...current };
 
-  if (goals.per && base.companyPerCeiling !== null) {
-    // PER payé par l'EURL : complété jusqu'au plafond du 154 bis.
-    const room = Math.floor(base.companyPerCeiling - current.perSelf);
-    if (room <= 0) steps.push({ key: 'PER_FULL' });
-    else {
-      levers = { ...levers, perSelf: current.perSelf + room };
-      steps.push({ key: 'PER', amount: room });
+  if (goals.per) {
+    // PER pro payé par l'EURL d'abord (il réduit aussi les ressources CAF), jusqu'au plafond
+    // du 154 bis ; puis les PER personnels, jusqu'au plafond de l'avis.
+    let added = 0;
+    if (base.companyPerCeiling !== null) {
+      const room = Math.max(0, Math.floor(base.companyPerCeiling - current.perCompany));
+      levers = { ...levers, perCompany: current.perCompany + room };
+      added += room;
     }
-  } else if (goals.per) {
-    const per = current.perSelf + current.perPartner;
+    const personal = current.perSelf + current.perPartner;
+    if (p.perCeiling !== null && personal < p.perCeiling) {
+      levers = { ...levers, perSelf: current.perSelf + (p.perCeiling - personal) };
+      added += p.perCeiling - personal;
+    }
+    if (added > 0) steps.push({ key: 'PER', amount: added });
+    else if (p.perCeiling !== null || base.companyPerCeiling !== null) steps.push({ key: 'PER_FULL' });
     if (p.perCeiling === null) steps.push({ key: 'PER_NO_CEILING' });
-    else if (per >= p.perCeiling) steps.push({ key: 'PER_FULL' });
-    else {
-      levers = { ...levers, perSelf: current.perSelf + (p.perCeiling - per) };
-      steps.push({ key: 'PER', amount: p.perCeiling - per });
-    }
   }
 
   const eurl = p.selfEmployed === null;
@@ -933,17 +933,15 @@ export function finalValue(
  * baisse à mesure que le revenu imposable descend. null sans versement.
  */
 export function perLast(p: ProjectionInput, l: Levers) {
-  const per = l.perSelf + l.perPartner;
+  const per = l.perCompany + l.perSelf + l.perPartner;
+  const eurl = p.selfEmployed === null;
   if (per <= 0) {
-    // Sans versement : économie qu'auraient les premiers euros (1 000, ou le plafond).
-    const amount =
-      p.perCeiling === null || (p.selfEmployed === null && p.perSelfByCompany)
-        ? 1_000
-        : Math.min(1_000, p.perCeiling);
+    // Sans versement : économie qu'auraient les premiers euros (1 000, ou le plafond), sur
+    // le PER pro en EURL, sinon sur le PER personnel.
+    const amount = eurl || p.perCeiling === null ? 1_000 : Math.min(1_000, p.perCeiling);
+    const first = eurl ? { perCompany: amount } : { perSelf: amount };
     const saved =
-      amount > 0
-        ? projectYear(p, l).incomeTax - projectYear(p, { ...l, perSelf: amount }).incomeTax
-        : 0;
+      amount > 0 ? projectYear(p, l).incomeTax - projectYear(p, { ...l, ...first }).incomeTax : 0;
     return {
       perLastAmount: 0,
       perLastRate: null,
@@ -951,9 +949,16 @@ export function perLast(p: ProjectionInput, l: Levers) {
       perNextRate: amount > 0 ? saved / amount : null,
     };
   }
+  // Les derniers versés : PER personnels (toi, puis conjoint), puis PER pro.
   const amount = Math.min(1_000, per);
-  const lower = { ...l, perSelf: Math.max(0, l.perSelf - amount) };
-  lower.perPartner = l.perPartner - Math.max(0, amount - l.perSelf);
+  const fromSelf = Math.min(l.perSelf, amount);
+  const fromPartner = Math.min(l.perPartner, amount - fromSelf);
+  const lower = {
+    ...l,
+    perSelf: l.perSelf - fromSelf,
+    perPartner: l.perPartner - fromPartner,
+    perCompany: l.perCompany - (amount - fromSelf - fromPartner),
+  };
   const saved = projectYear(p, lower).incomeTax - projectYear(p, l).incomeTax;
   return { perLastAmount: amount, perLastRate: saved / amount, perNextAmount: 0, perNextRate: null };
 }
@@ -995,21 +1000,25 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const withPer = goals.per
     ? optimize(p, current, { per: true, caf: false, reserveMonths: 0 }).levers
     : current;
-  const perNow = withPer.perSelf + withPer.perPartner;
+  const perNow = withPer.perCompany + withPer.perSelf + withPer.perPartner;
   // Avec l'objectif PER et un plafond connu, le meilleur dosage choisit aussi le montant
   // versé (de 0 au plafond) ; sinon, les versements restent ceux du foyer.
   // PER payé par l'EURL : plafond du 154 bis, le plus haut quand toute la marge est versée.
-  const companyCeiling = projectYear(p, { ...withPer, retainedProfit: 0 }).companyPerCeiling;
-  const perRange =
-    goals.per && companyCeiling !== null
-      ? { min: 0, max: Math.floor(companyCeiling) + current.perPartner }
-      : goals.per && p.perCeiling !== null
-        ? { min: 0, max: p.perCeiling }
-        : { min: perNow, max: perNow };
-  /** Versements PER d'un total : ceux du conjoint d'abord gardés, le reste à toi. */
+  const companyCap = Math.floor(
+    projectYear(p, { ...withPer, retainedProfit: 0 }).companyPerCeiling ?? 0,
+  );
+  const personalCap = p.perCeiling ?? current.perSelf + current.perPartner;
+  const perRange = goals.per
+    ? { min: 0, max: companyCap + personalCap }
+    : { min: perNow, max: perNow };
+  /**
+   * Versements PER d'un total : le PER pro d'abord (plafond du 154 bis), puis ceux du
+   * conjoint gardés, le reste à ton PER personnel.
+   */
   const perOf = (total: number) => {
-    const perPartner = Math.min(current.perPartner, total);
-    return { perPartner, perSelf: total - perPartner };
+    const perCompany = Math.min(companyCap, total);
+    const perPartner = Math.min(current.perPartner, total - perCompany);
+    return { perCompany, perPartner, perSelf: total - perCompany - perPartner };
   };
   const at = (retainedProfit: number, perTotal = perNow, pp = p) => {
     const levers = { ...withPer, ...(perTotal === perNow ? {} : perOf(perTotal)), retainedProfit };
@@ -1080,7 +1089,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       [rs, ts] = [r2, t2];
     }
     for (const x of out) {
-      const t = x.levers.perSelf + x.levers.perPartner;
+      const t = x.levers.perCompany + x.levers.perSelf + x.levers.perPartner;
       scan([x.levers.retainedProfit, x.levers.retainedProfit], [t, t], 1, 1);
     }
     const found = best as { r: number; t: number } | null;
@@ -1104,7 +1113,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       ...x,
       /** Impôt sur le revenu économisé par les versements PER. */
       perSaving:
-        projectYear(p, { ...x.levers, perSelf: 0, perPartner: 0 }).incomeTax -
+        projectYear(p, { ...x.levers, perCompany: 0, perSelf: 0, perPartner: 0 }).incomeTax -
         x.projection.incomeTax,
       ...perLast(p, x.levers),
     })),

@@ -230,6 +230,7 @@ describe('optimisation', () => {
   const none = {
     perSelf: 0,
     perPartner: 0,
+    perCompany: 0,
     retainedProfit: 0,
     otherReductions: 0,
     donations: 0,
@@ -304,9 +305,18 @@ describe('optimisation', () => {
   });
 
   it('explique les objectifs sans effet', () => {
+    // Sans plafond d'avis : seul le PER pro (plafond du 154 bis) est complété.
     const o = optimize({ ...p, perCeiling: null, caf: null }, none, { per: true, caf: true, reserveMonths: 0 });
-    expect(o.steps.map((x) => x.key)).toEqual(['PER_NO_CEILING', 'CAF_UNKNOWN']);
-    expect(o.levers).toEqual(none);
+    expect(o.steps.map((x) => x.key)).toEqual(['PER', 'PER_NO_CEILING', 'CAF_UNKNOWN']);
+    expect(o.levers).toEqual({ ...none, perCompany: o.levers.perCompany });
+    // En entreprise individuelle, rien à compléter sans plafond.
+    const ei = optimize({ ...p, selfEmployed: 60_000, perCeiling: null, caf: null }, none, {
+      per: true,
+      caf: false,
+      reserveMonths: 0,
+    });
+    expect(ei.steps.map((x) => x.key)).toEqual(['PER_NO_CEILING']);
+    expect(ei.levers).toEqual(none);
   });
 
   it('verse juste le revenu nécessaire et laisse le reste dans l’EURL', () => {
@@ -414,7 +424,8 @@ describe('optimisation', () => {
     expect(next.perLastRate).toBeNull();
     expect(next.perNextAmount).toBe(1_000);
     expect(next.perNextRate).toBeCloseTo(
-      (r0.incomeTax - projectYear(p, { ...none, perSelf: 1_000 }).incomeTax) / 1_000,
+      // EURL : les premiers euros iraient sur le PER pro.
+      (r0.incomeTax - projectYear(p, { ...none, perCompany: 1_000 }).incomeTax) / 1_000,
       9,
     );
     // Un blocage coûteux fait verser moins sur le PER.
@@ -422,7 +433,7 @@ describe('optimisation', () => {
     const per = (lockRate: number) => {
       const c = compareStrategies(p, none, { ...goals, lockRate });
       const b = c.strategies.find((x) => x.key === 'BEST')!;
-      return b.levers.perSelf + b.levers.perPartner;
+      return b.levers.perCompany + b.levers.perSelf + b.levers.perPartner;
     };
     expect(per(0.5)).toBeLessThanOrEqual(per(0));
   });
@@ -450,8 +461,8 @@ describe('optimisation', () => {
   });
 
   it('prend le PER payé par l’EURL sur la rémunération : impôt et ressources CAF baissent', () => {
-    const company = { ...p, perSelfByCompany: true, pass: 48_000 };
-    const levers = { ...none, perSelf: 5_000 };
+    const company = { ...p, pass: 48_000 };
+    const levers = { ...none, perCompany: 5_000 };
     const base = projectYear(company, none);
     const r = projectYear(company, levers);
     // Même coût pour l'EURL : la rémunération versée baisse du PER, les cotisations non.
@@ -465,20 +476,30 @@ describe('optimisation', () => {
     // Ressources CAF : 90 % du PER en moins (abattement de 10 %).
     expect(base.cafResources - r.cafResources).toBeCloseTo(4_500, 0);
     // PER personnel : les ressources CAF ne bougent pas.
-    expect(projectYear(p, levers).cafResources).toBeCloseTo(base.cafResources, 6);
+    expect(projectYear(p, { ...none, perSelf: 5_000 }).cafResources).toBeCloseTo(base.cafResources, 6);
+    // Les deux ensemble : chacun selon sa règle.
+    const both = projectYear(company, { ...none, perCompany: 5_000, perSelf: 3_000 });
+    expect(both.per).toBe(8_000);
+    expect(both.cafResources).toBeCloseTo(r.cafResources, 6);
+    expect(both.perDeduction).toBe(3_000);
     // Au-delà du plafond du 154 bis, l'excédent reste imposable.
-    const over = projectYear(company, { ...none, perSelf: r.companyPerCeiling! + 1_000 });
+    const over = projectYear(company, { ...none, perCompany: r.companyPerCeiling! + 1_000 });
     expect(over.perOverCeiling).toBeCloseTo(1_000, 6);
   });
 
   it('dose le PER payé par l’EURL jusqu’au plafond du 154 bis', () => {
-    const company = { ...p, perCeiling: null, perSelfByCompany: true, pass: 48_000 };
+    const company = { ...p, perCeiling: null, pass: 48_000 };
     const o = optimize(company, none, { per: true, caf: false, reserveMonths: 0 });
     expect(o.steps[0].key).toBe('PER');
-    expect(o.levers.perSelf).toBe(Math.floor(projectYear(company, none).companyPerCeiling!));
+    expect(o.levers.perCompany).toBe(Math.floor(projectYear(company, none).companyPerCeiling!));
+    expect(o.levers.perSelf).toBe(0);
     const c = compareStrategies(company, none, { per: true, caf: false, reserveMonths: 0, lockRate: 0 });
     const best = c.strategies.find((x) => x.key === 'BEST')!;
-    expect(best.levers.perSelf).toBeGreaterThan(0);
+    expect(best.levers.perCompany).toBeGreaterThan(0);
+    // Avec le plafond de l'avis : le PER pro d'abord, puis le PER personnel.
+    const both = optimize({ ...company, perCeiling: 4_000 }, none, { per: true, caf: false, reserveMonths: 0 });
+    expect(both.levers.perCompany).toBe(o.levers.perCompany);
+    expect(both.levers.perSelf).toBe(4_000);
   });
 
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {

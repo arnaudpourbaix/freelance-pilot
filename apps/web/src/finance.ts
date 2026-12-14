@@ -57,8 +57,8 @@ export type Household = {
   /** Plafonds PER disponibles, toi et conjoint (avis d'impôt de l'année) ; null : inconnu. */
   perCeiling: number | null
   perCeilingPartner: number | null
-  /** EURL : tes versements PER sont payés par la société (154 bis). */
-  perSelfByCompany: boolean
+  /** EURL : PER pro payé par la société (154 bis), à part de perSelf (6NS). */
+  perCompany: number
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
   /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */
@@ -335,8 +335,11 @@ export const useCashFlow = (year: number, enabled = true) =>
 
 /** Leviers d'un scénario d'optimisation (montants annuels). */
 export type Levers = {
+  /** PER personnels (6NS, 6NT). */
   perSelf: number
   perPartner: number
+  /** EURL : PER pro payé par la société (154 bis). */
+  perCompany: number
   retainedProfit: number
   otherReductions: number
   donations: number
@@ -401,8 +404,6 @@ export type Simulation =
       ceilingsYear: number | null
       cafTier1: number | null
       perCeiling: number | null
-      /** Tes versements PER sont payés par l'EURL (154 bis). */
-      perSelfByCompany: boolean
       /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
       perCeilingEstimate: {
         fromYear: number
@@ -517,6 +518,7 @@ export const useSimulationBase = (year: number) =>
 export const NO_LEVERS: Levers = {
   perSelf: 0,
   perPartner: 0,
+  perCompany: 0,
   retainedProfit: 0,
   otherReductions: 0,
   donations: 0,

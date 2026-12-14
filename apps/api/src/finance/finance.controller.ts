@@ -143,10 +143,12 @@ class HouseholdBody {
   @Max(1_000_000)
   perCeiling?: number | null;
 
-  /** EURL : tes versements PER sont payés par la société (154 bis). */
+  /** EURL : PER pro payé par la société (154 bis). */
   @IsOptional()
-  @IsBoolean()
-  perSelfByCompany?: boolean;
+  @IsInt({ message: 'Le PER pro est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  perCompany?: number;
 
   /** Plafond PER disponible du conjoint (avis d'impôt) ; null : inconnu. */
   @IsOptional()
@@ -229,6 +231,8 @@ class SimulationBody {
 
   @euroField() perSelf!: number;
   @euroField() perPartner!: number;
+  /** EURL : PER pro payé par la société. */
+  @IsOptional() @euroField() perCompany?: number;
   @euroField() retainedProfit!: number;
   /** Autres réductions et crédits déjà connus (saisis dans le foyer). */
   @euroField() otherReductions!: number;
@@ -290,8 +294,8 @@ export class FinanceController {
   @Post('simulation')
   @HttpCode(200)
   simulation(@UserId() userId: number, @Body() body: SimulationBody) {
-    const { year, goals, ...levers } = body;
-    return this.finance.simulation(userId, year, levers, goals ?? null);
+    const { year, goals, perCompany, ...levers } = body;
+    return this.finance.simulation(userId, year, { ...levers, perCompany: perCompany ?? 0 }, goals ?? null);
   }
 
   @Get('calendar')

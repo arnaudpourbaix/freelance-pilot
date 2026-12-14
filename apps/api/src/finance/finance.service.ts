@@ -68,7 +68,7 @@ export type HouseholdInput = {
   taxReductions?: number;
   perCeiling?: number | null;
   perCeilingPartner?: number | null;
-  perSelfByCompany?: boolean;
+  perCompany?: number;
   retainedProfit?: number;
   openingCash?: number | null;
   cashFloor?: number;
@@ -489,9 +489,8 @@ export class FinanceService {
     // EURL : bénéfice laissé dans la société, soumis à l'IS au lieu d'être versé.
     const retained = selfEmployed === null ? (household?.retainedProfit ?? 0) : 0;
     // PER payé par l'EURL (154 bis) : pris sur ta rémunération, hors versements personnels.
-    const companyPer =
-      selfEmployed === null && household?.perSelfByCompany ? household.perSelf : 0;
-    const personalPer = household ? household.perSelf + household.perPartner - companyPer : 0;
+    const companyPer = selfEmployed === null ? (household?.perCompany ?? 0) : 0;
+    const personalPer = household ? household.perSelf + household.perPartner : 0;
     const pay = remuneration(revenue, chargesTotal, socialRate, retained, companyPer);
     const corporate = corporateTax(pay.retained);
     const own = selfEmployed ?? pay.net;
@@ -1008,7 +1007,7 @@ export class FinanceService {
         incomeYear,
         now,
         past.retainedProfit,
-        past.perSelfByCompany ? past.perSelf : 0,
+        past.perCompany,
       );
       if (pastNet === null) return missing('INCOME_YEAR');
       resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
@@ -1042,7 +1041,7 @@ export class FinanceService {
         previous,
         now,
         past.retainedProfit,
-        past.perSelfByCompany ? past.perSelf : 0,
+        past.perCompany,
       ));
     if (own === null) return null;
     const net = (salary: number) => salary - allowanceOf(salary, taxP.value.allowance);
@@ -1133,13 +1132,13 @@ export class FinanceService {
           ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
           : null,
       perCeiling,
-      perSelfByCompany: selfEmployed === null && household.perSelfByCompany,
       pass: passOf(year),
       received: received.available ? received.annual : 0,
     };
     const currentLevers: Levers = {
       perSelf: household.perSelf,
       perPartner: household.perPartner,
+      perCompany: selfEmployed === null ? household.perCompany : 0,
       retainedProfit: selfEmployed === null ? household.retainedProfit : 0,
       otherReductions: household.taxReductions,
       donations: 0,
@@ -1176,8 +1175,6 @@ export class FinanceService {
       ceilingsYear: cafP?.year ?? null,
       cafTier1: input.caf?.ceilings?.tier1 ?? null,
       perCeiling,
-      /** Tes versements PER sont payés par l'EURL (154 bis). */
-      perSelfByCompany: input.perSelfByCompany,
       /** Plafond PER estimé d'après N − 1, faute de plafond saisi ; null sinon. */
       perCeilingEstimate: perEstimate,
       currentLevers,

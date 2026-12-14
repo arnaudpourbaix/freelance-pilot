@@ -579,9 +579,9 @@ model Household {
   perCeiling    Int?
   /// Plafond de déduction PER disponible du conjoint (même avis). Null : inconnu.
   perCeilingPartner Int?
-  /// EURL : tes versements PER (perSelf) sont payés par la société et déduits de ta
-  /// rémunération de gérant (article 154 bis), au lieu de ton compte personnel (6NS).
-  perSelfByCompany Boolean @default(false)
+  /// EURL : PER pro, payé par la société et déduit de ta rémunération de gérant
+  /// (article 154 bis), à part de tes versements personnels (perSelf, case 6NS).
+  perCompany       Int     @default(0)
   /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
   /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
   retainedProfit Int    @default(0)

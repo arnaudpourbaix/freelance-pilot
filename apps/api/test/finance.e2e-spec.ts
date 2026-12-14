@@ -69,7 +69,7 @@ const HOUSEHOLD = {
   taxReductions: 0,
   perCeiling: null,
   perCeilingPartner: null,
-  perSelfByCompany: false,
+  perCompany: 0,
   retainedProfit: 0,
 };
 
