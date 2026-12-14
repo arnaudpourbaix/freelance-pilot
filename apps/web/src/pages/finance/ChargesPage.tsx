@@ -128,8 +128,9 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
           Aucune charge saisie pour {year}.
         </Text>
       ) : (
-        <Table.ScrollContainer minWidth={1350}>
-          <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
+        // Hauteur bornée : l'en-tête des mois reste visible en faisant défiler les charges.
+        <Table.ScrollContainer minWidth={1350} maxHeight="calc(100vh - 220px)">
+          <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Charge</Table.Th>
