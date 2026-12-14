@@ -68,7 +68,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
     {
       label: 'Rémunération',
       value: (m) => {
-        // Mois ajusté par le seuil : en orange, avec le montant lissé en info-bulle.
+        // Mois ajusté : en orange s'il est réduit, en vert s'il rattrape, avec le montant
+        // lissé en info-bulle ; en bleu s'il est saisi.
         const own = m.pay - m.previousPay
         const amount = m.payEntered ? (
           <Tooltip label="Versement réel, saisi dans Charges et cotisations">
@@ -80,7 +81,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
             out(m.pay)
           ) : (
             <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés pour ${c.year}`}>
-              <Text span size="sm" c="orange" fw={600}>
+              {/* Rattrapage en vert, versement réduit en orange. */}
+              <Text span size="sm" c={own > c.basePay ? 'green' : 'orange'} fw={600}>
                 {out(m.pay)}
               </Text>
             </Tooltip>
@@ -285,7 +287,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           . Cotisations : les prélèvements URSSAF saisis avec le taux de l’année, sinon les
           cotisations de l’année lissées. Rémunération : le montant de l’année, lissé, sauf la
           rémunération ajustée par la réserve : un mois où le compte passerait dessous, elle est
-          réduite d’autant (en orange), puis rattrapée sur ce qui reste une fois couverts les mois
+          réduite d’autant (en orange), puis rattrapée (en vert) sur ce qui reste une fois couverts les mois
           suivants jusqu’en décembre (rémunération du mois, régularisation URSSAF, IS, charges) ; pour
           verser le minimum, la réserve peut être entamée, jamais le compte mis sous zéro. Le
           total de l’année ne change pas. Ce qui n’est pas versé au 31 décembre est versé l’année
