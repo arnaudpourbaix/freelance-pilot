@@ -152,17 +152,21 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
         </Alert>
       )}
       {c.payDeferred > 0.5 &&
-        (c.payDeferred + c.previousPayLeft <= c.receivables + 0.5 ? (
+        // Pour la verser début N + 1 : le compte au 31 décembre, plus ce qui reste à encaisser.
+        (c.payDeferred + c.previousPayLeft <= Math.max(0, c.closing) + c.receivables + 0.5 ? (
           <Alert color="blue" icon={<IconInfoCircle />}>
             {euros(c.payDeferred)} de ta rémunération {c.year} restent à verser au 31 décembre :
             inscrits en rémunération à payer, ils comptent bien en {c.year} (IS, cotisations, impôt)
-            et seront versés début {c.year + 1}, sur les {euros(c.receivables)} encore à encaisser.
+            et seront versés début {c.year + 1}, avec les {euros(Math.max(0, c.closing))} du compte
+            au 31 décembre et les {euros(c.receivables)} encore à encaisser.
           </Alert>
         ) : (
           <Alert color="orange" icon={<IconInfoCircle />}>
             {euros(c.payDeferred)} de ta rémunération {c.year} restent à verser au 31 décembre, plus
-            que les {euros(c.receivables)} encore à encaisser : le compte ne suffira pas à les verser
-            début {c.year + 1}. Baisse la réserve, ou laisse davantage de bénéfice dans l’EURL.
+            que le compte au 31 décembre ({euros(Math.max(0, c.closing))}) et les{' '}
+            {euros(c.receivables)} encore à encaisser réunis : il manquera{' '}
+            {euros(c.payDeferred + c.previousPayLeft - Math.max(0, c.closing) - c.receivables)} pour
+            la verser début {c.year + 1}. À voir avec ton expert-comptable.
           </Alert>
         ))}
       {c.contributions.debits && Math.abs(c.contributions.gap) > 0.5 && (
