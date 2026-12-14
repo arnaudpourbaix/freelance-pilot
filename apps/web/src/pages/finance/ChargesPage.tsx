@@ -87,7 +87,8 @@ function Cell({
       decimalScale={2}
       decimalSeparator=","
       thousandSeparator=" "
-      w={78}
+      w="100%"
+      miw={72}
       styles={{ input: { textAlign: 'right' } }}
     />
   )
@@ -457,7 +458,8 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
                         decimalScale={2}
                         decimalSeparator=","
                         thousandSeparator=" "
-                        w={78}
+                        w="100%"
+                        miw={72}
                         styles={{ input: { textAlign: 'right' } }}
                       />
                     </Table.Td>
