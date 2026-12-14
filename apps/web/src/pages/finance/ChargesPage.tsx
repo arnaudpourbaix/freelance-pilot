@@ -62,10 +62,21 @@ const toParameters = (
 )
 
 /** Champ d'un montant du tableau, compact. */
-function Cell({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+function Cell({
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  value: number
+  onChange: (v: number) => void
+  label: string
+  disabled?: boolean
+}) {
   return (
     <NumberInput
       aria-label={label}
+      disabled={disabled}
       size="xs"
       hideControls
       value={value || ''}
@@ -81,11 +92,36 @@ function Cell({ value, onChange, label }: { value: number; onChange: (v: number)
   )
 }
 
-function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: number }) {
+/** Mois verrouillés (avant l'ouverture du compte de l'EURL) : rien n'y est payé. */
+const lockBefore = (open: number) => (r: Row): Row => ({
+  ...r,
+  months: r.months.map((a, i) => (i + 1 < open ? 0 : a)),
+})
+
+/** Mention des mois verrouillés, sous le titre d'une carte. */
+function LockNote({ open, year }: { open: number; year: number }) {
+  if (open <= 1) return null
+  return (
+    <Text size="sm" c="dimmed" mb="xs">
+      Compte de l’EURL ouvert en {MONTHS[open - 1].toLowerCase()} {year} : les mois d’avant sont
+      verrouillés (à changer dans{' '}
+      <Anchor component={Link} to="/finances/parametres" size="sm">
+        Paramètres → Entreprise
+      </Anchor>
+      ).
+    </Text>
+  )
+}
+
+function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; year: number; open: number }) {
   const { setParameter } = useFinanceMutations()
   const own = info.years.find((y) => y.year === year)
-  const [rows, setRows] = useState<Row[]>(() => (own?.value.items ?? []).map(toRow))
-  const [dirty, setDirty] = useState(false)
+  const lock = lockBefore(open)
+  const saved = (own?.value.items ?? []).map(toRow)
+  // Montants déjà enregistrés avant l'ouverture : retirés au prochain enregistrement.
+  const hadLocked = saved.some((r) => r.months.some((a, i) => i + 1 < open && a > 0))
+  const [rows, setRows] = useState<Row[]>(() => saved.map(lock))
+  const [dirty, setDirty] = useState(hadLocked)
   const update = (next: Row[]) => {
     setRows(next)
     setDirty(true)
@@ -108,7 +144,7 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
               <Button
                 size="compact-sm"
                 variant="default"
-                onClick={() => update(other.value.items.filter((c) => c.recurring ?? true).map(toRow))}
+                onClick={() => update(other.value.items.filter((c) => c.recurring ?? true).map(toRow).map(lock))}
               >
                 Reprendre {other.year}
               </Button>
@@ -129,6 +165,13 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
         La Trésorerie les prend tels quels ; la synthèse et l’IS, leur total sur l’année. Seules
         les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
       </Text>
+      <LockNote open={open} year={year} />
+      {hadLocked && (
+        <Alert color="orange" mb="xs">
+          Des montants étaient saisis avant l’ouverture du compte : ils sont retirés, enregistre pour
+          confirmer.
+        </Alert>
+      )}
       {rows.length === 0 ? (
         <Text size="sm" c="dimmed">
           Aucune charge saisie pour {year}.
@@ -145,8 +188,8 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
                     <span>Réc.</span>
                   </Tooltip>
                 </Table.Th>
-                {SHORT.map((m) => (
-                  <Table.Th key={m} ta="right">
+                {SHORT.map((m, i) => (
+                  <Table.Th key={m} ta="right" c={i + 1 < open ? 'dimmed' : undefined}>
                     {m}
                   </Table.Th>
                 ))}
@@ -180,6 +223,7 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
                     <Table.Td key={m}>
                       <Cell
                         label={`${r.label || 'Charge'}, ${MONTHS[m].toLowerCase()}`}
+                        disabled={m + 1 < open}
                         value={a}
                         onChange={(v) => setRow(i, { months: r.months.map((x, k) => (k === m ? v : x)) })}
                       />
@@ -190,11 +234,15 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
                   </Table.Td>
                   <Table.Td>
                     <Group gap={2} wrap="nowrap">
-                      <Tooltip label="Recopier le montant de janvier sur tous les mois">
+                      <Tooltip
+                        label={`Recopier le montant de ${MONTHS[open - 1].toLowerCase()} sur les mois suivants`}
+                      >
                         <ActionIcon
                           variant="subtle"
                           aria-label="Même montant chaque mois"
-                          onClick={() => setRow(i, { months: Array(12).fill(r.months[0]) })}
+                          onClick={() =>
+                            setRow(i, { months: r.months.map((_, k) => (k + 1 < open ? 0 : r.months[open - 1])) })
+                          }
                         >
                           <IconArrowsRight size={16} />
                         </ActionIcon>
@@ -237,8 +285,8 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
           <Button
             variant="default"
             onClick={() => {
-              setRows((own?.value.items ?? []).map(toRow))
-              setDirty(false)
+              setRows(saved.map(lock))
+              setDirty(hadLocked)
             }}
           >
             Annuler
@@ -261,7 +309,7 @@ function ChargesCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year: num
   )
 }
 
-function UrssafCard({ info, year }: { info: ParameterInfo<'SOCIAL'>; year: number }) {
+function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year: number; open: number }) {
   const { setParameter } = useFinanceMutations()
   const own = info.years.find((y) => y.year === year)
   const [debits, setDebits] = useState<number[] | null>(own?.value.debits ?? null)
@@ -292,8 +340,8 @@ function UrssafCard({ info, year }: { info: ParameterInfo<'SOCIAL'>; year: numbe
               <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
                 <Table.Thead>
                   <Table.Tr>
-                    {SHORT.map((m) => (
-                      <Table.Th key={m} ta="right">
+                    {SHORT.map((m, i) => (
+                      <Table.Th key={m} ta="right" c={i + 1 < open ? 'dimmed' : undefined}>
                         {m}
                       </Table.Th>
                     ))}
@@ -306,6 +354,7 @@ function UrssafCard({ info, year }: { info: ParameterInfo<'SOCIAL'>; year: numbe
                       <Table.Td key={m}>
                         <Cell
                           label={`Prélèvement URSSAF, ${MONTHS[m].toLowerCase()}`}
+                          disabled={m + 1 < open}
                           value={d}
                           onChange={(v) => update(debits.map((x, k) => (k === m ? v : x)))}
                         />
@@ -356,10 +405,13 @@ export function ChargesPage() {
   const { data, isPending, isError, error } = useFinanceParameters()
   const charges = data?.parameters.find((p) => p.key === 'CHARGES') as ParameterInfo<'CHARGES'> | undefined
   const social = data?.parameters.find((p) => p.key === 'SOCIAL') as ParameterInfo<'SOCIAL'> | undefined
-  const selfEmployed =
-    (data?.households.find((h) => h.year === year)?.selfEmployedIncome ?? null) !== null
+  const household = data?.households.find((h) => h.year === year)
+  const selfEmployed = (household?.selfEmployedIncome ?? null) !== null
+  // Première année : mois d'ouverture du compte, les mois d'avant sont verrouillés.
+  const open = household?.accountOpenMonth ?? 1
   // Remonter les cartes quand l'année ou les valeurs enregistrées changent.
-  const stamp = (info?: ParameterInfo) => `${year}-${info?.years.find((y) => y.year === year)?.updatedAt ?? ''}`
+  const stamp = (info?: ParameterInfo) =>
+    `${year}-${open}-${info?.years.find((y) => y.year === year)?.updatedAt ?? ''}`
   return (
     <Stack>
       <Title order={2}>Charges et cotisations {year}</Title>
@@ -375,8 +427,8 @@ export function ChargesPage() {
         </Alert>
       ) : (
         <>
-          {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} />}
-          {social && <UrssafCard key={stamp(social)} info={social} year={year} />}
+          {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} open={open} />}
+          {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
         </>
       )}
     </Stack>
