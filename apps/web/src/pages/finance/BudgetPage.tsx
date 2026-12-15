@@ -497,7 +497,14 @@ function MonthView({ budget, income, categories }: { budget: Budget; income: Inc
               estimé {money(r.estimated)}
             </Text>
           </Stat>
-          <Stat label="Épargne programmée" value={h ? money(h.scheduled) : '—'} />
+          <Stat label="Épargne programmée" value={h ? money(h.scheduled) : '—'}>
+            {h && (
+              <Notes>
+                <span>Assurances vie {money(h.lifeInsurance)}</span>
+                <span>PER perso {money(h.per)}</span>
+              </Notes>
+            )}
+          </Stat>
           <Stat label="Reste du mois" value={<Signed value={r.rest} />}>
             <Text size="xs" c="dimmed">
               depuis janvier : <Signed value={r.cum} />
@@ -1030,7 +1037,10 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         </Note>
         <Note term="Reste">
           rentrées − estimé − épargne programmée
-          {h ? ` (${money(h.scheduled)} par mois)` : ''}.
+          {h
+            ? ` (${money(h.scheduled)} par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)})`
+            : ''}
+          .
         </Note>
       </Notes>
     </Card>
