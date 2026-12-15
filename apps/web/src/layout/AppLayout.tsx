@@ -5,11 +5,12 @@ import {
   Button,
   Group,
   NavLink,
+  ScrollArea,
   SegmentedControl,
   Text,
   Title,
 } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useLocalStorage } from '@mantine/hooks'
 import {
   IconBriefcase,
   IconBuildingBank,
@@ -83,7 +84,14 @@ const domainOf = (path: string) =>
   path === '/finances' || path.startsWith('/finances/') ? DOMAINS[1] : DOMAINS[0]
 
 export function AppLayout() {
+  // Sous md (téléphone, tablette, téléphone en paysage) : menu fermé, ouvert par ☰ et
+  // refermé au choix d'une page. À partir de md : ouvert, repliable, état gardé.
   const [opened, { toggle, close }] = useDisclosure()
+  const [collapsed, setCollapsed] = useLocalStorage<boolean>({
+    key: 'menu-collapsed',
+    defaultValue: false,
+    getInitialValueInEffect: false,
+  })
   const { data: counts } = useCaptureCounts()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -93,13 +101,28 @@ export function AppLayout() {
   return (
     <AppShell
       header={{ height: 56 }}
-      navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      navbar={{ width: 240, breakpoint: 'md', collapsed: { mobile: !opened, desktop: collapsed } }}
       padding="md"
     >
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
+            <Burger
+              opened={opened}
+              onClick={toggle}
+              hiddenFrom="md"
+              size="sm"
+              aria-label={opened ? 'Fermer le menu' : 'Ouvrir le menu'}
+              aria-expanded={opened}
+            />
+            <Burger
+              opened={!collapsed}
+              onClick={() => setCollapsed(!collapsed)}
+              visibleFrom="md"
+              size="sm"
+              aria-label={collapsed ? 'Ouvrir le menu' : 'Replier le menu'}
+              aria-expanded={!collapsed}
+            />
             <Title order={4} visibleFrom="xs" style={{ whiteSpace: 'nowrap' }}>
               Freelance Pilot
             </Title>
@@ -150,24 +173,27 @@ export function AppLayout() {
             <YearSelect year={year} onChange={setYear} />
           </Group>
         )}
-        {domain.links.map(({ to, label, icon: LinkIcon }) => (
-          <NavLink
-            key={to}
-            component={RouterNavLink}
-            to={to}
-            end={to === domain.home}
-            label={label}
-            leftSection={<LinkIcon size={18} />}
-            rightSection={
-              to === '/reperages' && counts?.inbox ? (
-                <Badge size="sm" variant="light" circle={counts.inbox < 10}>
-                  {counts.inbox}
-                </Badge>
-              ) : undefined
-            }
-            onClick={close}
-          />
-        ))}
+        {/* Liste défilante : en paysage, l'écran est trop bas pour tous les liens. */}
+        <AppShell.Section grow component={ScrollArea}>
+          {domain.links.map(({ to, label, icon: LinkIcon }) => (
+            <NavLink
+              key={to}
+              component={RouterNavLink}
+              to={to}
+              end={to === domain.home}
+              label={label}
+              leftSection={<LinkIcon size={18} />}
+              rightSection={
+                to === '/reperages' && counts?.inbox ? (
+                  <Badge size="sm" variant="light" circle={counts.inbox < 10}>
+                    {counts.inbox}
+                  </Badge>
+                ) : undefined
+              }
+              onClick={close}
+            />
+          ))}
+        </AppShell.Section>
       </AppShell.Navbar>
 
       <AppShell.Main>
