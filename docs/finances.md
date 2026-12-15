@@ -396,7 +396,8 @@ Deux vues :
   par catégorie avec un champ de réel par mois ou par semaine, enregistré en quittant le champ ;
   bouton « Dépense ponctuelle » (ligne non récurrente sur le mois, prévue ou déjà payée).
 - **Année** : la grille des montants prévus, comme les charges (reprise des lignes récurrentes
-  d'une autre année, sans réels ni doublon), puis mois par mois le prévu, le réel, les rentrées,
+  d'une autre année, sans réels ni doublon, tri par catégorie), un anneau de répartition des
+  dépenses prévues par catégorie (année ou mois ; au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées,
   le reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation (gardé
   dans le navigateur : à saisir sur chaque appareil).
 

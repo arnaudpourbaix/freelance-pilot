@@ -23,7 +23,14 @@ import {
 } from '@mantine/core'
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
-import { IconArrowsRight, IconChevronLeft, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react'
+import {
+  IconArrowsRight,
+  IconChevronLeft,
+  IconChevronRight,
+  IconPlus,
+  IconSortAscendingLetters,
+  IconTrash,
+} from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
@@ -41,6 +48,7 @@ import {
   type CashFlow,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
+import { CategoryDonut } from './CategoryDonut.tsx'
 import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
@@ -671,263 +679,323 @@ function YearGrid({ budget, categories }: { budget: Budget; categories: string[]
   }
   const invalid = rows.some((r) => !r.label.trim() || !r.category.trim())
   const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
+  // Tri par catégorie, puis libellé : l'ordre est gardé à l'enregistrement.
+  const sortByCategory = () =>
+    update(
+      [...rows].sort(
+        (a, b) =>
+          a.category.localeCompare(b.category, 'fr', { sensitivity: 'base' }) ||
+          a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }),
+      ),
+    )
+  const sorted = rows.every(
+    (r, i) => i === 0 || rows[i - 1].category.localeCompare(r.category, 'fr', { sensitivity: 'base' }) <= 0,
+  )
 
   return (
-    <Card withBorder>
-      <Group justify="space-between" mb="xs">
-        <Title order={4}>Dépenses prévues</Title>
-        <Group gap="xs">
-          {budget.copyYears.length > 0 && (
-            <Group gap={4} wrap="nowrap">
-              <Select
-                aria-label="Année à reprendre"
-                size="xs"
-                w={90}
-                data={budget.copyYears.map(String)}
-                value={from}
-                onChange={setFrom}
-                allowDeselect={false}
-              />
-              <Tooltip
-                label={
-                  dirty
-                    ? 'Enregistre ou annule d’abord tes modifications'
-                    : 'Ajoute les dépenses récurrentes de cette année, sans doublon ni montants réels'
-                }
-              >
-                <Button
-                  size="compact-sm"
-                  variant="default"
-                  disabled={dirty || !from}
-                  loading={copy.isPending}
-                  onClick={() =>
-                    copy.mutate(Number(from), {
-                      onSuccess: (b) => {
-                        reset(b)
-                        notifications.show({
-                          message: b.copied
-                            ? `${b.copied} dépense${b.copied > 1 ? 's' : ''} reprise${b.copied > 1 ? 's' : ''} de ${from}`
-                            : `Rien à reprendre : tout existe déjà`,
-                        })
-                      },
-                      onError: (err) =>
-                        notifications.show({
-                          color: 'red',
-                          message: err.message,
-                        }),
-                    })
+    <>
+      <Card withBorder>
+        <Group justify="space-between" mb="xs">
+          <Title order={4}>Dépenses prévues</Title>
+          <Group gap="xs">
+            {budget.copyYears.length > 0 && (
+              <Group gap={4} wrap="nowrap">
+                <Select
+                  aria-label="Année à reprendre"
+                  size="xs"
+                  w={90}
+                  data={budget.copyYears.map(String)}
+                  value={from}
+                  onChange={setFrom}
+                  allowDeselect={false}
+                />
+                <Tooltip
+                  label={
+                    dirty
+                      ? 'Enregistre ou annule d’abord tes modifications'
+                      : 'Ajoute les dépenses récurrentes de cette année, sans doublon ni montants réels'
                   }
                 >
-                  Reprendre
-                </Button>
-              </Tooltip>
-            </Group>
-          )}
-          <Button
-            size="compact-sm"
-            variant="light"
-            leftSection={<IconPlus size={14} />}
-            onClick={() =>
-              update([
-                ...rows,
-                {
-                  key: nextKey++,
-                  label: '',
-                  category: '',
-                  rhythm: 'MONTH',
-                  recurring: true,
-                  amounts: Array<number>(12).fill(0),
-                  hasActuals: false,
-                },
-              ])
-            }
-          >
-            Ajouter une dépense
-          </Button>
-        </Group>
-      </Group>
-      <Notes mb="xs">
-        <Note term="Montants">
-          prévus pour chaque mois ; pour une dépense à la semaine, la case contient le montant par semaine.
-        </Note>
-        <Note term="Récurrente">reprise d’une année sur l’autre ; une dépense ponctuelle ne l’est pas.</Note>
-        <Note term="Rythme">ne change plus une fois des montants réels saisis : crée une autre ligne.</Note>
-      </Notes>
-      {rows.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          Aucune dépense prévue pour {year}.
-        </Text>
-      ) : (
-        <Table.ScrollContainer minWidth={1650} maxHeight="calc(100vh - 220px)">
-          <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Dépense</Table.Th>
-                <Table.Th>Catégorie</Table.Th>
-                <Table.Th>Rythme</Table.Th>
-                <Table.Th ta="center">
-                  <Tooltip label="Récurrente : reprise d’une année sur l’autre">
-                    <span>Réc.</span>
-                  </Tooltip>
-                </Table.Th>
-                {SHORT.map((m) => (
-                  <Table.Th key={m} ta="right">
-                    {m}
-                  </Table.Th>
-                ))}
-                <Table.Th ta="right">Année</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {rows.map((r) => (
-                <Table.Tr key={r.key} style={{ verticalAlign: 'top' }}>
-                  <Table.Td>
-                    <TextInput
-                      aria-label="Libellé"
-                      size="xs"
-                      value={r.label}
-                      onChange={(e) => setRow(r.key, { label: e.currentTarget.value })}
-                      error={!r.label.trim()}
-                      maxLength={80}
-                      w={160}
-                    />
-                  </Table.Td>
-                  <Table.Td>
-                    <Autocomplete
-                      aria-label="Catégorie"
-                      size="xs"
-                      data={categories}
-                      value={r.category}
-                      onChange={(v) => setRow(r.key, { category: v })}
-                      error={!r.category.trim()}
-                      maxLength={40}
-                      w={140}
-                    />
-                  </Table.Td>
-                  <Table.Td>
-                    <Tooltip label="Des montants réels sont saisis : le rythme ne change plus" disabled={!r.hasActuals}>
-                      <div>
-                        <Select
-                          aria-label="Rythme"
-                          size="xs"
-                          w={100}
-                          disabled={r.hasActuals}
-                          data={[
-                            { value: 'MONTH', label: 'Mois' },
-                            { value: 'WEEK', label: 'Semaine' },
-                          ]}
-                          value={r.rhythm}
-                          onChange={(v) => v && setRow(r.key, { rhythm: v as BudgetRhythm })}
-                          allowDeselect={false}
-                        />
-                      </div>
-                    </Tooltip>
-                  </Table.Td>
-                  <Table.Td ta="center">
-                    <Checkbox
-                      aria-label="Récurrente"
-                      mt={6}
-                      checked={r.recurring}
-                      onChange={(e) => setRow(r.key, { recurring: e.currentTarget.checked })}
-                      style={{ display: 'inline-block' }}
-                    />
-                  </Table.Td>
-                  {r.amounts.map((a, m) => (
-                    <Table.Td key={m}>
-                      <Cell
-                        label={`${r.label || 'Dépense'}, ${MONTHS[m].toLowerCase()}`}
-                        value={a}
-                        onChange={(v) =>
-                          setRow(r.key, {
-                            amounts: r.amounts.map((x, k) => (k === m ? v : x)),
+                  <Button
+                    size="compact-sm"
+                    variant="default"
+                    disabled={dirty || !from}
+                    loading={copy.isPending}
+                    onClick={() =>
+                      copy.mutate(Number(from), {
+                        onSuccess: (b) => {
+                          reset(b)
+                          notifications.show({
+                            message: b.copied
+                              ? `${b.copied} dépense${b.copied > 1 ? 's' : ''} reprise${b.copied > 1 ? 's' : ''} de ${from}`
+                              : `Rien à reprendre : tout existe déjà`,
                           })
-                        }
+                        },
+                        onError: (err) =>
+                          notifications.show({
+                            color: 'red',
+                            message: err.message,
+                          }),
+                      })
+                    }
+                  >
+                    Reprendre
+                  </Button>
+                </Tooltip>
+              </Group>
+            )}
+            <Button
+              size="compact-sm"
+              variant="default"
+              leftSection={<IconSortAscendingLetters size={14} />}
+              disabled={rows.length < 2 || sorted}
+              onClick={sortByCategory}
+            >
+              Trier par catégorie
+            </Button>
+            <Button
+              size="compact-sm"
+              variant="light"
+              leftSection={<IconPlus size={14} />}
+              onClick={() =>
+                update([
+                  ...rows,
+                  {
+                    key: nextKey++,
+                    label: '',
+                    category: '',
+                    rhythm: 'MONTH',
+                    recurring: true,
+                    amounts: Array<number>(12).fill(0),
+                    hasActuals: false,
+                  },
+                ])
+              }
+            >
+              Ajouter une dépense
+            </Button>
+          </Group>
+        </Group>
+        <Notes mb="xs">
+          <Note term="Montants">
+            prévus pour chaque mois ; pour une dépense à la semaine, la case contient le montant par semaine.
+          </Note>
+          <Note term="Récurrente">reprise d’une année sur l’autre ; une dépense ponctuelle ne l’est pas.</Note>
+          <Note term="Rythme">ne change plus une fois des montants réels saisis : crée une autre ligne.</Note>
+        </Notes>
+        {rows.length === 0 ? (
+          <Text size="sm" c="dimmed">
+            Aucune dépense prévue pour {year}.
+          </Text>
+        ) : (
+          <Table.ScrollContainer minWidth={1650} maxHeight="calc(100vh - 220px)">
+            <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Dépense</Table.Th>
+                  <Table.Th>Catégorie</Table.Th>
+                  <Table.Th>Rythme</Table.Th>
+                  <Table.Th ta="center">
+                    <Tooltip label="Récurrente : reprise d’une année sur l’autre">
+                      <span>Réc.</span>
+                    </Tooltip>
+                  </Table.Th>
+                  {SHORT.map((m) => (
+                    <Table.Th key={m} ta="right">
+                      {m}
+                    </Table.Th>
+                  ))}
+                  <Table.Th ta="right">Année</Table.Th>
+                  <Table.Th />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {rows.map((r) => (
+                  <Table.Tr key={r.key} style={{ verticalAlign: 'top' }}>
+                    <Table.Td>
+                      <TextInput
+                        aria-label="Libellé"
+                        size="xs"
+                        value={r.label}
+                        onChange={(e) => setRow(r.key, { label: e.currentTarget.value })}
+                        error={!r.label.trim()}
+                        maxLength={80}
+                        w={160}
                       />
-                      {r.rhythm === 'WEEK' && a > 0 && (
-                        <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: 'nowrap' }}>
-                          × {mondays(year, m + 1)} = {money(plannedOf(r, year, m))}
-                        </Text>
-                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <Autocomplete
+                        aria-label="Catégorie"
+                        size="xs"
+                        data={categories}
+                        value={r.category}
+                        onChange={(v) => setRow(r.key, { category: v })}
+                        error={!r.category.trim()}
+                        maxLength={40}
+                        w={140}
+                      />
+                    </Table.Td>
+                    <Table.Td>
+                      <Tooltip
+                        label="Des montants réels sont saisis : le rythme ne change plus"
+                        disabled={!r.hasActuals}
+                      >
+                        <div>
+                          <Select
+                            aria-label="Rythme"
+                            size="xs"
+                            w={100}
+                            disabled={r.hasActuals}
+                            data={[
+                              { value: 'MONTH', label: 'Mois' },
+                              { value: 'WEEK', label: 'Semaine' },
+                            ]}
+                            value={r.rhythm}
+                            onChange={(v) => v && setRow(r.key, { rhythm: v as BudgetRhythm })}
+                            allowDeselect={false}
+                          />
+                        </div>
+                      </Tooltip>
+                    </Table.Td>
+                    <Table.Td ta="center">
+                      <Checkbox
+                        aria-label="Récurrente"
+                        mt={6}
+                        checked={r.recurring}
+                        onChange={(e) => setRow(r.key, { recurring: e.currentTarget.checked })}
+                        style={{ display: 'inline-block' }}
+                      />
+                    </Table.Td>
+                    {r.amounts.map((a, m) => (
+                      <Table.Td key={m}>
+                        <Cell
+                          label={`${r.label || 'Dépense'}, ${MONTHS[m].toLowerCase()}`}
+                          value={a}
+                          onChange={(v) =>
+                            setRow(r.key, {
+                              amounts: r.amounts.map((x, k) => (k === m ? v : x)),
+                            })
+                          }
+                        />
+                        {r.rhythm === 'WEEK' && a > 0 && (
+                          <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: 'nowrap' }}>
+                            × {mondays(year, m + 1)} = {money(plannedOf(r, year, m))}
+                          </Text>
+                        )}
+                      </Table.Td>
+                    ))}
+                    <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
+                      {money(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
+                    </Table.Td>
+                    <Table.Td>
+                      <Group gap={2} wrap="nowrap">
+                        <Tooltip label="Recopier le premier montant saisi sur les mois suivants">
+                          <ActionIcon
+                            variant="subtle"
+                            aria-label="Recopier sur les mois suivants"
+                            onClick={() => {
+                              const first = r.amounts.findIndex((x) => x > 0)
+                              if (first < 0) return
+                              setRow(r.key, {
+                                amounts: r.amounts.map((x, k) => (k > first ? r.amounts[first] : x)),
+                              })
+                            }}
+                          >
+                            <IconArrowsRight size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Retirer">
+                          <ActionIcon variant="subtle" color="red" aria-label="Retirer" onClick={() => remove(r)}>
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+              <Table.Tfoot>
+                <Table.Tr fw={700}>
+                  <Table.Td colSpan={4}>Total prévu</Table.Td>
+                  {totals.map((t, m) => (
+                    <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      {money(t)}
                     </Table.Td>
                   ))}
-                  <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
-                    {money(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                    {money(sum(totals))}
                   </Table.Td>
-                  <Table.Td>
-                    <Group gap={2} wrap="nowrap">
-                      <Tooltip label="Recopier le premier montant saisi sur les mois suivants">
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label="Recopier sur les mois suivants"
-                          onClick={() => {
-                            const first = r.amounts.findIndex((x) => x > 0)
-                            if (first < 0) return
-                            setRow(r.key, {
-                              amounts: r.amounts.map((x, k) => (k > first ? r.amounts[first] : x)),
-                            })
-                          }}
-                        >
-                          <IconArrowsRight size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label="Retirer">
-                        <ActionIcon variant="subtle" color="red" aria-label="Retirer" onClick={() => remove(r)}>
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                    </Group>
-                  </Table.Td>
+                  <Table.Td />
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-            <Table.Tfoot>
-              <Table.Tr fw={700}>
-                <Table.Td colSpan={4}>Total prévu</Table.Td>
-                {totals.map((t, m) => (
-                  <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                    {money(t)}
-                  </Table.Td>
-                ))}
-                <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                  {money(sum(totals))}
-                </Table.Td>
-                <Table.Td />
-              </Table.Tr>
-            </Table.Tfoot>
-          </Table>
-        </Table.ScrollContainer>
-      )}
-      <Group justify="flex-end" mt="sm">
-        {dirty && (
-          <Button variant="default" onClick={() => reset(budget)}>
-            Annuler
-          </Button>
+              </Table.Tfoot>
+            </Table>
+          </Table.ScrollContainer>
         )}
-        <Button
-          disabled={!dirty || invalid}
-          loading={save.isPending}
-          onClick={() =>
-            save.mutate(
-              {
-                lines: rows.map(({ key: _k, hasActuals: _h, ...r }) => ({
-                  ...r,
-                  label: r.label.trim(),
-                  category: r.category.trim(),
-                  amounts: r.amounts.map(round2),
-                })),
-                removedIds: removed,
-              },
-              {
-                onSuccess: reset,
-                onError: (err) => notifications.show({ color: 'red', message: err.message }),
-              },
-            )
-          }
-        >
-          Enregistrer
-        </Button>
+        <Group justify="flex-end" mt="sm">
+          {dirty && (
+            <Button variant="default" onClick={() => reset(budget)}>
+              Annuler
+            </Button>
+          )}
+          <Button
+            disabled={!dirty || invalid}
+            loading={save.isPending}
+            onClick={() =>
+              save.mutate(
+                {
+                  lines: rows.map(({ key: _k, hasActuals: _h, ...r }) => ({
+                    ...r,
+                    label: r.label.trim(),
+                    category: r.category.trim(),
+                    amounts: r.amounts.map(round2),
+                  })),
+                  removedIds: removed,
+                },
+                {
+                  onSuccess: reset,
+                  onError: (err) => notifications.show({ color: 'red', message: err.message }),
+                },
+              )
+            }
+          >
+            Enregistrer
+          </Button>
+        </Group>
+      </Card>
+      <CategoryCard rows={rows} year={year} />
+    </>
+  )
+}
+
+/** Répartition des dépenses prévues par catégorie, sur l'année ou un mois (grille en cours). */
+function CategoryCard({ rows, year }: { rows: Row[]; year: number }) {
+  const [period, setPeriod] = useState('year')
+  const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
+  const byCategory = new Map<string, number>()
+  for (const r of rows) {
+    const name = r.category.trim() || 'Sans catégorie'
+    byCategory.set(name, (byCategory.get(name) ?? 0) + sum(months.map((m) => plannedOf(r, year, m))))
+  }
+  const slices = [...byCategory].map(([category, amount]) => ({ category, amount }))
+  return (
+    <Card withBorder>
+      <Group justify="space-between" mb="sm">
+        <Title order={4}>Répartition par catégorie</Title>
+        <Select
+          aria-label="Période"
+          size="xs"
+          w={140}
+          data={[{ value: 'year', label: `Année ${year}` }, ...MONTHS.map((m, i) => ({ value: String(i), label: m }))]}
+          value={period}
+          onChange={(v) => v && setPeriod(v)}
+          allowDeselect={false}
+        />
       </Group>
+      <CategoryDonut slices={slices} total={period === 'year' ? 'Prévu sur l’année' : 'Prévu sur le mois'} />
+      <Notes mt="sm">
+        <Note>Dépenses prévues de la grille, modifications en cours comprises.</Note>
+        <Note term="Autres">au-delà de 7 catégories, les plus petites y sont regroupées.</Note>
+      </Notes>
     </Card>
   )
 }
