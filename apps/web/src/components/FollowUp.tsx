@@ -27,6 +27,7 @@ import type { Day, NoResponseReason, OpportunitySummary } from '../types.ts'
 import { StaleIcon } from './badges.tsx'
 import { ClosePrompt } from './ClosePrompt.tsx'
 import { InteractionForm } from './InteractionForm.tsx'
+import { Note, Notes } from './Notes.tsx'
 
 /**
  * Menu « Reporter » : fixe la date de relance de la piste (elle sort de « à relancer »
@@ -292,10 +293,12 @@ export function FollowUpModal({
 }) {
   return (
     <Modal opened={opportunityId !== null} onClose={onClose} title={`Noter une relance · ${name}`}>
-      <Text size="sm" c="dimmed" mb="sm">
-        Enregistre dans le journal la relance que tu as faite (mail, appel, message…). Rien n'est
-        envoyé : l'échange compte comme un nouveau contact et la piste sort de « À relancer ».
-      </Text>
+      <Notes size="sm" mb="sm">
+        <Note>Enregistre dans le journal la relance que tu as faite (mail, appel, message…).</Note>
+        <Note term="Rien n’est envoyé">
+          l'échange compte comme un nouveau contact et la piste sort de « À relancer ».
+        </Note>
+      </Notes>
       {opportunityId !== null && <FollowUpForm opportunityId={opportunityId} onDone={onClose} />}
     </Modal>
   )

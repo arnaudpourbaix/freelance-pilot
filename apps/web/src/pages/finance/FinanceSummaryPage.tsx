@@ -29,6 +29,7 @@ import {
   type FinanceSummary,
 } from '../../finance.ts'
 import { useGoals } from './goals.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -147,13 +148,16 @@ function CafCard({ s }: { s: FinanceSummary }) {
       {caf.tradeoff && (
         <Tradeoff t={caf.tradeoff} allowanceYear={caf.allowanceYear} tjm={caf.tjm} year={s.year} />
       )}
-      <Text size="xs" c="dimmed" mt="sm">
-        Plafond {caf.ceilingsYear} pour {caf.children} enfants
-        {caf.ceilingsYear < caf.allowanceYear &&
-          ` (dernier connu : celui de ${caf.allowanceYear} sera revalorisé)`}
-        . Second plafond : {euros(caf.tier2)}. Ressources : rémunération et revenus du conjoint,
-        après l’abattement pour frais professionnels.
-      </Text>
+      <Notes mt="sm">
+        <Note term="Plafond">
+          celui de {caf.ceilingsYear} pour {caf.children} enfants
+          {caf.ceilingsYear < caf.allowanceYear && ` (dernier connu : celui de ${caf.allowanceYear} sera revalorisé)`}.
+        </Note>
+        <Note term="Second plafond">{euros(caf.tier2)}.</Note>
+        <Note term="Ressources">
+          rémunération et revenus du conjoint, après l’abattement pour frais professionnels.
+        </Note>
+      </Notes>
     </Card>
   )
 }
@@ -236,13 +240,16 @@ function Tradeoff({
           </>
         )}
       </Text>
-      <Text size="xs" c="dimmed" mt={4}>
-        Revenu du foyer : rémunération + conjoint − impôt {year} + allocations {allowanceYear},
-        perçues deux ans plus tard. Juste au-dessus du plafond, le complément dégressif retire
-        1 € d’allocations par euro de ressources, jusqu’à la moitié du taux plein. Le PER perso
-        baisse l’impôt, pas les ressources retenues par la CAF ; le PER pro, payé par l’EURL,
-        baisse les deux.
-      </Text>
+      <Notes mt={4}>
+        <Note term="Revenu du foyer">
+          rémunération + conjoint − impôt {year} + allocations {allowanceYear}, perçues deux ans plus tard.
+        </Note>
+        <Note term="Juste au-dessus du plafond">
+          le complément dégressif retire 1 € d’allocations par euro de ressources, jusqu’à la moitié du taux plein.
+        </Note>
+        <Note term="PER perso">baisse l’impôt, pas les ressources retenues par la CAF.</Note>
+        <Note term="PER pro">payé par l’EURL, il baisse les deux.</Note>
+      </Notes>
     </>
   )
 }
@@ -722,13 +729,19 @@ export function FinanceSummaryPage({ view }: { view: SummaryView }) {
                 <IncomeCard s={data} />
                 <MonthsCard s={data} />
               </SimpleGrid>
-              <Text size="xs" c="dimmed">
-                Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
-                <Anchor component={Link} to="/finances/calendrier" size="xs">
-                  calendrier
-                </Anchor>
-                . Hors bénéfice laissé dans l’EURL (entreprise), toute la marge est versée en rémunération, sans dividendes.
-              </Text>
+              <Notes>
+                <Note term="Jours prévus">
+                  jours ouvrés des missions, hors congés saisis dans le{' '}
+                  <Anchor component={Link} to="/finances/calendrier" size="xs">
+                    calendrier
+                  </Anchor>
+                  .
+                </Note>
+                <Note term="Marge">
+                  hors bénéfice laissé dans l’EURL (entreprise), toute la marge est versée en rémunération, sans
+                  dividendes.
+                </Note>
+              </Notes>
             </>
           )}
           {view === 'caf' && <CafCard s={data} />}

@@ -38,6 +38,7 @@ import {
   type Projection,
   type StrategyKey,
 } from '../../finance.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 import { useGoals } from './goals.ts'
 import { useYear } from './useYear.ts'
 
@@ -327,11 +328,12 @@ function GoalsCard({
             thousandSeparator=" "
             suffix=" €"
           />
-          <Text size="xs" c="dimmed">
-            sous le plafond, contre une erreur d’estimation (jours, cotisations, charges). Au-delà du
-            plafond, chaque euro de ressources coûte environ 1 € d’allocations.
-          </Text>
+          <Text size="sm">sous le plafond</Text>
         </Group>
+        <Notes ml={32} mt={-4}>
+          <Note term="Marge">contre une erreur d’estimation (jours, cotisations, charges).</Note>
+          <Note term="Au-delà du plafond">chaque euro de ressources coûte environ 1 € d’allocations.</Note>
+        </Notes>
         <Group gap="sm" align="center">
           <Checkbox
             label="Garder une réserve d’intercontrat de"
@@ -372,11 +374,12 @@ function GoalsCard({
           />
           <Text size="sm">par mois pour le foyer</Text>
         </Group>
-        <Text size="xs" c="dimmed" mt={-4}>
-          Revenu net du foyer après impôt, PER et dons, allocations perçues comprises
-          (actuellement {euros(current.monthly)}). Le surplus devient de l’épargne, personnelle ou
-          dans l’EURL : la réserve compte les deux.
-        </Text>
+        <Notes mt={-4}>
+          <Note term="Revenu net du foyer">
+            après impôt, PER et dons, allocations perçues comprises (actuellement {euros(current.monthly)}).
+          </Note>
+          <Note term="Surplus">de l’épargne, personnelle ou dans l’EURL : la réserve compte les deux.</Note>
+        </Notes>
         <Text size="sm" fw={600} mt="xs">
           Hypothèses pour comparer ce que chaque stratégie rapporte au final
         </Text>
@@ -631,19 +634,24 @@ function GoalsCard({
               </Table>
             </>
           )}
-          <Text size="xs" c="dimmed" mt={4}>
-            Sans revenu nécessaire, le revenu net mensuel est tout le disponible. Avec, le surplus
-            est de l’épargne personnelle. La réserve compte cette épargne de l’année et la trésorerie
-            de l’EURL telle que reprise plus tard. Sa durée se calcule sur ce qui manque chaque mois
-            pendant l’intercontrat : {euros(comparison.needMonthly)} nécessaires, moins le salaire du
-            conjoint et les allocations, qui continuent, soit {euros(comparison.reserveGap)} par mois. Valeur finale : ce que le foyer garde une fois
-            tout sorti. C’est la somme du disponible de l’année, des allocations {year + 2}, du PER
-            après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %) et le coût
-            de son blocage ({Math.round(comparison.rates.lock * 100)} %), et de la
-            trésorerie reprise en rémunération (cotisations, puis impôt à{' '}
-            {Math.round(comparison.rates.payout * 100)} %). Les rendements des placements ne sont
-            pas comptés.
-          </Text>
+          <Notes mt={4}>
+            <Note term="Revenu net mensuel">
+              sans revenu nécessaire, c’est tout le disponible. Avec, le surplus est de l’épargne personnelle.
+            </Note>
+            <Note term="Réserve">cette épargne de l’année, plus la trésorerie de l’EURL telle que reprise plus tard.</Note>
+            <Note term="Durée de la réserve">
+              calculée sur ce qui manque chaque mois pendant l’intercontrat : {euros(comparison.needMonthly)}{' '}
+              nécessaires, moins le salaire du conjoint et les allocations, qui continuent, soit{' '}
+              {euros(comparison.reserveGap)} par mois.
+            </Note>
+            <Note term="Valeur finale">
+              ce que le foyer garde une fois tout sorti. C’est la somme du disponible de l’année, des allocations{' '}
+              {year + 2}, du PER après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %) et le coût
+              de son blocage ({Math.round(comparison.rates.lock * 100)} %), et de la trésorerie reprise en
+              rémunération (cotisations, puis impôt à {Math.round(comparison.rates.payout * 100)} %).
+            </Note>
+            <Note>Les rendements des placements ne sont pas comptés.</Note>
+          </Notes>
         </>
       )}
     </Card>
@@ -841,11 +849,15 @@ export function OptimizationPage() {
         <Title order={2}>Optimisation {year}</Title>
         {sim.isFetching && <Loader size="sm" />}
       </Group>
-      <Text c="dimmed" size="sm">
-        Simule les leviers qui réduisent l’impôt sur les revenus {year} (avis d’impôt {year + 1}) et
-        leur effet sur les allocations familiales de {b.allowanceYear}. « Actuel » : le foyer {year}{' '}
-        tel que saisi, pour {euros(b.revenue)} de chiffre d’affaires.
-      </Text>
+      <Notes size="sm">
+        <Note>
+          Simule les leviers qui réduisent l’impôt sur les revenus {year} (avis d’impôt {year + 1}) et leur effet sur
+          les allocations familiales de {b.allowanceYear}.
+        </Note>
+        <Note term="Actuel">
+          le foyer {year} tel que saisi, pour {euros(b.revenue)} de chiffre d’affaires.
+        </Note>
+      </Notes>
       <GoalsCard
         year={year}
         eurl={b.eurl}
@@ -891,21 +903,24 @@ export function OptimizationPage() {
                   onChange={(perPartner) => set({ perPartner })}
                 />
               </SimpleGrid>
-              <Text size="xs" c="dimmed" mt={4}>
-                Déduit du revenu imposable : l’économie vaut ta tranche marginale. Bloqué jusqu’à la
-                retraite (sauf achat de la résidence principale), imposé à la sortie.{' '}
+              <Notes mt={4}>
+                <Note term="Déduit du revenu imposable">l’économie vaut ta tranche marginale.</Note>
+                <Note term="Bloqué">jusqu’à la retraite (sauf achat de la résidence principale), imposé à la sortie.</Note>
                 {b.eurl && sc.companyPerCeiling !== null ? (
                   <>
-                    Le PER pro, payé par l’EURL, est pris sur ta rémunération : il baisse aussi les
-                    ressources CAF, dans le plafond du gérant (154 bis) : {euros(sc.companyPerCeiling)}.
-                    Les PER perso n’ont pas d’effet sur la CAF ; plafond de l’avis :{' '}
+                    <Note term="PER pro">
+                      payé par l’EURL, pris sur ta rémunération : il baisse aussi les ressources CAF, dans le plafond du
+                      gérant (154 bis) : {euros(sc.companyPerCeiling)}.
+                    </Note>
+                    <Note term="PER perso">sans effet sur la CAF.</Note>
                   </>
                 ) : (
-                  <>Sans effet sur les ressources CAF. </>
+                  <Note term="CAF">sans effet sur les ressources.</Note>
                 )}
+                <Note term="Plafond de l’avis">
                 {b.perCeiling === null ? (
                   <>
-                    Plafond inconnu : saisis-le dans le{' '}
+                    inconnu : saisis-le dans le{' '}
                     <Anchor component={Link} to="/finances/parametres" size="xs">
                       foyer
                     </Anchor>{' '}
@@ -913,7 +928,7 @@ export function OptimizationPage() {
                   </>
                 ) : b.perCeilingEstimate ? (
                   <>
-                    Plafond <b>estimé</b> : {euros(b.perCeilingEstimate.total)}, soit{' '}
+                    <b>estimé</b> : {euros(b.perCeilingEstimate.total)}, soit{' '}
                     {b.perCeilingEstimate.carryKnown
                       ? `${euros(b.perCeilingEstimate.carry)} de reste du plafond ${b.perCeilingEstimate.fromYear} non versé, plus `
                       : `(plafond ${b.perCeilingEstimate.fromYear} non saisi, son reste n’est pas compté) `}
@@ -925,9 +940,10 @@ export function OptimizationPage() {
                     dès qu’il arrive.
                   </>
                 ) : (
-                  <>Plafond disponible du foyer : {euros(b.perCeiling)}.</>
+                  <>disponible pour le foyer : {euros(b.perCeiling)}.</>
                 )}
-              </Text>
+                </Note>
+              </Notes>
               {sc.perOverCeiling > 0 && (
                 <Alert color="orange" mt="xs" p="xs">
                   {euros(sc.perOverCeiling)} au-delà du plafond : non déductibles.
@@ -958,13 +974,17 @@ export function OptimizationPage() {
                     {euros(toCeiling)} de plus)
                   </Button>
                 )}
-                <Text size="xs" c="dimmed" mt={4}>
-                  Ni cotisations ni impôt sur le revenu, mais 15 % d’IS (25 % au-delà de 42 500 €),
-                  et des ressources CAF en baisse. L’argent reste dans la société : le sortir plus tard
-                  en dividendes coûte des cotisations (au-delà de 10 % du capital et du compte
-                  courant) puis 31,4 % de prélèvements. Moins de rémunération, c’est aussi moins de
-                  droits à la retraite.
-                </Text>
+                <Notes mt={4}>
+                  <Note term="Coût">
+                    ni cotisations ni impôt sur le revenu, mais 15 % d’IS (25 % au-delà de 42 500 €), et des ressources
+                    CAF en baisse.
+                  </Note>
+                  <Note term="Plus tard">
+                    l’argent reste dans la société : le sortir en dividendes coûte des cotisations (au-delà de 10 % du
+                    capital et du compte courant) puis 31,4 % de prélèvements.
+                  </Note>
+                  <Note term="Retraite">moins de rémunération, c’est aussi moins de droits.</Note>
+                </Notes>
               </div>
             )}
 
@@ -984,11 +1004,13 @@ export function OptimizationPage() {
                   onChange={(donationsAid) => set({ donationsAid })}
                 />
               </SimpleGrid>
-              <Text size="xs" c="dimmed" mt={4}>
-                Réduction d’impôt de 75 % jusqu’à 1 000 € pour l’aide aux personnes en difficulté
-                (repas, logement, soins), puis 66 % dans la limite de 20 % du revenu imposable.
-                Réduction : {euros(sc.breaks.donations)}.
-              </Text>
+              <Notes mt={4}>
+                <Note term="Aide aux personnes en difficulté">
+                  (repas, logement, soins) réduction d’impôt de 75 % jusqu’à 1 000 €, puis 66 %.
+                </Note>
+                <Note term="Plafond">66 % dans la limite de 20 % du revenu imposable.</Note>
+                <Note term="Réduction">{euros(sc.breaks.donations)}.</Note>
+              </Notes>
             </div>
 
             <div>

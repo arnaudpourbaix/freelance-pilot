@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { useCaptureCounts } from '../captures.ts'
 import { useMe } from '../auth.ts'
 import { useUpdateItinerary } from '../maps.ts'
+import { Note, Notes } from './Notes.tsx'
 
 /**
  * Adresse de départ des itinéraires vers le lieu des pistes, et tri d'office des
@@ -39,10 +40,13 @@ export function HomeAddressCard() {
   return (
     <Card withBorder>
       <Title order={4}>Itinéraires et tri des repérages</Title>
-      <Text size="sm" c="dimmed" mb="sm">
-        Point de départ des itinéraires en transports en commun (train, métro, bus) proposés à côté
-        du lieu d'une piste. Vide : Google Maps part de ta position.
-      </Text>
+      <Notes size="sm" mb="sm">
+        <Note>
+          Point de départ des itinéraires en transports en commun (train, métro, bus) proposés à côté du lieu d'une
+          piste.
+        </Note>
+        <Note term="Vide">Google Maps part de ta position.</Note>
+      </Notes>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -100,15 +104,25 @@ export function HomeAddressCard() {
           </Button>
         </Group>
       </form>
-      <Text size="xs" c="dimmed" mt="xs">
-        Trajet maximum : un repérage dont le lieu est plus loin de l'adresse de départ, en
-        transports en commun un matin de semaine, est écarté d'office (sauf full remote ou ajouté
-        avec le bouton de l'extension). Vide : aucun tri.
-      </Text>
+      <Notes mt="xs">
+        <Note term="Trajet maximum">
+          un repérage dont le lieu est plus loin de l'adresse de départ, en transports en commun un matin de
+          semaine, est écarté d'office (sauf full remote ou ajouté avec le bouton de l'extension).
+        </Note>
+        <Note term="Vide">aucun tri.</Note>
+      </Notes>
       <Switch
         mt="md"
         label="Écarter les offres sans télétravail"
-        description="Une offre qui exclut le télétravail (100 % sur site, « pas de télétravail ») est écartée d'office, sauf ajoutée avec le bouton de l'extension. Télétravail non précisé : gardée."
+        description={
+          <Notes inline>
+            <Note>
+              Une offre qui exclut le télétravail (100 % sur site, « pas de télétravail ») est écartée d'office, sauf
+              ajoutée avec le bouton de l'extension.
+            </Note>
+            <Note term="Télétravail non précisé">gardée.</Note>
+          </Notes>
+        }
         checked={me?.requireRemote ?? false}
         disabled={update.isPending}
         onChange={(e) =>
@@ -121,7 +135,13 @@ export function HomeAddressCard() {
       <TagsInput
         mt="md"
         label="Mots exclus"
-        description="Une offre qui exige l'un de ces mots ou expressions (dans l'intitulé, la société ou le texte) est écartée d'office, sauf ajoutée avec le bouton de l'extension. Une mention optionnelle (« c'est un plus », « nice to have », « e.g. ») ne compte pas. Casse et accents ignorés, mots entiers."
+        description={
+          <Notes inline>
+            <Note>Une offre qui exige l'un de ces mots ou expressions (dans l'intitulé, la société ou le texte) est écartée d'office, sauf ajoutée avec le bouton de l'extension.</Note>
+            <Note term="Mention optionnelle">ne compte pas (« c'est un plus », « nice to have », « e.g. »).</Note>
+            <Note term="Comparaison">casse et accents ignorés, mots entiers.</Note>
+          </Notes>
+        }
         placeholder="ex. React, PHP, alternance"
         clearable
         splitChars={[',', ';']}

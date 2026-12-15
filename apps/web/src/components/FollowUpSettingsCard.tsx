@@ -1,8 +1,9 @@
-import { Button, Card, Group, NumberInput, Stack, Text, Title } from '@mantine/core'
+import { Button, Card, Group, NumberInput, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useSilenceDays, useStaleDays, useUpdateFollowUpSettings } from '../followUp.ts'
+import { Note, Notes } from './Notes.tsx'
 
 const STALE = { min: 1, max: 90 }
 const SILENCE = { min: 7, max: 180 }
@@ -26,16 +27,16 @@ export function FollowUpSettingsCard() {
   return (
     <Card withBorder>
       <Title order={4}>Relances</Title>
-      <Stack gap={4} mb="sm">
-        <Text size="sm" c="dimmed">
-          Une piste active est « à relancer » quand son dernier échange (réponse ou relance) ou
-          entretien date de plus que le délai de relance, sauf date de relance fixée sur la piste.
-        </Text>
-        <Text size="sm" c="dimmed">
-          Sans aucune réponse depuis le délai de silence malgré au moins une relance, la piste passe
-          « sans réponse » sur le tableau de bord et sa clôture est proposée.
-        </Text>
-      </Stack>
+      <Notes size="sm" mb="sm">
+        <Note term="À relancer">
+          une piste active dont le dernier échange (réponse ou relance) ou entretien date de plus que le délai de
+          relance, sauf date de relance fixée sur la piste.
+        </Note>
+        <Note term="Sans réponse">
+          aucune réponse depuis le délai de silence malgré au moins une relance : la piste passe ainsi sur le
+          tableau de bord et sa clôture est proposée.
+        </Note>
+      </Notes>
       <form
         onSubmit={(e) => {
           e.preventDefault()

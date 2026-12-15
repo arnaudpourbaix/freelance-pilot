@@ -26,6 +26,7 @@ import {
   type CalendarDay,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 
 const WEEKDAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
 
@@ -70,15 +71,17 @@ export function FinanceCalendarPage() {
           </Text>
         )}
       </Group>
-      <Text size="sm" c="dimmed">
-        Les jours ouvrés des{' '}
-        <Anchor component={Link} to="/finances/missions" size="sm">
-          missions
-        </Anchor>{' '}
-        comptent comme travaillés. Chaque clic sur un jour de mission le fait passer de travaillé à
-        congé, puis à demi-journée, puis de nouveau à travaillé. Week-ends et fériés ne se
-        travaillent pas ; le lundi de Pentecôte est un jour ouvré.
-      </Text>
+      <Notes size="sm">
+        <Note>
+          Les jours ouvrés des{' '}
+          <Anchor component={Link} to="/finances/missions" size="sm">
+            missions
+          </Anchor>{' '}
+          comptent comme travaillés.
+        </Note>
+        <Note term="Clic sur un jour de mission">travaillé, puis congé, puis demi-journée, puis de nouveau travaillé.</Note>
+        <Note term="Week-ends et fériés">ne se travaillent pas ; le lundi de Pentecôte est un jour ouvré.</Note>
+      </Notes>
       {!missions.length && (
         <Alert color="blue">
           Aucune mission : ajoute-en une pour remplir le calendrier.{' '}

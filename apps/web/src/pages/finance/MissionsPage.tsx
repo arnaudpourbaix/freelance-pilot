@@ -28,6 +28,7 @@ import { CompanySelect } from '../../components/CompanySelect.tsx'
 import { formatDay, today } from '../../format.ts'
 import { euros, useFinanceMutations, useMissions, type Mission } from '../../finance.ts'
 import { useYear } from './useYear.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 
 function MissionModal({
   mission,
@@ -194,11 +195,13 @@ export function MissionsPage() {
       ) : isError ? (
         <Alert color="red">{error.message}</Alert>
       ) : !shown.length ? (
-        <Text c="dimmed">
-          Aucune mission en {year}
-          {missions.length > 0 && ' (les autres années se choisissent dans le menu)'}. Une mission donne le TJM des jours travaillés et l’en-tête du compte
-          rendu d’activité.
-        </Text>
+        <Notes size="md">
+          <Note>
+            Aucune mission en {year}
+            {missions.length > 0 && ' (les autres années se choisissent dans le menu)'}.
+          </Note>
+          <Note>Une mission donne le TJM des jours travaillés et l’en-tête du compte rendu d’activité.</Note>
+        </Notes>
       ) : (
         <Stack gap="sm">
           {shown.map((m) => {

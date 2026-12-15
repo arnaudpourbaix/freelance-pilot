@@ -30,6 +30,7 @@ import {
   type ParameterInfo,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 
 const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
@@ -162,11 +163,13 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
           </Button>
         </Group>
       </Group>
-      <Text size="sm" c="dimmed" mb="xs">
-        Montants HT payés par l’EURL, mois par mois (sa part seulement pour une charge partagée).
-        La Trésorerie les prend tels quels ; la synthèse et l’IS, leur total sur l’année. Seules
-        les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
-      </Text>
+      <Notes size="sm" mb="xs">
+        <Note term="Montants">HT, payés par l’EURL, mois par mois (sa part seulement pour une charge partagée).</Note>
+        <Note term="Utilisés">tels quels par la Trésorerie ; leur total sur l’année par la synthèse et l’IS.</Note>
+        <Note term="Récurrentes">
+          seules les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
+        </Note>
+      </Notes>
       <LockNote open={open} year={year} />
       {hadLocked && (
         <Alert color="orange" mb="xs">
@@ -333,7 +336,18 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
         <Stack gap="xs">
           <Switch
             label="Saisir les prélèvements de l’année"
-            description="Montants réellement prélevés, ou annoncés par l’échéancier : provisionnels, puis régularisation (en général de juillet à septembre). Ils remplacent les cotisations lissées dans la Trésorerie ; l’écart avec les cotisations dues sur ta rémunération est régularisé l’année suivante."
+            description={
+              <Notes inline>
+                <Note term="Montants">
+                  réellement prélevés, ou annoncés par l’échéancier : provisionnels, puis régularisation (en général
+                  de juillet à septembre).
+                </Note>
+                <Note term="Trésorerie">ils y remplacent les cotisations lissées.</Note>
+                <Note term="Écart">
+                  avec les cotisations dues sur ta rémunération, il est régularisé l’année suivante.
+                </Note>
+              </Notes>
+            }
             checked={debits !== null}
             onChange={(e) => update(e.currentTarget.checked ? Array(12).fill(0) : null)}
           />
@@ -423,12 +437,12 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
         </Text>
       ) : (
         <Stack gap="xs">
-          <Text size="sm" c="dimmed">
-            Virements réels de l’EURL vers ton compte personnel. Un mois rempli remplace le calcul
-            de la Trésorerie (en bleu) ; un mois vide reste calculé (réserve, minimum, rattrapage).
-            Ce qui manque sur la rémunération {year} est versé l’année suivante ; mets 0 pour un
-            mois sans versement.
-          </Text>
+          <Notes size="sm">
+            <Note>Virements réels de l’EURL vers ton compte personnel.</Note>
+            <Note term="Mois rempli">remplace le calcul de la Trésorerie (en bleu) ; mets 0 pour un mois sans versement.</Note>
+            <Note term="Mois vide">reste calculé (réserve, minimum, rattrapage).</Note>
+            <Note term="Reste dû">ce qui manque sur la rémunération {year} est versé l’année suivante.</Note>
+          </Notes>
           <Table.ScrollContainer minWidth={1100}>
             <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
               <Table.Thead>

@@ -17,6 +17,7 @@ import { IconCheck, IconCopy, IconKey, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useApiTokenMutations, useApiTokens, type ApiToken } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
+import { Note, Notes } from './Notes.tsx'
 
 const lastUse = (t: ApiToken) =>
   t.lastUsedAt ? `utilisé le ${formatDay(localDay(t.lastUsedAt))}` : 'jamais utilisé'
@@ -42,10 +43,10 @@ export function ExtensionTokensCard() {
   return (
     <Card withBorder>
       <Title order={4}>Extension navigateur</Title>
-      <Text size="sm" c="dimmed" mb="sm">
-        Jetons d'accès de l'extension Chrome qui repère les missions dans ton fil LinkedIn. Un
-        jeton ne sert qu'à envoyer des repérages : il ne donne pas accès à tes pistes.
-      </Text>
+      <Notes size="sm" mb="sm">
+        <Note>Jetons d'accès de l'extension Chrome qui repère les missions dans ton fil LinkedIn.</Note>
+        <Note term="Un jeton">ne sert qu'à envoyer des repérages : il ne donne pas accès à tes pistes.</Note>
+      </Notes>
 
       {created && (
         <Alert

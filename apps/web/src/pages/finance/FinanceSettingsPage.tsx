@@ -43,6 +43,7 @@ import {
   type SocialValue,
   type TaxValue,
 } from '../../finance.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 import { useYear } from './useYear.ts'
 
 /** Simulateur officiel de revenus du dirigeant d'EURL (cotisations de l'année). */
@@ -67,7 +68,7 @@ function Amount(props: {
   label: ReactNode
   value: number
   onChange: (v: number) => void
-  description?: string
+  description?: ReactNode
 }) {
   return (
     <NumberInput
@@ -367,24 +368,24 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
         value={value.rate}
         onChange={(rate) => onChange({ ...value, rate })}
       />
-      <Text size="sm" c="dimmed" component="div">
-        Pour le calculer, deux montants suffisent : cotisations sociales et rémunération nette du
-        gérant.
-        <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
-          <li>
+      <Notes size="sm">
+        <Note>Pour le calculer, deux montants suffisent : cotisations sociales et rémunération nette du gérant.</Note>
+        <Note
+          term={
             <Anchor href={URSSAF_EURL_SIMULATOR} target="_blank" rel="noopener noreferrer" size="sm">
               Simulateur URSSAF pour dirigeant d’EURL
-            </Anchor>{' '}
-            (gratuit, sans compte) : choisir « Impôt sur les sociétés », saisir une rémunération
-            nette proche de celle prévue (le taux varie un peu avec le revenu), puis reporter les
-            cotisations et la rémunération nette ci-dessous.
-          </li>
-          <li>
-            Ou les comptes de l’exercice clôturé (expert-comptable) : rémunération du gérant
-            (compte 644) et ses cotisations sociales personnelles (compte 646).
-          </li>
-        </ul>
-      </Text>
+            </Anchor>
+          }
+        >
+          gratuit, sans compte. Choisir « Impôt sur les sociétés », saisir une rémunération nette proche de celle
+          prévue (le taux varie un peu avec le revenu), puis reporter les cotisations et la rémunération nette
+          ci-dessous.
+        </Note>
+        <Note term="Ou les comptes de l’exercice clôturé">
+          (expert-comptable) : rémunération du gérant (compte 644) et ses cotisations sociales personnelles (compte
+          646).
+        </Note>
+      </Notes>
       <Group align="flex-end" gap="xs">
         <NumberInput
           label="Cotisations"
@@ -915,11 +916,13 @@ function ParameterCard({
             />
           )}
         </Group>
-        <Text size="xs" c="dimmed">
-          En {year}, tu étais en entreprise individuelle (statut du foyer) : ton bénéfice déclaré
-          remplace la rémunération calculée, cette valeur ne sert pas.
-          {own && ' Celle saisie peut être supprimée.'}
-        </Text>
+        <Notes>
+          <Note>
+            En {year}, tu étais en entreprise individuelle (statut du foyer) : ton bénéfice déclaré remplace la
+            rémunération calculée, cette valeur ne sert pas.
+          </Note>
+          {own && <Note>Celle saisie peut être supprimée.</Note>}
+        </Notes>
       </Card>
     )
   }
@@ -1007,7 +1010,12 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
         </SimpleGrid>
         <Amount
           label="Salaire net imposable annuel du conjoint"
-          description="Cumul « net imposable » de la fiche de paie de décembre (ou salaires préremplis de la déclaration de revenus). Ni le brut, ni le net à payer ; l’abattement pour frais professionnels est appliqué par l’application."
+          description={
+            <Notes inline>
+              <Note>Cumul « net imposable » de la fiche de paie de décembre (ou salaires préremplis de la déclaration de revenus).</Note>
+              <Note term="Ni le brut, ni le net à payer">l’abattement pour frais professionnels est appliqué par l’application.</Note>
+            </Notes>
+          }
           value={h.partnerIncome}
           onChange={(partnerIncome) => set({ partnerIncome })}
         />
@@ -1024,14 +1032,18 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
               onChange={(perPartner) => set({ perPartner })}
             />
           </SimpleGrid>
-          <Text size="xs" c="dimmed" mt={4}>
-            Versements PER déductibles du revenu imposable. Sur l’avis d’impôt{' '}
-            <b>{h.year + 1}</b> (revenus {h.year}), prends le <b>montant retenu</b>, pas le montant déclaré : la
-            déduction est plafonnée pour chaque déclarant, et seul le montant retenu est retiré du
-            revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
-            « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF. Le
-            PER pro payé par l’EURL se saisit avec l’entreprise.
-          </Text>
+          <Notes mt={4}>
+            <Note>Versements PER déductibles du revenu imposable.</Note>
+            <Note term={`Avis d’impôt ${h.year + 1} (revenus ${h.year})`}>
+              prends le <b>montant retenu</b>, pas le montant déclaré : la déduction est plafonnée pour chaque
+              déclarant, et seul le montant retenu est retiré du revenu imposable.
+            </Note>
+            <Note term="Année en cours">
+              mets les versements prévus, dans la limite du « plafond épargne retraite » indiqué sur l’avis.
+            </Note>
+            <Note term="CAF">sans effet sur les ressources.</Note>
+            <Note term="PER pro">payé par l’EURL, il se saisit avec l’entreprise.</Note>
+          </Notes>
         </div>
         <div>
           <SimpleGrid cols={2}>
@@ -1054,23 +1066,35 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
               suffix=" €"
             />
           </SimpleGrid>
-          <Text size="xs" c="dimmed" mt={4}>
-            Avis d’impôt {h.year} (revenus {h.year - 1}), cadre « plafond épargne retraite » :
-            dernière ligne, « Plafond pour les cotisations versées en {h.year} », colonnes Déclar. 1
-            et Déclar. 2. Les lignes « après mutualisation » portent sur l’année précédente. Avec la
-            mutualisation (case 6QR), le foyer peut déduire jusqu’à la somme des deux. Vides :
-            inconnus, la page Optimisation ne contrôle pas le plafond.
-          </Text>
+          <Notes mt={4}>
+            <Note term={`Avis d’impôt ${h.year} (revenus ${h.year - 1})`}>
+              cadre « plafond épargne retraite », dernière ligne, « Plafond pour les cotisations versées en {h.year} »,
+              colonnes Déclar. 1 et Déclar. 2.
+            </Note>
+            <Note term="« Après mutualisation »">ces lignes portent sur l’année précédente.</Note>
+            <Note term="Mutualisation (case 6QR)">le foyer peut déduire jusqu’à la somme des deux.</Note>
+            <Note term="Vides">inconnus, la page Optimisation ne contrôle pas le plafond.</Note>
+          </Notes>
         </div>
         <Amount
           label="Réductions et crédits d’impôt"
-          description={`Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis ${h.year + 1}, ou estimation. Retirés de l’impôt après décote, sans le rendre négatif.`}
+          description={
+            <Notes inline>
+              <Note>Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis {h.year + 1}, ou estimation.</Note>
+              <Note term="Calcul">retirés de l’impôt après décote, sans le rendre négatif.</Note>
+            </Notes>
+          }
           value={h.taxReductions}
           onChange={(taxReductions) => set({ taxReductions })}
         />
         <Amount
           label="Épargne programmée, par mois"
-          description="Versements automatiques chaque mois sur tes assurances vie (tous contrats), hors PER perso, déjà saisi au-dessus. Le reste va sur les livrets : voir « Côté foyer » dans la Trésorerie."
+          description={
+            <Notes inline>
+              <Note>Versements automatiques chaque mois sur tes assurances vie (tous contrats), hors PER perso, déjà saisi au-dessus.</Note>
+              <Note term="Le reste">va sur les livrets : voir « Côté foyer » dans la Trésorerie, et le Budget.</Note>
+            </Notes>
+          }
           value={h.scheduledSavings}
           onChange={(scheduledSavings) => set({ scheduledSavings })}
         />
@@ -1180,7 +1204,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
 /** Montant en euros, vide autorisé (null : inconnu), éventuellement négatif. */
 function Euros(props: {
   label: string
-  description?: string
+  description?: ReactNode
   value: number | null
   onChange: (v: number | null) => void
   negative?: boolean
@@ -1225,7 +1249,12 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
         {h.selfEmployedIncome !== null && (
           <Amount
             label="Ton bénéfice imposable"
-            description={`Montant retenu sur l’avis d’impôt ${h.year + 1} (revenus ${h.year}), ou bénéfice déclaré. Sans abattement de 10 % ; il remplace la rémunération calculée d’après le calendrier, pour l’impôt et la CAF.`}
+            description={
+              <Notes inline>
+                <Note>Montant retenu sur l’avis d’impôt {h.year + 1} (revenus {h.year}), ou bénéfice déclaré, sans abattement de 10 %.</Note>
+                <Note term="Effet">il remplace la rémunération calculée d’après le calendrier, pour l’impôt et la CAF.</Note>
+              </Notes>
+            }
             value={h.selfEmployedIncome}
             onChange={(selfEmployedIncome) => set({ selfEmployedIncome })}
           />
@@ -1234,13 +1263,25 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
           <>
             <Amount
               label="PER pro payé par l’EURL"
-              description="Contrat au nom de la société, cotisations comptabilisées par l’expert-comptable : prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF. Plafond propre, calculé sur ta rémunération ; ton PER perso reste dans le foyer."
+              description={
+                <Notes inline>
+                  <Note>Contrat au nom de la société, cotisations comptabilisées par l’expert-comptable.</Note>
+                  <Note term="Effet">prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF.</Note>
+                  <Note term="Plafond">propre, calculé sur ta rémunération ; ton PER perso reste dans le foyer.</Note>
+                </Notes>
+              }
               value={h.perCompany}
               onChange={(perCompany) => set({ perCompany })}
             />
             <Amount
               label="Bénéfice laissé dans l’EURL"
-              description="Part de la marge non versée en rémunération (bénéfice avant IS) : ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €). 0 : toute la marge est versée, IS nul."
+              description={
+                <Notes inline>
+                  <Note>Part de la marge non versée en rémunération (bénéfice avant IS).</Note>
+                  <Note term="Coût">ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €).</Note>
+                  <Note term="0">toute la marge est versée, IS nul.</Note>
+                </Notes>
+              }
               value={h.retainedProfit}
               onChange={(retainedProfit) => set({ retainedProfit })}
             />
@@ -1257,7 +1298,12 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
             />
             <Euros
               label={h.accountOpenMonth ? 'Solde du compte à son ouverture' : 'Solde du compte de l’EURL au 1er janvier'}
-              description="Point de départ de la page Trésorerie (capital déposé, la première année). Vide : repris du 31 décembre de l’année précédente, si elle est simulée ; à saisir en cas d’écart avec le relevé."
+              description={
+                <Notes inline>
+                  <Note>Point de départ de la page Trésorerie (capital déposé, la première année).</Note>
+                  <Note term="Vide">repris du 31 décembre de l’année précédente, si elle est simulée ; à saisir en cas d’écart avec le relevé.</Note>
+                </Notes>
+              }
               value={h.openingCash}
               onChange={(openingCash) => set({ openingCash })}
               negative
@@ -1388,12 +1434,14 @@ export function FinanceSettingsPage() {
   return (
     <Stack>
       <Title order={2}>Paramètres {year}</Title>
-      <Text size="sm" c="dimmed">
-        Valeurs de l’année choisie dans le menu. Une valeur non saisie n’est pas reprise d’une
-        autre année, sauf un barème officiel (impôt, CAF) pas encore publié : le dernier connu
-        sert alors de provisoire (« Reprise de … »). Une notification rappelle chaque valeur à
-        saisir.
-      </Text>
+      <Notes size="sm">
+        <Note>Valeurs de l’année choisie dans le menu.</Note>
+        <Note term="Valeur non saisie">
+          pas reprise d’une autre année, sauf un barème officiel (impôt, CAF) pas encore publié : le dernier connu
+          sert alors de provisoire (« Reprise de … »).
+        </Note>
+        <Note term="Rappel">une notification rappelle chaque valeur à saisir.</Note>
+      </Notes>
       {isPending ? (
         <Center p="xl">
           <Loader />
