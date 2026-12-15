@@ -384,8 +384,11 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 - **Rentrées du mois** : la rémunération versée ce mois-là (Trésorerie, reste de l'année
   précédente compris) + salaire du conjoint et allocations, lissés sur 12 mois, − impôt sur le
   revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
+- **Écart au nécessaire** : revenu nécessaire pour vivre (Optimisation) − dépenses estimées, et
+  son cumul depuis janvier ; positif, le foyer dépense moins que prévu.
 - **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
   perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
+  C'est ce qui va sur les livrets, ou y est pris.
 
 Deux vues :
 
