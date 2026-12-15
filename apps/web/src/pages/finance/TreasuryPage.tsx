@@ -22,7 +22,9 @@ import {
   type CashFlow,
   type CashMonth,
 } from '../../finance.ts'
+import { Note, Notes } from '../../components/Notes.tsx'
 import { useGoals } from './goals.ts'
+import { householdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
 
 const toParameters = (
@@ -122,11 +124,15 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           avec l’entreprise {c.year} dans les {toParameters}.
         </Alert>
       )}
-      <Text size="sm" c="dimmed">
-        Réserve de sécurité : <b>{euros(c.floor)}</b> gardés sur le compte ; rémunération minimale :{' '}
-        {c.minPay > 0 ? <b>{euros(c.minPay)} par mois</b> : 'aucune'}, quitte à puiser dans la
-        réserve. À régler avec l’entreprise {c.year}, dans les {toParameters}.
-      </Text>
+      <Notes size="sm">
+        <Note term="Réserve de sécurité">{euros(c.floor)} gardés sur le compte.</Note>
+        <Note term="Rémunération minimale">
+          {c.minPay > 0 ? `${euros(c.minPay)} par mois, quitte à puiser dans la réserve.` : 'aucune.'}
+        </Note>
+        <Note>
+          À régler avec l’entreprise {c.year}, dans les {toParameters}.
+        </Note>
+      </Notes>
       <SimpleGrid cols={{ base: 2, md: 4 }}>
         <Stat
           label={c.accountOpenMonth ? `À l’ouverture (${MONTHS[c.accountOpenMonth - 1].toLowerCase()})` : 'Au 1er janvier'}
@@ -272,44 +278,60 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           </Table>
         </Table.ScrollContainer>
       </Card>
-      <Stack gap={4}>
-        <Text size="xs" c="dimmed">
-          Encaissé : le travail du mois est facturé le 1er du mois suivant, puis payé un mois plus
-          tard par tranche de 30 jours du délai de la{' '}
+      <Notes>
+        <Note term="Encaissé">
+          le travail du mois est facturé le 1er du mois suivant, puis payé un mois plus tard par tranche de 30 jours
+          du délai de la{' '}
           <Anchor component={Link} to="/finances/missions" size="xs">
             mission
-          </Anchor>{' '}
-          : à 30 jours, le travail de janvier est encaissé en mars, celui de décembre {c.year - 1} en
-          février. Montants HT, hors TVA.
-          {c.previousSelfEmployed &&
-            ` ${c.year - 1} était en entreprise individuelle : son travail, payé début ${c.year}, revient à l’EI, pas à l’EURL.`}
-        </Text>
-        <Text size="xs" c="dimmed">
-          Charges : les montants mois par mois de la page{' '}
+          </Anchor>
+          . À 30 jours, le travail de janvier est encaissé en mars, celui de décembre {c.year - 1} en février.
+          Montants HT, hors TVA.
+        </Note>
+        {c.previousSelfEmployed && (
+          <Note>
+            {c.year - 1} était en entreprise individuelle : son travail, payé début {c.year}, revient à l’EI, pas à
+            l’EURL.
+          </Note>
+        )}
+        <Note term="Charges">
+          les montants mois par mois de la page{' '}
           <Anchor component={Link} to="/finances/charges" size="xs">
             Charges et cotisations
           </Anchor>
-          ; une charge saisie à l’année est répartie par douzièmes, sauf celles payées un mois donné
+          . Une charge saisie à l’année est répartie par douzièmes, sauf celles payées un mois donné
           {dated.length > 0 &&
             ` (${dated.map((x) => `${x.label} en ${MONTHS[x.month! - 1].toLowerCase()}`).join(', ')})`}
-          . Cotisations : les prélèvements URSSAF saisis avec le taux de l’année, sinon les
-          cotisations de l’année lissées. Rémunération : le montant de l’année, lissé, sauf la
-          rémunération ajustée par la réserve : un mois où le compte passerait dessous, elle est
-          réduite d’autant (en orange), puis rattrapée (en vert) sur ce qui reste une fois couverts les mois
-          suivants jusqu’en décembre (rémunération du mois, régularisation URSSAF, IS, charges) ; pour
-          verser le minimum, la réserve peut être entamée, jamais le compte mis sous zéro. Le
-          total de l’année ne change pas. Ce qui n’est pas versé au 31 décembre est versé l’année
-          suivante, en priorité sur les premiers encaissements.
-          {c.previousPay === null &&
-            ` Reste de la rémunération ${c.year - 1} non calculé : saisis le solde du compte au 1er janvier ${c.year - 1} avec l’entreprise ${c.year - 1}.`}
-        </Text>
-        <Text size="xs" c="dimmed">
-          IS : acomptes les 15 mars, juin, septembre et décembre si l’IS {c.year - 1} (
-          {euros(c.corporateTax.previous)}) dépasse 3 000 €, et solde de {c.year - 1} le 15 mai. L’IS{' '}
-          {c.year} ({euros(c.corporateTax.current)}) laisse {euros(c.corporateTax.due)} à payer le 15
-          mai {c.year + 1}.
-        </Text>
-      </Stack>
+          .
+        </Note>
+        <Note term="Cotisations">
+          les prélèvements URSSAF saisis avec le taux de l’année, sinon les cotisations de l’année lissées.
+        </Note>
+        <Note term="Rémunération">
+          le montant de l’année, lissé, sauf là où la réserve l’ajuste. Le total de l’année ne change pas.
+        </Note>
+        <Note term="Ajustée par la réserve">
+          un mois où le compte passerait dessous, la rémunération est réduite d’autant (en orange). Elle est
+          rattrapée (en vert) sur ce qui reste une fois couverts les mois suivants jusqu’en décembre (rémunération
+          du mois, régularisation URSSAF, IS, charges).
+        </Note>
+        <Note term="Minimum">pour le verser, la réserve peut être entamée, jamais le compte mis sous zéro.</Note>
+        <Note term="Reporté">
+          ce qui n’est pas versé au 31 décembre est versé l’année suivante, en priorité sur les premiers
+          encaissements.
+        </Note>
+        {c.previousPay === null && (
+          <Note>
+            Reste de la rémunération {c.year - 1} non calculé : saisis le solde du compte au 1er janvier {c.year - 1}{' '}
+            avec l’entreprise {c.year - 1}.
+          </Note>
+        )}
+        <Note term="IS">
+          acomptes les 15 mars, juin, septembre et décembre si l’IS {c.year - 1} ({euros(c.corporateTax.previous)})
+          dépasse 3 000 €, et solde de {c.year - 1} le 15 mai. L’IS {c.year} ({euros(c.corporateTax.current)}) laisse{' '}
+          {euros(c.corporateTax.due)} à payer le 15 mai {c.year + 1}.
+        </Note>
+      </Notes>
     </>
   )
 }
@@ -328,9 +350,9 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
       Optimisation
     </Anchor>
   )
-  const h = s.household
+  const hm = householdMonthly(s)
   const need = goals.need
-  const missing = !h || !s.tax ? 'Saisis le foyer de l’année dans les paramètres pour le calculer.' : null
+  const missing = !hm ? 'Saisis le foyer de l’année dans les paramètres pour le calculer.' : null
   const header = (
     <Title order={4} mb="xs">
       Côté foyer : épargne du mois
@@ -347,10 +369,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
         </Text>
       </Card>
     )
-  const r = (x: number) => Math.round(x / 12)
   // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
-  const others = r(s.partnerIncome) + r(s.allowances.available ? s.allowances.annual : 0) - r(s.tax!.amount)
-  const scheduled = Math.round(h!.scheduledSavings ?? 0) + r(h!.perSelf + h!.perPartner)
+  const { others, scheduled, lifeInsurance, per } = hm!
   const rows = c.months.reduce<{ month: number; pay: number; savings: number; cum: number }[]>((acc, m) => {
     const pay = Math.round(m.pay)
     const savings = pay + others - need - scheduled
@@ -423,15 +443,21 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           </Table.Tfoot>
         </Table>
       </Table.ScrollContainer>
-      <Text size="xs" c="dimmed" mt="xs">
-        Rémunération : ce qui sort du compte de l’EURL ce mois-là, tableau du dessus. Autres revenus
-        : salaire net imposable du conjoint et allocations familiales, moins l’impôt sur le revenu{' '}
-        {c.year} (prélèvement à la source), répartis sur 12 mois. Train de vie : le revenu
-        nécessaire pour vivre de la page {toOptimization}. Épargne programmée : assurances vie
-        ({euros(h!.scheduledSavings ?? 0)} par mois) et PER perso ({euros(r(h!.perSelf + h!.perPartner))}{' '}
-        par mois), saisis avec le foyer. Le reste va sur les livrets ; négatif, il y est pris.
-        Sans les soldes des livrets : seulement ce que l’année y ajoute ou y prend.
-      </Text>
+      <Notes mt="xs">
+        <Note term="Rémunération">ce qui sort du compte de l’EURL ce mois-là, tableau du dessus.</Note>
+        <Note term="Autres revenus">
+          salaire net imposable du conjoint et allocations familiales, moins l’impôt sur le revenu {c.year}{' '}
+          (prélèvement à la source), répartis sur 12 mois.
+        </Note>
+        <Note term="Train de vie">le revenu nécessaire pour vivre de la page {toOptimization}.</Note>
+        <Note term="Épargne programmée">
+          assurances vie ({euros(lifeInsurance)} par mois) et PER perso ({euros(per)} par mois), saisis avec le
+          foyer.
+        </Note>
+        <Note term="Livrets">
+          le reste y va ; négatif, il y est pris. Sans leurs soldes : seulement ce que l’année y ajoute ou y prend.
+        </Note>
+      </Notes>
     </Card>
   )
 }

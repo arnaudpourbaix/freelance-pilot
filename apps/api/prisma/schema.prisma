@@ -66,6 +66,7 @@ model User {
   workDays          WorkDay[]
   financeParameters FinanceParameter[]
   households        Household[]
+  budgetLines       BudgetLine[]
 }
 
 /// Session de connexion. L'identifiant est l'empreinte SHA-256 du jeton du cookie :
@@ -608,4 +609,41 @@ model Household {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, year])
+}
+
+/// Dépense du foyer pour une année (page Budget) : montants prévus, mois par mois.
+model BudgetLine {
+  id        Int     @id @default(autoincrement())
+  year      Int
+  label     String
+  /// Catégorie libre (Logement, Courses…), pour grouper les dépenses.
+  category  String
+  /// « MONTH » : montants du mois. « WEEK » : montants par semaine ; une semaine compte
+  /// dans le mois de son lundi.
+  rhythm    String  @default("MONTH")
+  /// Reprise d'une année sur l'autre ; non : dépense ponctuelle.
+  recurring Boolean @default(true)
+  /// 12 montants prévus en euros, de janvier à décembre (par semaine si « WEEK »).
+  amounts   Json
+  /// Ordre d'affichage dans la grille.
+  order     Int     @default(0)
+
+  userId  Int
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actuals BudgetActual[]
+
+  @@index([userId, year])
+}
+
+/// Dépense réelle d'une ligne du budget : un montant par mois (daté du 1er) ou par
+/// semaine (datée du lundi). Pas d'enregistrement : non saisi ; 0 : rien dépensé.
+model BudgetActual {
+  id     Int      @id @default(autoincrement())
+  date   DateTime @db.Date
+  amount Float
+
+  lineId Int
+  line   BudgetLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@unique([lineId, date])
 }

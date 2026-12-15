@@ -101,5 +101,6 @@ docs             Documentation fonctionnelle
   ([tools/gmail-alerts](tools/gmail-alerts/README.md)), synthèse et création de piste, jetons
   d'accès.
 - [Finances](docs/finances.md) : missions, calendrier des jours travaillés, compte rendu
-  d'activité, projection des revenus (EURL à l'IS), impôt, plafond CAF et valeurs annuelles à
+  d'activité, projection des revenus (EURL à l'IS), trésorerie, budget du foyer (dépenses prévues
+  et réelles, au mois ou à la semaine), impôt, plafond CAF, optimisation et valeurs annuelles à
   mettre à jour.

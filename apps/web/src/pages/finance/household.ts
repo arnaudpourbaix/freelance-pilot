@@ -1,0 +1,42 @@
+import type { FinanceSummary } from '../../finance.ts'
+
+/** Montant annuel ramené au mois, à l'euro. */
+const monthly = (x: number) => Math.round(x / 12)
+
+export type HouseholdMonthly = {
+  /** Salaire net imposable du conjoint, par mois. */
+  partner: number
+  /** Allocations familiales, par mois (0 si non calculables). */
+  allowances: number
+  /** Impôt sur le revenu de l'année (prélèvement à la source), par mois. */
+  tax: number
+  /** Autres revenus du foyer, impôt déduit : conjoint + allocations − impôt. */
+  others: number
+  /** Épargne programmée : assurances vie… (saisie par mois) et PER perso. */
+  lifeInsurance: number
+  per: number
+  scheduled: number
+}
+
+/**
+ * Revenus du foyer hors rémunération, et épargne programmée, lissés par mois. Null tant
+ * que le foyer ou l'impôt de l'année manquent. Utilisé par la Trésorerie et le Budget.
+ */
+export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
+  const h = s.household
+  if (!h || !s.tax) return null
+  const partner = monthly(s.partnerIncome)
+  const allowances = monthly(s.allowances.available ? s.allowances.annual : 0)
+  const tax = monthly(s.tax.amount)
+  const lifeInsurance = Math.round(h.scheduledSavings ?? 0)
+  const per = monthly(h.perSelf + h.perPartner)
+  return {
+    partner,
+    allowances,
+    tax,
+    others: partner + allowances - tax,
+    lifeInsurance,
+    per,
+    scheduled: lifeInsurance + per,
+  }
+}

@@ -4,8 +4,12 @@ Suivi de l'activité de freelance en **EURL à l'IS** (gérant majoritaire) : jo
 compte rendu d'activité, projection des revenus de l'année, impôt du foyer et surtout position
 face au **plafond de ressources CAF**, pour toucher les allocations familiales au taux maximal.
 
-Menu **Finances** : Synthèse, Calendrier, Missions, Optimisation, Paramètres. Les données sont propres à
+Menu **Finances** : Synthèse mensuelle, Synthèse annuelle, Trésorerie, Budget, Plafond CAF,
+Calendrier, Missions, Charges et cotisations, Optimisation, Paramètres. Les données sont propres à
 chaque utilisateur.
+
+Le menu se replie avec le bouton ☰ (état gardé dans le navigateur). En dessous de 992 px de large
+(téléphone, même en paysage), il est fermé par défaut et se referme au choix d'une page.
 
 L'**année** se choisit en haut du menu de gauche et vaut pour toutes les pages des finances. Elle
 est gardée dans le navigateur d'une session à l'autre ; ouvrir le calendrier depuis un CRA passe
@@ -362,6 +366,42 @@ Avant de compter des dons ou des frais de scolarité, vérifier qu'ils ne sont p
   bénéfice dans l'EURL ne sert qu'à garder une trésorerie ou à rester sous le plafond CAF. Le
   sortir plus tard en dividendes coûte des cotisations (au-delà de 10 % du capital et du compte
   courant), puis 31,4 % de prélèvements.
+
+## Budget
+
+Page **Budget** (`/finances/budget`) : les dépenses du foyer, prévues et réelles, pour savoir si
+le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
+
+- **Lignes** : libellé, catégorie (proposées : Logement, Courses, Transport… ou libres),
+  récurrente ou non, et 12 montants prévus. Une ligne est **au mois** ou **à la semaine** : la case
+  contient alors le montant par semaine.
+- **Semaines** : une semaine compte dans le mois de son **lundi** (le lundi 28 décembre 2026 compte
+  en décembre 2026). Un mois a 4 ou 5 semaines ; rien ne se perd sur l'année.
+- **Prévu du mois** : le montant, ou montant par semaine × nombre de lundis du mois.
+- **Réel** : saisi au mois (daté du 1er) ou à la semaine (daté du lundi). Vide : non saisi ; 0 :
+  rien dépensé. Le rythme d'une ligne qui a des réels ne change plus.
+- **Estimé** : le réel là où il est saisi, le prévu ailleurs, semaine par semaine.
+- **Rentrées du mois** : la rémunération versée ce mois-là (Trésorerie, reste de l'année
+  précédente compris) + salaire du conjoint et allocations, lissés sur 12 mois, − impôt sur le
+  revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
+- **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
+  perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
+
+Deux vues :
+
+- **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; dépenses
+  par catégorie avec un champ de réel par mois ou par semaine, enregistré en quittant le champ ;
+  bouton « Dépense ponctuelle » (ligne non récurrente sur le mois, prévue ou déjà payée).
+- **Année** : la grille des montants prévus, comme les charges (reprise des lignes récurrentes
+  d'une autre année, sans réels ni doublon), puis mois par mois le prévu, le réel, les rentrées,
+  le reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation (gardé
+  dans le navigateur : à saisir sur chaque appareil).
+
+Sans trésorerie (entreprise individuelle, charges ou taux manquants) ou sans foyer saisi, le
+budget reste utilisable : rentrées et reste s'affichent « — », avec un lien vers les paramètres.
+
+Enregistrer la grille ne supprime que les lignes retirées explicitement : une dépense ajoutée
+entre-temps sur un autre appareil est gardée.
 
 ## Paramètres annuels
 

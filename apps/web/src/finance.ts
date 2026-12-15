@@ -627,3 +627,79 @@ export function useFinanceMutations() {
     }),
   }
 }
+
+// ---------------------------------------------------------------- Budget du foyer
+
+/** « MONTH » : montant du mois ; « WEEK » : montant par semaine (au mois de son lundi). */
+export type BudgetRhythm = 'MONTH' | 'WEEK'
+/** Une période de saisie du réel : le mois (daté du 1er) ou une semaine (datée du lundi). */
+export type BudgetPeriod = { date: Day; planned: number; actual: number | null }
+export type BudgetLineMonth = {
+  month: number
+  planned: number
+  /** Somme des réels saisis ; null : rien de saisi. */
+  actual: number | null
+  /** Réel là où il est saisi, prévu ailleurs. */
+  estimated: number
+  periods: BudgetPeriod[]
+}
+export type BudgetLine = {
+  id: number
+  year: number
+  label: string
+  category: string
+  rhythm: BudgetRhythm
+  recurring: boolean
+  /** 12 montants prévus ; par semaine si WEEK. */
+  amounts: number[]
+  order: number
+  hasActuals: boolean
+  months: BudgetLineMonth[]
+}
+export type Budget = {
+  year: number
+  lines: BudgetLine[]
+  /** actual : somme des réels saisis. */
+  totals: { month: number; planned: number; actual: number; estimated: number }[]
+  categories: string[]
+  copyYears: number[]
+}
+export type BudgetLineInput = Pick<BudgetLine, 'label' | 'category' | 'rhythm' | 'recurring' | 'amounts'> & {
+  id?: number
+}
+export type OneOffInput = { label: string; category: string; month: number; amount: number; paid: boolean }
+
+export const useBudget = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'budget', year],
+    queryFn: () => api.get<Budget>(`/finance/budget?year=${year}`),
+  })
+
+/** Modifications du budget : la réponse remplace le budget de l'année, puis tout est rafraîchi. */
+export function useBudgetMutations(year: number) {
+  const qc = useQueryClient()
+  const onSuccess = (data: Budget) => {
+    qc.setQueryData([...KEY, 'budget', data.year], data)
+    void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+  }
+  return {
+    save: useMutation({
+      mutationFn: (body: { lines: BudgetLineInput[]; removedIds: number[] }) =>
+        api.put<Budget>(`/finance/budget/${year}`, body),
+      onSuccess,
+    }),
+    addOneOff: useMutation({
+      mutationFn: (body: OneOffInput) => api.post<Budget>(`/finance/budget/${year}/lines`, body),
+      onSuccess,
+    }),
+    copy: useMutation({
+      mutationFn: (from: number) => api.post<Budget & { copied: number }>(`/finance/budget/${year}/copy`, { from }),
+      onSuccess,
+    }),
+    setActual: useMutation({
+      mutationFn: ({ lineId, date, amount }: { lineId: number; date: Day; amount: number | null }) =>
+        api.put<Budget>(`/finance/budget/lines/${lineId}/actuals/${date}`, { amount }),
+      onSuccess,
+    }),
+  }
+}
