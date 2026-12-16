@@ -44,6 +44,7 @@ import {
   type TaxValue,
 } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
+import { SharesCard } from '../../components/SharesCard.tsx'
 import { useYear } from './useYear.ts'
 
 /** Simulateur officiel de revenus du dirigeant d'EURL (cotisations de l'année). */
@@ -1442,6 +1443,8 @@ export function FinanceSettingsPage() {
         </Note>
         <Note term="Rappel">une notification rappelle chaque valeur à saisir.</Note>
       </Notes>
+      {/* Partage : vaut pour toutes les années. */}
+      <SharesCard />
       {isPending ? (
         <Center p="xl">
           <Loader />

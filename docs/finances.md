@@ -529,7 +529,7 @@ cotisations du simulateur Hiway 2026 ; plafonds et montants CAF sont à saisir.
 
 ## Partage
 
-Carte **Partage des finances** dans les Paramètres : ouvrir des pages des finances à une autre
+Carte **Partage des finances** dans Finances → Paramètres : ouvrir des pages des finances à une autre
 personne (le conjoint), qui se connecte avec son compte Google et voit **tes** données.
 
 - **Accès par page** : aucun, lecture, ou modification. Synthèses (mensuelle et annuelle),

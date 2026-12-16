@@ -39,7 +39,6 @@ import {
 import { ExtensionTokensCard } from '../components/ExtensionTokensCard.tsx'
 import { FollowUpSettingsCard } from '../components/FollowUpSettingsCard.tsx'
 import { HomeAddressCard } from '../components/HomeAddressCard.tsx'
-import { SharesCard } from '../components/SharesCard.tsx'
 import { StagesCard } from '../components/StagesCard.tsx'
 
 const sameValue = (a: string, b: string) =>
@@ -327,7 +326,6 @@ export function SettingsPage() {
         <FollowUpSettingsCard />
         <HomeAddressCard />
         <ExtensionTokensCard />
-        <SharesCard />
       </SimpleGrid>
 
       {isPending ? (
