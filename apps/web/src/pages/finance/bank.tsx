@@ -18,6 +18,7 @@ import { IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useBankMutations, type BankTransaction, type ClassifiedBy, type MerchantGroup } from '../../finance.ts'
 import { today } from '../../format.ts'
+import { useCanWrite } from '../../sharing.ts'
 import { money, OUTSIDE, TO_CLASSIFY } from './categories.ts'
 
 /** Montant d'opération : « − 52,30 € » pour une dépense, « + 12,50 € » pour une rentrée. */
@@ -48,10 +49,12 @@ export function CategoryBadge({ category }: { category: string | null }) {
 }
 
 /** Une opération : commerce, détail, montant et catégorie ; un clic pour la classer. */
-function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen: () => void; divider: boolean }) {
+function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen?: () => void; divider: boolean }) {
   return (
     <UnstyledButton
       onClick={onOpen}
+      disabled={!onOpen}
+      component={onOpen ? 'button' : 'div'}
       py={8}
       style={{
         display: 'block',
@@ -92,10 +95,17 @@ export function TransactionList({
   firstDivider?: boolean
 }) {
   const [open, setOpen] = useState<BankTransaction | null>(null)
+  // Partage en lecture seule : les opérations se consultent sans se classer.
+  const canWrite = useCanWrite('operations')
   return (
     <div>
       {transactions.map((t, i) => (
-        <TransactionRow key={t.id} t={t} onOpen={() => setOpen(t)} divider={firstDivider || i > 0} />
+        <TransactionRow
+          key={t.id}
+          t={t}
+          onOpen={canWrite ? () => setOpen(t) : undefined}
+          divider={firstDivider || i > 0}
+        />
       ))}
       <ClassifyModal target={open ? { tx: open } : null} onClose={() => setOpen(null)} categories={categories} />
     </div>

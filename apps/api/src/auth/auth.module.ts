@@ -7,16 +7,19 @@ import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { RateLimitGuard } from './rate-limit.js';
 import { SessionsService } from './sessions.service.js';
+import { SharesController } from './shares.controller.js';
+import { SharesService } from './shares.service.js';
 import { UsersService } from './users.service.js';
 
 @Global()
 @Module({
-  controllers: [AuthController, ApiTokensController],
+  controllers: [AuthController, ApiTokensController, SharesController],
   providers: [
     AuthConfig,
     SessionsService,
     ApiTokensService,
     UsersService,
+    SharesService,
     // Limite large pour l'usage normal ; la connexion a sa propre limite, plus stricte.
     { provide: APP_GUARD, useClass: RateLimitGuard },
     // Toutes les routes exigent une session, sauf @Public().

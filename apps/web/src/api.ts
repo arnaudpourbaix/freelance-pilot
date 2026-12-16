@@ -15,10 +15,20 @@ export function setUnauthorizedHandler(handler: () => void) {
 
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
 
+/** Finances partagées consultées : id de celui qui partage ; null : ses propres données. */
+let actingAs: number | null = null
+export function setActingAs(ownerId: number | null) {
+  actingAs = ownerId
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // Seules les routes des finances acceptent un partage.
+  if (actingAs !== null && path.startsWith('/finance/')) headers['X-Act-As'] = String(actingAs)
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   // Session expirée en cours d'utilisation : retour à la page de connexion.

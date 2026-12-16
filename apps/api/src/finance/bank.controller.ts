@@ -25,6 +25,7 @@ import {
   Min,
 } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
+import { Shared } from '../auth/sharing.js';
 import { BankService } from './bank.service.js';
 
 /** Texte nettoyé (espaces en trop retirés). */
@@ -116,6 +117,8 @@ class CashBody {
   category!: string;
 }
 
+/** Partagé : Opérations ; le budget lit aussi les opérations du mois. Modifier : Opérations. */
+@Shared('operations')
 @Controller('finance/bank')
 export class BankController {
   constructor(private readonly bank: BankService) {}
@@ -126,11 +129,13 @@ export class BankController {
     return this.bank.import(userId, body.content);
   }
 
+  @Shared('budget', 'operations')
   @Get('transactions')
   list(@UserId() userId: number, @Query() q: MonthQuery) {
     return this.bank.list(userId, q.year, q.month);
   }
 
+  @Shared('budget', 'operations')
   @Get('to-classify')
   toClassify(@UserId() userId: number) {
     return this.bank.toClassify(userId);
@@ -162,6 +167,7 @@ export class BankController {
     return this.bank.addCash(userId, body);
   }
 
+  @Shared('budget', 'operations')
   @Get('rules')
   rules(@UserId() userId: number) {
     return this.bank.rules(userId);

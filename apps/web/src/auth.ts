@@ -24,7 +24,18 @@ export type Me = {
   excludedKeywords: string[]
   /** Exceptions aux mots exclus (« Chef de projet technique »). */
   keptKeywords: string[]
+  /** Hors de la liste d'accès : ne voit que les pages des finances partagées avec lui. */
+  guestOnly: boolean
+  /** Pages des finances que d'autres partagent avec lui. */
+  sharedWithMe: SharedWithMe[]
 }
+
+/** Pages des finances qui se partagent. */
+export type Feature = 'summary' | 'caf' | 'treasury' | 'budget' | 'operations'
+export type AccessLevel = 'READ' | 'WRITE'
+/** Accès par page ; page absente : aucun accès. */
+export type Access = Partial<Record<Feature, AccessLevel>>
+export type SharedWithMe = { ownerId: number; ownerName: string; access: Access }
 
 export const ME_KEY = ['me'] as const
 

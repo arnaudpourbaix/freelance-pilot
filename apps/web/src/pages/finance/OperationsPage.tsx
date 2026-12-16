@@ -37,6 +37,7 @@ import {
 import { today } from '../../format.ts'
 import { CashModal, ClassifyModal, TransactionList } from './bank.tsx'
 import { OUTSIDE, TO_CLASSIFY, money, readStatement, useCategories } from './categories.ts'
+import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 
 /** Un relevé d'un an tient en moins de 1 Mo ; l'API accepte jusqu'à 3 Mo. */
@@ -98,6 +99,7 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
   const [chosen, setChosen] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [cash, setCash] = useState(false)
+  const canWrite = useCanWrite('operations')
   const { data, isPending, isError, error } = useBankMonth(year, month)
   const txs = data?.transactions ?? []
   const nameOf = (t: BankTransaction) => t.category ?? TO_CLASSIFY
@@ -204,9 +206,11 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
               }
               style={{ flex: '1 1 220px' }}
             />
-            <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCash(true)}>
-              Dépense en espèces
-            </Button>
+            {canWrite && (
+              <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCash(true)}>
+                Dépense en espèces
+              </Button>
+            )}
           </Group>
           {shown.length === 0 ? (
             <Text c="dimmed" size="sm">
@@ -245,6 +249,7 @@ function MerchantCard({
   categories: string[]
 }) {
   const [open, setOpen] = useState(false)
+  const canWrite = useCanWrite('operations')
   return (
     <Card withBorder pb={open ? 0 : undefined}>
       <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
@@ -257,9 +262,11 @@ function MerchantCard({
             {money(Math.abs(group.total))}
           </Anchor>
         </div>
-        <Button size="xs" onClick={onClassify} style={{ flexShrink: 0 }}>
-          Classer
-        </Button>
+        {canWrite && (
+          <Button size="xs" onClick={onClassify} style={{ flexShrink: 0 }}>
+            Classer
+          </Button>
+        )}
       </Group>
       <Collapse expanded={open}>
         <TransactionList transactions={group.transactions} categories={categories} />
@@ -305,6 +312,7 @@ function ToClassify({ categories }: { categories: string[] }) {
 function Rules({ categories }: { categories: string[] }) {
   const { data, isPending, isError, error } = useCategoryRules()
   const { updateRule, removeRule } = useBankMutations()
+  const canWrite = useCanWrite('operations')
   const [search, setSearch] = useState('')
   const onError = (err: Error) => notifications.show({ color: 'red', message: err.message })
   if (isPending)
@@ -357,30 +365,33 @@ function Rules({ categories }: { categories: string[] }) {
                 onChange={(c) => c && c !== r.category && updateRule.mutate({ id: r.id, category: c }, { onError })}
                 searchable
                 allowDeselect={false}
+                disabled={!canWrite}
                 w={190}
               />
-              <ActionIcon
-                variant="subtle"
-                color="red"
-                size="lg"
-                aria-label={`Supprimer la règle de ${r.merchant}`}
-                onClick={() =>
-                  modals.openConfirmModal({
-                    title: `Supprimer la règle de ${r.merchant} ?`,
-                    children: (
-                      <Text size="sm">
-                        Ses opérations reprennent le classement automatique, ou redeviennent à classer. Celles classées
-                        à la main ne changent pas.
-                      </Text>
-                    ),
-                    labels: { confirm: 'Supprimer', cancel: 'Annuler' },
-                    confirmProps: { color: 'red' },
-                    onConfirm: () => removeRule.mutate(r.id, { onError }),
-                  })
-                }
-              >
-                <IconTrash size={18} />
-              </ActionIcon>
+              {canWrite && (
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  size="lg"
+                  aria-label={`Supprimer la règle de ${r.merchant}`}
+                  onClick={() =>
+                    modals.openConfirmModal({
+                      title: `Supprimer la règle de ${r.merchant} ?`,
+                      children: (
+                        <Text size="sm">
+                          Ses opérations reprennent le classement automatique, ou redeviennent à classer. Celles
+                          classées à la main ne changent pas.
+                        </Text>
+                      ),
+                      labels: { confirm: 'Supprimer', cancel: 'Annuler' },
+                      confirmProps: { color: 'red' },
+                      onConfirm: () => removeRule.mutate(r.id, { onError }),
+                    })
+                  }
+                >
+                  <IconTrash size={18} />
+                </ActionIcon>
+              )}
             </Group>
           </Group>
         ))}
@@ -396,12 +407,13 @@ export function OperationsPage() {
   const [view, setView] = useState('month')
   const categories = useCategories(year)
   const toClassify = useToClassify()
+  const canWrite = useCanWrite('operations')
   const count = toClassify.data?.reduce((s, g) => s + g.count, 0) ?? 0
   return (
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Opérations du compte</Title>
-        <ImportButton onImported={(n) => n > 0 && setView('to-classify')} />
+        {canWrite && <ImportButton onImported={(n) => n > 0 && setView('to-classify')} />}
       </Group>
       <SegmentedControl
         value={view}

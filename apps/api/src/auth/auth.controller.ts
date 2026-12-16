@@ -19,6 +19,8 @@ import {
 import { RateLimit } from './rate-limit.js';
 import { clearCookie, readCookie, setCookie } from './cookies.js';
 import { SessionsService } from './sessions.service.js';
+import { SharesService } from './shares.service.js';
+import { GuestAllowed } from './sharing.js';
 import { UsersService } from './users.service.js';
 
 /** Cookie de la connexion en cours (state, nonce, vérificateur PKCE), 10 minutes. */
@@ -42,6 +44,7 @@ export class AuthController {
     private readonly config: AuthConfig,
     private readonly sessions: SessionsService,
     private readonly users: UsersService,
+    private readonly shares: SharesService,
   ) {}
 
   /** Configuration Google (découverte au premier usage, puis gardée en mémoire). */
@@ -137,7 +140,7 @@ export class AuthController {
       !claims ||
       !email ||
       claims.email_verified !== true ||
-      !this.config.isAllowed(email)
+      !(await this.shares.canSignIn(email))
     ) {
       this.logger.warn(`Connexion refusée pour ${email ?? '(sans adresse)'}`);
       return this.fail(res, 'forbidden');
@@ -165,9 +168,16 @@ export class AuthController {
    * Accepte aussi un jeton : l'extension s'en sert pour vérifier son réglage.
    */
   @TokenAccess()
+  @GuestAllowed()
   @Get('me')
-  me(@CurrentUser() user: AuthUser) {
-    return user;
+  async me(@CurrentUser() user: AuthUser) {
+    return {
+      ...user,
+      /** Hors de la liste d'accès : ne voit que les pages partagées avec lui. */
+      guestOnly: await this.shares.guestOnly(user.email),
+      /** Pages des finances que d'autres partagent avec lui. */
+      sharedWithMe: await this.shares.received(user.email),
+    };
   }
 
   /** Déconnexion : la session est supprimée côté serveur, pas seulement le cookie. */

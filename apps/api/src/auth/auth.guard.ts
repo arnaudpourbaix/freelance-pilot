@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
@@ -16,6 +17,14 @@ import {
 } from './auth.decorators.js';
 import { readCookie } from './cookies.js';
 import { SessionsService } from './sessions.service.js';
+import { SharesService } from './shares.service.js';
+import {
+  ACT_AS_HEADER,
+  allows,
+  type Feature,
+  GUEST_ALLOWED,
+  SHARED,
+} from './sharing.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -40,6 +49,7 @@ export class AuthGuard implements CanActivate {
     private readonly sessions: SessionsService,
     private readonly tokens: ApiTokensService,
     private readonly config: AuthConfig,
+    private readonly shares: SharesService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -76,6 +86,43 @@ export class AuthGuard implements CanActivate {
       this.sessions.setCookie(res, token, session.renewedUntil);
     }
     req.user = session.user;
+    return this.authorizeShare(ctx, req);
+  }
+
+  /**
+   * Partage : avec l'en-tête x-act-as, la route doit être @Shared() pour une page partagée
+   * avec l'utilisateur, en lecture (GET) ou en modification. Sans en-tête, une personne
+   * seulement invitée n'a accès qu'aux routes @GuestAllowed().
+   */
+  private async authorizeShare(ctx: ExecutionContext, req: AuthedRequest) {
+    const user = req.user!;
+    const header = req.headers[ACT_AS_HEADER];
+    const meta = <T>(key: string) =>
+      this.reflector.getAllAndOverride<T | undefined>(key, [
+        ctx.getHandler(),
+        ctx.getClass(),
+      ]);
+    if (header !== undefined) {
+      const ownerId = Number(header);
+      if (!Number.isInteger(ownerId) || ownerId <= 0)
+        throw new BadRequestException('En-tête de partage invalide');
+      if (ownerId !== user.id) {
+        const features = meta<Feature[]>(SHARED);
+        if (!features) throw new ForbiddenException('Page non partagée');
+        const access = await this.shares.accessOf(ownerId, user.email);
+        if (!access) throw new ForbiddenException('Ce partage a été retiré');
+        if (!allows(access, features, !SAFE_METHODS.has(req.method)))
+          throw new ForbiddenException(
+            SAFE_METHODS.has(req.method)
+              ? 'Page non partagée'
+              : 'Partage en lecture seule : modification impossible',
+          );
+        req.actingAs = ownerId;
+        return true;
+      }
+    }
+    if (!meta<boolean>(GUEST_ALLOWED) && (await this.shares.guestOnly(user.email)))
+      throw new ForbiddenException('Accès limité aux pages partagées avec toi');
     return true;
   }
 

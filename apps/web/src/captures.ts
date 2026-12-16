@@ -95,9 +95,10 @@ export const useCaptures = (status: CaptureStatus) =>
   })
 
 /** Repérages à traiter (pastille du menu). */
-export const useCaptureCounts = () =>
+export const useCaptureCounts = (enabled = true) =>
   useQuery({
     queryKey: [...CAPTURES_KEY, 'counts'],
+    enabled,
     queryFn: () =>
       api.get<{
         inbox: number

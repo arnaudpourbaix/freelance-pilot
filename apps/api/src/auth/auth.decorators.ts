@@ -29,7 +29,11 @@ export type AuthUser = {
   keptKeywords: string[];
 };
 
-export type AuthedRequest = Request & { user?: AuthUser };
+export type AuthedRequest = Request & {
+  user?: AuthUser;
+  /** Personne invitée : id de celui dont elle consulte les données (route @Shared). */
+  actingAs?: number;
+};
 
 export const IS_PUBLIC = 'isPublic';
 
@@ -57,7 +61,12 @@ export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext) => userOf(ctx),
 );
 
-/** Identifiant de l'utilisateur connecté : toutes les données sont filtrées dessus. */
-export const UserId = createParamDecorator(
-  (_: unknown, ctx: ExecutionContext) => userOf(ctx).id,
-);
+/**
+ * Identifiant dont les données sont lues ou modifiées : toutes les données sont filtrées
+ * dessus. C'est l'utilisateur connecté, ou, pour une personne invitée sur une route
+ * partagée, celui qui partage.
+ */
+export const UserId = createParamDecorator((_: unknown, ctx: ExecutionContext) => {
+  const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+  return req.actingAs ?? userOf(ctx).id;
+});

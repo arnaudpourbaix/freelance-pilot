@@ -69,6 +69,8 @@ model User {
   budgetLines       BudgetLine[]
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
+  sharesGiven       Share[]
+  financeGoals      FinanceGoals?
 }
 
 /// Session de connexion. L'identifiant est l'empreinte SHA-256 du jeton du cookie :
@@ -691,4 +693,29 @@ model CategoryRule {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, merchant])
+}
+
+/// Pages des finances partagées avec une autre personne (lecture, ou lecture et modification).
+model Share {
+  id         Int      @id @default(autoincrement())
+  /// Adresse Google de la personne invitée, en minuscules.
+  guestEmail String
+  /// Accès par page : { "budget": "WRITE", "treasury": "READ", … } ; page absente : aucun accès.
+  access     Json
+  createdAt  DateTime @default(now())
+
+  ownerId Int
+  owner   User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, guestEmail])
+  @@index([guestEmail])
+}
+
+/// Objectifs d'Optimisation (revenu nécessaire pour vivre…), les mêmes sur tous les appareils.
+model FinanceGoals {
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  userId Int  @id
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

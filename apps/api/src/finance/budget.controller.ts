@@ -27,6 +27,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
+import { Shared } from '../auth/sharing.js';
 import { RHYTHMS, type Rhythm } from './budget.js';
 import { BudgetService } from './budget.service.js';
 
@@ -136,10 +137,13 @@ class YearQuery {
   year!: number;
 }
 
+/** Partagé : le budget ; la page Opérations lit aussi le budget (catégories). */
+@Shared('budget')
 @Controller('finance/budget')
 export class BudgetController {
   constructor(private readonly budget: BudgetService) {}
 
+  @Shared('budget', 'operations')
   @Get()
   get(@UserId() userId: number, @Query() q: YearQuery) {
     return this.budget.get(userId, q.year);

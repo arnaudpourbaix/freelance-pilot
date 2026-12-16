@@ -102,5 +102,5 @@ docs             Documentation fonctionnelle
   d'accès.
 - [Finances](docs/finances.md) : missions, calendrier des jours travaillés, compte rendu
   d'activité, projection des revenus (EURL à l'IS), trésorerie, budget du foyer (dépenses prévues
-  au mois ou à la semaine, réel tiré des relevés du compte importés et classés), impôt, plafond CAF, optimisation et valeurs annuelles à
+  au mois ou à la semaine, réel tiré des relevés du compte importés et classés), impôt, plafond CAF, optimisation, partage de pages avec le conjoint et valeurs annuelles à
   mettre à jour.

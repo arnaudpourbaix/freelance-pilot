@@ -79,7 +79,7 @@ La carte **Chaque mois**, en tête de la synthèse (le plafond CAF vient après 
 | À te verser par l'EURL | rémunération nette ÷ 12 ; les cotisations, payées par l'EURL, sont en plus |
 | Versements PER | PER du foyer (toi, conjoint) ÷ 12 |
 | Revenu net du foyer, PER déduit | (revenu net − PER) ÷ 12 |
-| Épargne libre à constituer | ce revenu − revenu nécessaire pour vivre (fixé sur la page Optimisation, gardé dans le navigateur) ; sans revenu nécessaire, non calculée |
+| Épargne libre à constituer | ce revenu − revenu nécessaire pour vivre (fixé sur la page Optimisation) ; sans revenu nécessaire, non calculée |
 | Réserve laissée dans l'EURL | trésorerie après IS ÷ 12, si du bénéfice est laissé dans l'EURL |
 
 Pour changer ce plan, applique un scénario de la page Optimisation au foyer.
@@ -226,7 +226,8 @@ Le tableau de résultat compare :
 - le **bilan** : disponible + mis de côté + allocations.
 
 **Objectifs** : en haut de la page, des cases à cocher disent ce que l'on cherche. Elles sont
-gardées dans le navigateur :
+enregistrées sur le serveur, les mêmes sur tous les appareils (celles qu'un navigateur gardait
+avant sont reprises à la première visite) :
 
 - réduire l'impôt avec le PER ;
 - garder les allocations familiales au taux plein ;
@@ -404,8 +405,7 @@ masquent des lignes, sans changer les totaux, le reste ni la répartition.
 - **Année** : la grille des montants prévus, comme les charges (reprise des lignes récurrentes
   d'une autre année, sans réels ni doublon, tri par catégorie), un anneau de répartition des
   dépenses prévues par catégorie (année ou mois ; au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées,
-  le reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation (gardé
-  dans le navigateur : à saisir sur chaque appareil).
+  le reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation.
 
 Sans trésorerie (entreprise individuelle, charges ou taux manquants) ou sans foyer saisi, le
 budget reste utilisable : rentrées et reste s'affichent « — », avec un lien vers les paramètres.
@@ -526,6 +526,26 @@ ne pas le retirer. En cours d'année, une estimation suffit (dernier cumul × 12
 
 Au premier accès, l'application crée le barème des revenus 2024 et les charges et le taux de
 cotisations du simulateur Hiway 2026 ; plafonds et montants CAF sont à saisir.
+
+## Partage
+
+Carte **Partage des finances** dans les Paramètres : ouvrir des pages des finances à une autre
+personne (le conjoint), qui se connecte avec son compte Google et voit **tes** données.
+
+- **Accès par page** : aucun, lecture, ou modification. Synthèses (mensuelle et annuelle),
+  Trésorerie et Plafond CAF : lecture seule. Budget : modifier, c'est prévoir les dépenses.
+  Opérations : importer les relevés, classer, saisir les espèces. Par défaut : tout en lecture,
+  budget et opérations en modification.
+- **Jamais partagé** : recherche de missions, missions, calendrier, CRA, charges, paramètres,
+  optimisation. Le revenu nécessaire pour vivre reste lu par les pages partagées.
+- **Personne invitée** : son adresse n'a pas à être dans `ALLOWED_EMAILS` ; elle n'a pas
+  d'espace à elle, seulement les pages partagées (menu réduit, bandeau « Finances de … »). Un
+  compte de la liste qui reçoit un partage passe de ses données à celles partagées par le menu
+  du compte.
+- **Contrôle côté serveur** : chaque requête de la personne invitée porte l'en-tête `X-Act-As`
+  (id de celui qui partage) ; la route doit être marquée `@Shared(...)` pour une page partagée,
+  en lecture (GET) ou en modification. Un changement d'accès vaut à la requête suivante ;
+  retirer le dernier partage supprime ses sessions.
 
 ## Notifications
 

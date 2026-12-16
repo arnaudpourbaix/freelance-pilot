@@ -31,6 +31,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
+import { Shared } from '../auth/sharing.js';
 import { FinanceService } from './finance.service.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -288,11 +289,14 @@ class CraQuery {
 export class FinanceController {
   constructor(private readonly finance: FinanceService) {}
 
+  // Pages partagées : lues par les synthèses, le plafond CAF, la trésorerie et le budget.
+  @Shared('summary', 'caf', 'treasury', 'budget')
   @Get('summary')
   summary(@UserId() userId: number, @Query() q: YearQuery) {
     return this.finance.summary(userId, q.year);
   }
 
+  @Shared('summary', 'caf', 'treasury', 'budget')
   @Get('cashflow')
   cashflow(@UserId() userId: number, @Query() q: YearQuery) {
     return this.finance.cashflow(userId, q.year);

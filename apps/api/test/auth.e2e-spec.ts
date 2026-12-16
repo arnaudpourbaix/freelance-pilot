@@ -99,6 +99,9 @@ describe('Connexion et cloisonnement (e2e)', () => {
         requireRemote: false,
         excludedKeywords: [],
         keptKeywords: [],
+        // Rien de partagé avec lui : son propre espace.
+        guestOnly: false,
+        sharedWithMe: [],
       });
     });
 

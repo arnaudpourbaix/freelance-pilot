@@ -34,13 +34,15 @@ import {
   IconSettings,
   type Icon,
 } from '@tabler/icons-react'
-import { Link, NavLink as RouterNavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, NavLink as RouterNavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { setActingAs } from '../api.ts'
 import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
 import { YearSelect } from '../pages/finance/YearSelect.tsx'
 import { useYear } from '../pages/finance/useYear.ts'
+import { allowedPaths, useActing } from '../sharing.ts'
 
 type DomainLink = { to: string; label: string; icon: Icon }
 
@@ -95,11 +97,19 @@ export function AppLayout() {
     defaultValue: false,
     getInitialValueInEffect: false,
   })
-  const { data: counts } = useCaptureCounts()
+  const acting = useActing()
+  // Avant toute requête des pages : elles lisent les finances partagées, pas les siennes.
+  setActingAs(acting?.ownerId ?? null)
+  const { data: counts } = useCaptureCounts(!acting)
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const domain = domainOf(pathname)
   const [year, setYear] = useYear()
+  // Finances partagées : seulement les pages ouvertes par le partage.
+  const allowed = acting ? allowedPaths(acting.access) : null
+  const domain = allowed
+    ? { ...DOMAINS[1], home: allowed[0], links: DOMAINS[1].links.filter((l) => allowed.includes(l.to)) }
+    : domainOf(pathname)
+  if (allowed && allowed.length && !allowed.includes(pathname)) return <Navigate to={allowed[0]} replace />
 
   return (
     <AppShell
@@ -129,26 +139,32 @@ export function AppLayout() {
             <Title order={4} visibleFrom="xs" style={{ whiteSpace: 'nowrap' }}>
               Freelance Pilot
             </Title>
+            {acting && (
+              <Badge variant="light" size="lg" ml="sm" style={{ textTransform: 'none' }} maw={220}>
+                Finances de {acting.ownerName}
+              </Badge>
+            )}
             <Group gap={4} wrap="nowrap" visibleFrom="sm" ml="md" component="nav" aria-label="Domaines">
-              {DOMAINS.map((d) => (
-                <Button
-                  key={d.key}
-                  component={Link}
-                  to={d.home}
-                  variant={d === domain ? 'light' : 'subtle'}
-                  color={d === domain ? undefined : 'gray'}
-                  leftSection={<d.icon size={16} />}
-                  aria-current={d === domain ? 'page' : undefined}
-                >
-                  {d.label}
-                </Button>
-              ))}
+              {!acting &&
+                DOMAINS.map((d) => (
+                  <Button
+                    key={d.key}
+                    component={Link}
+                    to={d.home}
+                    variant={d === domain ? 'light' : 'subtle'}
+                    color={d === domain ? undefined : 'gray'}
+                    leftSection={<d.icon size={16} />}
+                    aria-current={d === domain ? 'page' : undefined}
+                  >
+                    {d.label}
+                  </Button>
+                ))}
             </Group>
           </Group>
           <Group gap="xs" wrap="nowrap">
             {/* Les campagnes ne concernent que la recherche. */}
-            {domain.key === 'recherche' && <CampaignSelect />}
-            <NotificationBell />
+            {domain.key === 'recherche' && !acting && <CampaignSelect />}
+            {!acting && <NotificationBell />}
             <UserMenu />
           </Group>
         </Group>
@@ -156,17 +172,19 @@ export function AppLayout() {
 
       <AppShell.Navbar p="xs">
         {/* Sur téléphone, l'en-tête n'a pas la place : choix du domaine en haut du menu. */}
-        <SegmentedControl
-          hiddenFrom="sm"
-          fullWidth
-          mb="xs"
-          value={domain.key}
-          onChange={(key) => {
-            const d = DOMAINS.find((x) => x.key === key)!
-            void navigate(d.home)
-          }}
-          data={DOMAINS.map((d) => ({ value: d.key, label: d.label }))}
-        />
+        {!acting && (
+          <SegmentedControl
+            hiddenFrom="sm"
+            fullWidth
+            mb="xs"
+            value={domain.key}
+            onChange={(key) => {
+              const d = DOMAINS.find((x) => x.key === key)!
+              void navigate(d.home)
+            }}
+            data={DOMAINS.map((d) => ({ value: d.key, label: d.label }))}
+          />
+        )}
         {/* Année des finances : vaut pour toutes leurs pages, gardée d'une session à l'autre. */}
         {domain.key === 'finances' && (
           <Group
