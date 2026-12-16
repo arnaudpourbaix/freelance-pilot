@@ -84,6 +84,12 @@ const money = (n: number) => {
   return `${n.toLocaleString('fr-FR', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })} €`
 }
 
+/** Total arrondi à l'euro supérieur (en valeur absolue), plus lisible : 2 655,50 € → 2 656 €. */
+const total = (n: number) => {
+  const c = Math.round(Math.abs(n) * 100) / 100
+  return money(Math.sign(n) * Math.ceil(c))
+}
+
 /** Nombre de lundis d'un mois (1 à 12) : une semaine compte dans le mois de son lundi. */
 function mondays(year: number, month: number) {
   const dow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay()
@@ -119,7 +125,7 @@ function Signed({ value, strong }: { value: number | null; strong?: boolean }) {
       c={value < -0.5 ? 'red' : undefined}
       style={{ whiteSpace: 'nowrap' }}
     >
-      {value < -0.5 ? `− ${money(-value)}` : money(value)}
+      {value < -0.5 ? `− ${total(-value)}` : total(value)}
     </Text>
   )
 }
@@ -580,10 +586,10 @@ function MonthView({
               )}
             </Notes>
           </Stat>
-          <Stat label="Dépenses prévues" value={money(r.planned)} />
-          <Stat label="Dépenses réelles" value={money(r.actual)}>
+          <Stat label="Dépenses prévues" value={total(r.planned)} />
+          <Stat label="Dépenses réelles" value={total(r.actual)}>
             <Text size="xs" c="dimmed">
-              estimé {money(r.estimated)}
+              estimé {total(r.estimated)}
             </Text>
           </Stat>
           <Stat label="Épargne programmée" value={h ? money(h.scheduled) : '—'}>
@@ -635,8 +641,8 @@ function MonthView({
               <Group justify="space-between" wrap="nowrap" align="baseline">
                 <Title order={5}>{g.category}</Title>
                 <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                  {g.entered ? `${money(g.actual)} / ` : ''}
-                  {money(g.planned)}
+                  {g.entered ? `${total(g.actual)} / ` : ''}
+                  {total(g.planned)}
                 </Text>
               </Group>
               <Group justify="flex-end" mb={4}>
@@ -970,7 +976,7 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
                       </Table.Td>
                     ))}
                     <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
-                      {money(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
+                      {total(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
                     </Table.Td>
                     <Table.Td>
                       <Group gap={2} wrap="nowrap">
@@ -1013,11 +1019,11 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
                   </Table.Td>
                   {totals.map((t, m) => (
                     <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {money(t)}
+                      {total(t)}
                     </Table.Td>
                   ))}
                   <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                    {money(sum(totals))}
+                    {total(sum(totals))}
                   </Table.Td>
                   <Table.Td />
                 </Table.Tr>
@@ -1146,9 +1152,9 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
             {rows.map((r) => (
               <Table.Tr key={r.month}>
                 <Table.Td>{MONTHS[r.month - 1]}</Table.Td>
-                <Table.Td ta="right">{money(r.planned)}</Table.Td>
-                <Table.Td ta="right">{r.actual > 0 ? money(r.actual) : '—'}</Table.Td>
-                <Table.Td ta="right">{money(r.estimated)}</Table.Td>
+                <Table.Td ta="right">{total(r.planned)}</Table.Td>
+                <Table.Td ta="right">{r.actual > 0 ? total(r.actual) : '—'}</Table.Td>
+                <Table.Td ta="right">{total(r.estimated)}</Table.Td>
                 {withNeed && (
                   <>
                     <Table.Td ta="right">
@@ -1174,9 +1180,9 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           <Table.Tfoot>
             <Table.Tr fw={700}>
               <Table.Td>Année</Table.Td>
-              <Table.Td ta="right">{money(sum(rows.map((r) => r.planned)))}</Table.Td>
-              <Table.Td ta="right">{money(sum(rows.map((r) => r.actual)))}</Table.Td>
-              <Table.Td ta="right">{money(sum(rows.map((r) => r.estimated)))}</Table.Td>
+              <Table.Td ta="right">{total(sum(rows.map((r) => r.planned)))}</Table.Td>
+              <Table.Td ta="right">{total(sum(rows.map((r) => r.actual)))}</Table.Td>
+              <Table.Td ta="right">{total(sum(rows.map((r) => r.estimated)))}</Table.Td>
               {withNeed && (
                 <>
                   <Table.Td ta="right">
@@ -1210,17 +1216,14 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               : 'de dépenses en plus que le nécessaire.'}
           </Text>
           <Text size="sm">
-            Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu :{' '}
-            <b>{money(Math.round(avgPlanned))}</b> par mois en moyenne
-            {Math.abs(avgEstimated - avgPlanned) >= 1 && (
-              <>, {money(Math.round(avgEstimated))} estimés avec les réels</>
-            )}
-            .
+            Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu : <b>{total(avgPlanned)}</b> par
+            mois en moyenne
+            {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
           </Text>
           <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
             {avgEstimated > goals.need
-              ? `Il ne suffit pas : il manque ${money(Math.round(avgEstimated - goals.need))} par mois. Relève-le dans Optimisation, ou réduis le budget.`
-              : `Il suffit, avec ${money(Math.round(goals.need - avgEstimated))} de marge par mois.`}
+              ? `Il ne suffit pas : il manque ${total(avgEstimated - goals.need)} par mois. Relève-le dans Optimisation, ou réduis le budget.`
+              : `Il suffit, avec ${total(goals.need - avgEstimated)} de marge par mois.`}
           </Text>
           <Notes>
             <Note>

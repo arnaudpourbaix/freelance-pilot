@@ -12,7 +12,8 @@ const HUES = {
 const OTHER = { light: '#8c8c8c', dark: '#8a8a8a' }
 const MAX = HUES.light.length
 
-const money = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`
+/** Arrondi à l'euro supérieur, au centime près. */
+const money = (n: number) => `${Math.ceil(Math.round(n * 100) / 100).toLocaleString('fr-FR')} €`
 const percent = (x: number) => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: x < 0.1 ? 1 : 0 })} %`
 
 export type Slice = { category: string; amount: number }
@@ -84,11 +85,26 @@ export function CategoryDonut({ slices, total: totalLabel }: { slices: Slice[]; 
         <text pointerEvents="none" x={100} y={92} textAnchor="middle" fontSize={11} fill="var(--mantine-color-dimmed)">
           {focus ? focus.category.slice(0, 22) : totalLabel}
         </text>
-        <text pointerEvents="none" x={100} y={112} textAnchor="middle" fontSize={17} fontWeight={700} fill="var(--mantine-color-text)">
+        <text
+          pointerEvents="none"
+          x={100}
+          y={112}
+          textAnchor="middle"
+          fontSize={17}
+          fontWeight={700}
+          fill="var(--mantine-color-text)"
+        >
           {money(focus ? focus.amount : total)}
         </text>
         {focus && (
-          <text pointerEvents="none" x={100} y={130} textAnchor="middle" fontSize={11} fill="var(--mantine-color-dimmed)">
+          <text
+            pointerEvents="none"
+            x={100}
+            y={130}
+            textAnchor="middle"
+            fontSize={11}
+            fill="var(--mantine-color-dimmed)"
+          >
             {percent(focus.amount / total)}
           </text>
         )}
