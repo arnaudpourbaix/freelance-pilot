@@ -1,0 +1,47 @@
+import { useBudget, useCategoryRules } from '../../finance.ts'
+
+/** Catégories proposées, complétées par celles déjà utilisées. */
+export const CATEGORIES = [
+  'Logement',
+  'Énergie et eau',
+  'Courses',
+  'Transport',
+  'Enfants',
+  'Santé',
+  'Assurances',
+  'Abonnements',
+  'Loisirs',
+  'Vacances',
+  'Impôts locaux',
+  'Banque',
+  'Divers',
+]
+
+/** Opérations qui ne sont pas des dépenses : rentrées, impôt à la source, épargne, virements internes. */
+export const OUTSIDE = 'Hors budget'
+/** Réel des opérations pas encore classées. */
+export const TO_CLASSIFY = 'À classer'
+
+/** Catégories à proposer pour classer une opération : budget de l'année, règles, hors budget. */
+export function useCategories(year: number) {
+  const budget = useBudget(year)
+  const rules = useCategoryRules()
+  const used = [...(budget.data?.categories ?? []), ...(rules.data ?? []).map((r) => r.category)]
+  return [...new Set([...CATEGORIES, ...used].filter((c) => c !== OUTSIDE)), OUTSIDE]
+}
+
+/** 1 234 € ou 37,50 € : les centimes seulement s'il y en a. */
+export const money = (n: number) => {
+  const cents = Math.abs(Math.round(n * 100)) % 100 !== 0
+  return `${n.toLocaleString('fr-FR', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })} €`
+}
+
+/** Décode un relevé : UTF-8, sinon Windows-1252 (accents des relevés des banques françaises). */
+export async function readStatement(file: File) {
+  const buf = await file.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf)
+  } catch {
+    return new TextDecoder('windows-1252').decode(buf)
+  }
+}

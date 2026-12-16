@@ -1,5 +1,6 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { RequestHandler } from 'express';
 import * as helmetModule from 'helmet';
 import type { HelmetOptions } from 'helmet';
@@ -24,7 +25,9 @@ function resolveHelmet(): (options?: HelmetOptions) => RequestHandler {
 const helmet = resolveHelmet();
 
 async function createApp() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Un relevé bancaire d'un an (OFX) dépasse la limite par défaut de 100 ko.
+  app.useBodyParser('json', { limit: '3mb' });
   app.setGlobalPrefix('api');
   // En-têtes de sécurité (anti-sniffing, anti-iframe, HSTS…).
   app.use(helmet());

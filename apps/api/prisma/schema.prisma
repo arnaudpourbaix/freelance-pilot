@@ -67,6 +67,8 @@ model User {
   financeParameters FinanceParameter[]
   households        Household[]
   budgetLines       BudgetLine[]
+  bankTransactions  BankTransaction[]
+  categoryRules     CategoryRule[]
 }
 
 /// Session de connexion. L'identifiant est l'empreinte SHA-256 du jeton du cookie :
@@ -646,4 +648,47 @@ model BudgetActual {
   line   BudgetLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
 
   @@unique([lineId, date])
+}
+
+/// Opération du compte du foyer, importée d'un relevé bancaire (OFX) ou saisie à la main
+/// (dépense en espèces). Son montant classé dans une catégorie fait le réel du budget.
+model BankTransaction {
+  id       Int      @id @default(autoincrement())
+  /// Identifiant de l'opération dans le relevé (FITID) : un réimport ne la duplique pas.
+  /// Null : saisie à la main.
+  fitid    String?
+  /// Date de l'achat (carte) ou de l'opération.
+  date     DateTime @db.Date
+  /// En euros : négatif pour une dépense, positif pour une rentrée ou un remboursement.
+  amount   Float
+  /// Libellé court et détail de la banque (numéros de compte masqués).
+  label    String
+  memo     String   @default("")
+  /// Commerce ou bénéficiaire reconnu dans le libellé : clé des règles de classement.
+  merchant String
+  /// Catégorie du budget, « Hors budget », ou null : à classer.
+  category String?
+  /// Qui l'a classée : RULE (règle mémorisée), DEFAULT (règle de départ), MANUAL (choix pour
+  /// cette opération seulement, jamais changé par une règle) ; null : à classer.
+  classifiedBy String?
+  createdAt DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fitid])
+  @@index([userId, date])
+  @@index([userId, merchant])
+}
+
+/// Règle de classement mémorisée : les opérations de ce commerce vont dans cette catégorie.
+model CategoryRule {
+  id       Int    @id @default(autoincrement())
+  merchant String
+  category String
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, merchant])
 }

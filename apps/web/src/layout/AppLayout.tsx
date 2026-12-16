@@ -26,6 +26,7 @@ import {
   IconLayoutKanban,
   IconPigMoney,
   IconReceipt2,
+  IconArrowsExchange,
   IconRadar,
   IconReportMoney,
   IconScale,
@@ -71,6 +72,7 @@ const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: Do
       { to: '/finances/annuelle', label: 'Synthèse annuelle', icon: IconReportMoney },
       { to: '/finances/tresorerie', label: 'Trésorerie', icon: IconBuildingBank },
       { to: '/finances/budget', label: 'Budget', icon: IconReceipt2 },
+      { to: '/finances/operations', label: 'Opérations', icon: IconArrowsExchange },
       { to: '/finances/caf', label: 'Plafond CAF', icon: IconScale },
       { to: '/finances/calendrier', label: 'Calendrier', icon: IconCalendarMonth },
       { to: '/finances/missions', label: 'Missions', icon: IconFileText },
@@ -82,8 +84,7 @@ const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: Do
 ]
 
 /** Domaine d'une adresse : les pages /finances…, sinon la recherche. */
-const domainOf = (path: string) =>
-  path === '/finances' || path.startsWith('/finances/') ? DOMAINS[1] : DOMAINS[0]
+const domainOf = (path: string) => (path === '/finances' || path.startsWith('/finances/') ? DOMAINS[1] : DOMAINS[0])
 
 export function AppLayout() {
   // Sous md (téléphone, tablette, téléphone en paysage) : menu fermé, ouvert par ☰ et
@@ -168,7 +169,14 @@ export function AppLayout() {
         />
         {/* Année des finances : vaut pour toutes leurs pages, gardée d'une session à l'autre. */}
         {domain.key === 'finances' && (
-          <Group justify="space-between" wrap="nowrap" px="sm" pb="xs" mb="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+          <Group
+            justify="space-between"
+            wrap="nowrap"
+            px="sm"
+            pb="xs"
+            mb="xs"
+            style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}
+          >
             <Text size="sm" c="dimmed">
               Année
             </Text>

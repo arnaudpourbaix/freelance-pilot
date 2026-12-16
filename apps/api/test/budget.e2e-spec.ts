@@ -102,7 +102,8 @@ describe('Budget (e2e)', () => {
       await http().put(`/finance/budget/lines/${courses.id}/actuals/2026-12-28`).send({ amount: 90 }).expect(200)
     ).body as Budget;
     expect(byLabel(b, 'Courses').months[11]).toMatchObject({ planned: 600, actual: 270, estimated: 180 + 150 + 150 + 90 });
-    expect(b.totals[11]).toMatchObject({ actual: 270, estimated: 1200 + 570 });
+    // Les totaux viennent des opérations du compte : aucune importée, l'estimé reste le prévu.
+    expect(b.totals[11]).toMatchObject({ planned: 1800, actual: 0, estimated: 1800 });
   });
 
   it('refuse une date qui n’est pas celle d’une période de la ligne', async () => {

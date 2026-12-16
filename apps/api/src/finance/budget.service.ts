@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OUTSIDE } from './bank.js';
 import {
   actualDateError,
+  categoryTotals,
+  categoryYear,
   cents,
   lineYear,
-  monthTotals,
   sameLine,
   type Rhythm,
 } from './budget.js';
@@ -46,7 +48,7 @@ export class BudgetService {
   /** Lignes de l'année avec leurs réels, et prévu / réel / estimé mois par mois. */
   async get(userId: number, year: number) {
     checkYear(year);
-    const [rows, categories, years] = await Promise.all([
+    const [rows, categories, years, transactions, last, toClassify] = await Promise.all([
       this.prisma.budgetLine.findMany({
         where: { userId, year },
         include: { actuals: true },
@@ -64,6 +66,15 @@ export class BudgetService {
         select: { year: true },
         orderBy: { year: 'desc' },
       }),
+      this.prisma.bankTransaction.findMany({
+        where: { userId, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+        select: { date: true, amount: true, category: true },
+      }),
+      this.prisma.bankTransaction.aggregate({
+        where: { userId, fitid: { not: null } },
+        _max: { date: true },
+      }),
+      this.prisma.bankTransaction.count({ where: { userId, category: null } }),
     ]);
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {
       const amounts = l.amounts as number[];
@@ -76,10 +87,24 @@ export class BudgetService {
         months: lineYear({ rhythm: l.rhythm as Rhythm, amounts }, map, year),
       };
     });
+    const lastDay = last._max.date ? formatDay(last._max.date) : null;
+    const byCategory = categoryYear(
+      lines,
+      transactions.map((t) => ({ ...t, date: formatDay(t.date) })),
+      year,
+      lastDay,
+      OUTSIDE,
+    );
     return {
       year,
       lines,
-      totals: monthTotals(lines.map((l) => l.months)),
+      /** Prévu des lignes ; réel des opérations du compte ; estimé selon la dernière importée. */
+      totals: categoryTotals(byCategory),
+      byCategory,
+      /** Dernière opération importée : les mois suivants sont estimés au prévu. */
+      lastDay,
+      /** Opérations pas encore classées (toutes années). */
+      toClassify,
       categories: categories.map((c) => c.category),
       /** Autres années qui ont des dépenses récurrentes à reprendre. */
       copyYears: years.map((y) => y.year),

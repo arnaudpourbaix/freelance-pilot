@@ -1,0 +1,355 @@
+import {
+  ActionIcon,
+  Autocomplete,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Modal,
+  NumberInput,
+  Stack,
+  Text,
+  TextInput,
+  UnstyledButton,
+} from '@mantine/core'
+import { modals } from '@mantine/modals'
+import { notifications } from '@mantine/notifications'
+import { IconTrash } from '@tabler/icons-react'
+import { useState } from 'react'
+import { useBankMutations, type BankTransaction, type ClassifiedBy, type MerchantGroup } from '../../finance.ts'
+import { today } from '../../format.ts'
+import { money, OUTSIDE, TO_CLASSIFY } from './categories.ts'
+
+/** Montant d'opération : « − 52,30 € » pour une dépense, « + 12,50 € » pour une rentrée. */
+const signed = (n: number) => `${n < 0 ? '−' : '+'} ${money(Math.abs(n))}`
+
+const BY: Record<ClassifiedBy, string> = {
+  RULE: 'règle du commerce',
+  DEFAULT: 'classement automatique',
+  MANUAL: 'classée à la main',
+}
+
+export function CategoryBadge({ category }: { category: string | null }) {
+  if (category === null)
+    return (
+      <Badge color="orange" variant="light" style={{ flexShrink: 0 }}>
+        {TO_CLASSIFY}
+      </Badge>
+    )
+  return (
+    <Badge
+      color="gray"
+      variant={category === OUTSIDE ? 'outline' : 'light'}
+      style={{ flexShrink: 0, textTransform: 'none', maxWidth: 160 }}
+    >
+      {category}
+    </Badge>
+  )
+}
+
+/** Une opération : commerce, détail, montant et catégorie ; un clic pour la classer. */
+function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen: () => void; divider: boolean }) {
+  return (
+    <UnstyledButton
+      onClick={onOpen}
+      py={8}
+      style={{
+        display: 'block',
+        width: '100%',
+        borderTop: divider ? '1px solid var(--mantine-color-default-border)' : undefined,
+      }}
+      aria-label={`${t.merchant}, ${signed(t.amount)}, ${t.category ?? TO_CLASSIFY}`}
+    >
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+            {t.cash ? t.label : t.merchant}
+          </Text>
+          <Text size="xs" c="dimmed" lineClamp={1} style={{ overflowWrap: 'anywhere' }}>
+            {t.date.slice(8)}/{t.date.slice(5, 7)} · {t.cash ? 'espèces' : t.memo || t.label}
+          </Text>
+        </div>
+        <Stack gap={4} align="flex-end" style={{ flexShrink: 0 }}>
+          <Text size="sm" fw={500} c={t.amount > 0 ? 'teal' : undefined} style={{ whiteSpace: 'nowrap' }}>
+            {signed(t.amount)}
+          </Text>
+          <CategoryBadge category={t.category} />
+        </Stack>
+      </Group>
+    </UnstyledButton>
+  )
+}
+
+/** Liste d'opérations, chacune ouvrant sa fenêtre de classement. */
+export function TransactionList({
+  transactions,
+  categories,
+  firstDivider = true,
+}: {
+  transactions: BankTransaction[]
+  categories: string[]
+  /** Trait au-dessus de la première : non quand la liste ouvre une carte. */
+  firstDivider?: boolean
+}) {
+  const [open, setOpen] = useState<BankTransaction | null>(null)
+  return (
+    <div>
+      {transactions.map((t, i) => (
+        <TransactionRow key={t.id} t={t} onOpen={() => setOpen(t)} divider={firstDivider || i > 0} />
+      ))}
+      <ClassifyModal target={open ? { tx: open } : null} onClose={() => setOpen(null)} categories={categories} />
+    </div>
+  )
+}
+
+/** Opération seule, ou toutes les opérations à classer d'un commerce. */
+type Target = { tx: BankTransaction; group?: never } | { group: MerchantGroup; tx?: never }
+
+/**
+ * Classer une opération ou un commerce. « Mémoriser pour les prochaines » (coché par défaut)
+ * crée la règle du commerce ; décoché, seule l'opération (ou ce lot) change, et aucune règle ne
+ * la reclassera ensuite.
+ */
+export function ClassifyModal({
+  target,
+  onClose,
+  categories,
+}: {
+  target: Target | null
+  onClose: () => void
+  categories: string[]
+}) {
+  return (
+    <Modal opened={target !== null} onClose={onClose} title="Classer">
+      {/* Remonté à chaque ouverture : les champs repartent de l'opération choisie. */}
+      {target && (
+        <ClassifyForm
+          key={target.tx?.id ?? target.group?.merchant}
+          target={target}
+          onClose={onClose}
+          categories={categories}
+        />
+      )}
+    </Modal>
+  )
+}
+
+function ClassifyForm({ target, onClose, categories }: { target: Target; onClose: () => void; categories: string[] }) {
+  const { classify, classifyMerchant, remove } = useBankMutations()
+  const tx = target.tx
+  const merchant = tx ? tx.merchant : target.group.merchant
+  const [category, setCategory] = useState(tx?.category ?? '')
+  const [remember, setRemember] = useState(!tx?.cash)
+  const valid = category.trim() !== ''
+  const pending = classify.isPending || classifyMerchant.isPending
+  const onError = (err: Error) => notifications.show({ color: 'red', message: err.message })
+  const done = (r: { updated: number }) => {
+    if (r.updated > 1) notifications.show({ message: `${r.updated} opérations classées en ${category.trim()}` })
+    onClose()
+  }
+  const submit = () => {
+    if (!valid) return
+    const c = category.trim()
+    if (tx) classify.mutate({ id: tx.id, category: c, remember }, { onSuccess: done, onError })
+    else classifyMerchant.mutate({ merchant, category: c, remember }, { onSuccess: done, onError })
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <Stack>
+        <div>
+          <Text fw={500} style={{ overflowWrap: 'anywhere' }}>
+            {tx?.cash ? tx.label : merchant}
+          </Text>
+          {tx ? (
+            <>
+              <Text size="sm">
+                {tx.date.split('-').reverse().join('/')} · {signed(tx.amount)}
+              </Text>
+              {!tx.cash && (
+                <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                  {tx.memo || tx.label}
+                </Text>
+              )}
+              {tx.classifiedBy && (
+                <Text size="xs" c="dimmed">
+                  {tx.category} : {BY[tx.classifiedBy]}
+                </Text>
+              )}
+            </>
+          ) : (
+            <Text size="sm">
+              {target.group.count} opération{target.group.count > 1 ? 's' : ''} à classer · {signed(target.group.total)}
+            </Text>
+          )}
+        </div>
+        <Autocomplete
+          label="Catégorie"
+          data={categories}
+          value={category}
+          onChange={setCategory}
+          maxLength={40}
+          data-autofocus
+          required
+        />
+        {!tx?.cash && (
+          <Checkbox
+            checked={remember}
+            onChange={(e) => setRemember(e.currentTarget.checked)}
+            label="Mémoriser pour les prochaines"
+            description={
+              remember
+                ? `Toutes les opérations de ce commerce, passées et à venir, iront dans cette catégorie, sauf celles classées à la main.`
+                : tx
+                  ? 'Seulement cette opération : aucune règle ne la changera.'
+                  : 'Seulement les opérations à classer de ce commerce, sans règle pour les suivantes.'
+            }
+          />
+        )}
+        <Group justify="space-between">
+          <Group gap="xs">
+            {tx?.cash && (
+              <ActionIcon
+                variant="subtle"
+                color="red"
+                size="lg"
+                aria-label="Supprimer la dépense en espèces"
+                onClick={() =>
+                  modals.openConfirmModal({
+                    title: 'Supprimer cette dépense en espèces ?',
+                    labels: { confirm: 'Supprimer', cancel: 'Annuler' },
+                    confirmProps: { color: 'red' },
+                    onConfirm: () => remove.mutate(tx.id, { onSuccess: onClose, onError }),
+                  })
+                }
+              >
+                <IconTrash size={18} />
+              </ActionIcon>
+            )}
+            {tx && tx.category !== null && !tx.cash && (
+              <Button
+                variant="subtle"
+                color="gray"
+                loading={classify.isPending}
+                onClick={() =>
+                  classify.mutate({ id: tx.id, category: null, remember: false }, { onSuccess: onClose, onError })
+                }
+              >
+                Remettre à classer
+              </Button>
+            )}
+          </Group>
+          <Group gap="xs">
+            <Button variant="default" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button type="submit" disabled={!valid} loading={pending}>
+              Classer
+            </Button>
+          </Group>
+        </Group>
+      </Stack>
+    </form>
+  )
+}
+
+/** Dépense en espèces : la seule opération saisie à la main. */
+export function CashModal({
+  opened,
+  onClose,
+  categories,
+  defaultDate,
+}: {
+  opened: boolean
+  onClose: () => void
+  categories: string[]
+  defaultDate?: string
+}) {
+  return (
+    <Modal opened={opened} onClose={onClose} title="Dépense en espèces">
+      {opened && <CashForm onClose={onClose} categories={categories} defaultDate={defaultDate ?? today()} />}
+    </Modal>
+  )
+}
+
+function CashForm({
+  onClose,
+  categories,
+  defaultDate,
+}: {
+  onClose: () => void
+  categories: string[]
+  defaultDate: string
+}) {
+  const { addCash } = useBankMutations()
+  const [date, setDate] = useState(defaultDate)
+  const [label, setLabel] = useState('')
+  const [category, setCategory] = useState('')
+  const [amount, setAmount] = useState<string | number>('')
+  const value = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && label.trim() !== '' && category.trim() !== '' && value > 0
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!valid) return
+        addCash.mutate(
+          { date, label: label.trim(), category: category.trim(), amount: Math.round(value * 100) / 100 },
+          {
+            onSuccess: onClose,
+            onError: (err) => notifications.show({ color: 'red', message: err.message }),
+          },
+        )
+      }}
+    >
+      <Stack>
+        <TextInput label="Date" type="date" value={date} onChange={(e) => setDate(e.currentTarget.value)} required />
+        <TextInput
+          label="Libellé"
+          value={label}
+          onChange={(e) => setLabel(e.currentTarget.value)}
+          maxLength={80}
+          data-autofocus
+          required
+        />
+        <Autocomplete
+          label="Catégorie"
+          data={categories.filter((c) => c !== OUTSIDE)}
+          value={category}
+          onChange={setCategory}
+          maxLength={40}
+          required
+        />
+        <NumberInput
+          label="Montant"
+          inputMode="decimal"
+          value={amount}
+          onChange={setAmount}
+          min={0}
+          allowNegative={false}
+          decimalScale={2}
+          decimalSeparator=","
+          thousandSeparator=" "
+          rightSection={
+            <Text size="xs" c="dimmed">
+              €
+            </Text>
+          }
+          required
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" disabled={!valid} loading={addCash.isPending}>
+            Ajouter
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  )
+}

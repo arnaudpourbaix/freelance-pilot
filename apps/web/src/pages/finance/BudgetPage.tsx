@@ -3,11 +3,13 @@ import {
   Alert,
   Anchor,
   Autocomplete,
+  Box,
   Button,
   Card,
   Center,
   Checkbox,
   CloseButton,
+  Collapse,
   Group,
   Loader,
   Modal,
@@ -39,38 +41,26 @@ import { Link } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
   MONTHS,
+  useBankMonth,
   useBudget,
   useBudgetMutations,
   useCashFlow,
   useFinanceSummary,
+  type BankTransaction,
   type Budget,
   type BudgetLine,
   type BudgetLineInput,
-  type BudgetPeriod,
+  type BudgetMonth,
   type BudgetRhythm,
   type CashFlow,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
+import { CashModal, TransactionList } from './bank.tsx'
+import { CATEGORIES, OUTSIDE, TO_CLASSIFY } from './categories.ts'
 import { CategoryDonut } from './CategoryDonut.tsx'
 import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
-
-/** Catégories proposées, complétées par celles déjà utilisées. */
-const CATEGORIES = [
-  'Logement',
-  'Énergie et eau',
-  'Courses',
-  'Transport',
-  'Enfants',
-  'Santé',
-  'Assurances',
-  'Abonnements',
-  'Loisirs',
-  'Vacances',
-  'Impôts locaux',
-  'Divers',
-]
 
 const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
@@ -270,58 +260,36 @@ function FilterBar({
 
 // ---------------------------------------------------------------- Vue du mois
 
-/** Saisie d'un réel, enregistrée en quittant le champ ; vide : non saisi. */
-function ActualInput({
-  lineId,
-  period,
-  label,
-  onSave,
+/**
+ * Écart au prévu ; rouge si dépassé. entered : le mois a des opérations importées ; inProgress :
+ * c'est le mois de la dernière, pas encore fini : on montre ce qui reste du prévu.
+ */
+function Gap({
+  planned,
+  actual,
+  estimated,
+  entered,
+  inProgress,
 }: {
-  lineId: number
-  period: BudgetPeriod
-  label: string
-  onSave: (v: { lineId: number; date: string; amount: number | null }, onError: () => void) => void
+  planned: number
+  actual: number
+  estimated: number
+  entered: boolean
+  inProgress: boolean
 }) {
-  const [value, setValue] = useState<string | number>(period.actual ?? '')
-  const commit = () => {
-    const next = value === '' ? null : round2(num(value))
-    if (next === period.actual) return
-    onSave({ lineId, date: period.date, amount: next }, () => setValue(period.actual ?? ''))
-  }
-  return (
-    <NumberInput
-      label={label}
-      size="sm"
-      hideControls
-      inputMode="decimal"
-      placeholder={`prévu ${money(period.planned)}`}
-      value={value}
-      onChange={setValue}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      min={0}
-      allowNegative={false}
-      decimalScale={2}
-      decimalSeparator=","
-      thousandSeparator=" "
-      rightSection={
-        <Text size="xs" c="dimmed">
-          €
-        </Text>
-      }
-    />
-  )
-}
-
-/** Écart entre l'estimé (réel saisi, prévu ailleurs) et le prévu ; rouge si dépassé. */
-function Gap({ planned, estimated, entered }: { planned: number; estimated: number; entered: boolean }) {
   if (!entered)
     return (
       <Text size="sm" c="dimmed">
         Pas encore de réel
       </Text>
     )
-  const gap = Math.round((estimated - planned) * 100) / 100
+  const gap = Math.round(((inProgress ? actual : estimated) - planned) * 100) / 100
+  if (inProgress && gap <= 0)
+    return (
+      <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+        {gap < 0 ? `reste ${money(-gap)}` : 'Comme prévu'}
+      </Text>
+    )
   return (
     <Text size="sm" c={gap > 0 ? 'red' : gap < 0 ? 'teal' : 'dimmed'} style={{ whiteSpace: 'nowrap' }}>
       {gap > 0 ? `+ ${money(gap)} dépassés` : gap < 0 ? `${money(-gap)} économisés` : 'Comme prévu'}
@@ -329,56 +297,83 @@ function Gap({ planned, estimated, entered }: { planned: number; estimated: numb
   )
 }
 
-function LineCard({
-  line,
+type CategoryGroup = {
+  category: string
+  m: BudgetMonth
+  lines: BudgetLine[]
+  ops: BankTransaction[]
+}
+
+/** Carte d'une catégorie : réel des opérations / prévu des lignes, et ses opérations. */
+function CategoryMonthCard({
+  g,
   month,
-  onSave,
+  entered,
+  inProgress,
+  categories,
 }: {
-  line: BudgetLine
+  g: CategoryGroup
   month: number
-  onSave: (v: { lineId: number; date: string; amount: number | null }, onError: () => void) => void
+  entered: boolean
+  inProgress: boolean
+  categories: string[]
 }) {
-  const m = line.months[month - 1]
-  const week = line.rhythm === 'WEEK'
+  const [open, setOpen] = useState(false)
+  const toClassify = g.category === TO_CLASSIFY
   return (
-    <Stack gap={6} py="xs" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-      <Group justify="space-between" wrap="nowrap" align="baseline" gap="xs">
-        <Text fw={500} style={{ overflowWrap: 'anywhere' }}>
-          {line.label}
-        </Text>
-        <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-          prévu {money(m.planned)}
-          {week && ` (${m.periods.length} × ${money(line.amounts[month - 1])})`}
-        </Text>
-      </Group>
-      {week ? (
-        <SimpleGrid cols={2} spacing="xs" verticalSpacing={6}>
-          {m.periods.map((p) => (
-            <ActualInput
-              key={`${p.date}-${p.actual}`}
-              lineId={line.id}
-              period={p}
-              label={`Sem. du ${Number(p.date.slice(8))}`}
-              onSave={onSave}
-            />
-          ))}
-        </SimpleGrid>
-      ) : (
-        <ActualInput
-          key={`${m.periods[0].date}-${m.periods[0].actual}`}
-          lineId={line.id}
-          period={m.periods[0]}
-          label="Réel"
-          onSave={onSave}
-        />
-      )}
-      <Group justify="space-between" wrap="nowrap" gap="xs">
+    <Card withBorder pb={open ? 0 : undefined}>
+      <Group justify="space-between" wrap="nowrap" align="baseline">
+        <Title order={5} c={toClassify ? 'orange' : undefined}>
+          {g.category}
+        </Title>
         <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-          {week ? 'Mois : ' : ''}réel {m.actual === null ? '—' : money(m.actual)}
+          {entered || g.m.actual > 0 ? `${total(g.m.actual)} / ` : ''}
+          {total(g.m.planned)}
         </Text>
-        <Gap planned={m.planned} estimated={m.estimated} entered={m.actual !== null} />
       </Group>
-    </Stack>
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs" mt={4}>
+        {g.ops.length > 0 ? (
+          <Anchor component="button" type="button" size="sm" onClick={() => setOpen(!open)}>
+            {g.ops.length} opération{g.ops.length > 1 ? 's' : ''}
+          </Anchor>
+        ) : (
+          <Text size="sm" c="dimmed">
+            Aucune opération
+          </Text>
+        )}
+        {toClassify ? (
+          <Anchor component={Link} to="/finances/operations" size="sm">
+            Classer
+          </Anchor>
+        ) : (
+          <Gap
+            planned={g.m.planned}
+            actual={g.m.actual}
+            estimated={g.m.estimated}
+            entered={entered}
+            inProgress={inProgress}
+          />
+        )}
+      </Group>
+      {g.lines.length > 0 && (
+        <Notes mt={6}>
+          {g.lines.map((l) => {
+            const m = l.months[month - 1]
+            return (
+              <span key={l.id}>
+                {l.label} : prévu {money(m.planned)}
+                {l.rhythm === 'WEEK' && ` (${m.periods.length} × ${money(l.amounts[month - 1])})`}
+              </span>
+            )
+          })}
+        </Notes>
+      )}
+      <Collapse expanded={open}>
+        <Box mt="xs">
+          <TransactionList transactions={g.ops} categories={categories} />
+        </Box>
+      </Collapse>
+    </Card>
   )
 }
 
@@ -413,7 +408,6 @@ function OneOffModal({
   const [label, setLabel] = useState('')
   const [category, setCategory] = useState('Divers')
   const [amount, setAmount] = useState<string | number>('')
-  const [paid, setPaid] = useState('paid')
   const valid = label.trim() !== '' && category.trim() !== '' && amount !== ''
   const close = () => {
     setLabel('')
@@ -421,7 +415,11 @@ function OneOffModal({
     onClose()
   }
   return (
-    <Modal opened={opened} onClose={close} title={`Dépense ponctuelle, ${MONTHS[month - 1].toLowerCase()} ${year}`}>
+    <Modal
+      opened={opened}
+      onClose={close}
+      title={`Dépense ponctuelle prévue, ${MONTHS[month - 1].toLowerCase()} ${year}`}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -432,7 +430,8 @@ function OneOffModal({
               category: category.trim(),
               month,
               amount: round2(num(amount)),
-              paid: paid === 'paid',
+              // Le réel vient des opérations du compte : la dépense est seulement prévue.
+              paid: false,
             },
             {
               onSuccess: close,
@@ -475,16 +474,8 @@ function OneOffModal({
             }
             required
           />
-          <SegmentedControl
-            value={paid}
-            onChange={setPaid}
-            data={[
-              { value: 'paid', label: 'Déjà payée' },
-              { value: 'planned', label: 'Prévue' },
-            ]}
-          />
           <Text size="xs" c="dimmed">
-            Ligne non récurrente, sur ce seul mois.
+            Dépense prévue, non récurrente, sur ce seul mois ; son réel vient des opérations du compte.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>
@@ -515,36 +506,52 @@ function MonthView({
   const now = today()
   const [month, setMonth] = useState(Number(now.slice(0, 4)) === year ? Number(now.slice(5, 7)) : 1)
   const [adding, setAdding] = useState(false)
+  const [cash, setCash] = useState(false)
   const [goals] = useGoals()
-  const { setActual } = useBudgetMutations(year)
-  const onSave = (v: { lineId: number; date: string; amount: number | null }, onError: () => void) =>
-    setActual.mutate(v, {
-      onError: (err) => {
-        onError()
-        notifications.show({ color: 'red', message: err.message })
-      },
-    })
+  const ops = useBankMonth(year, month)
   const r = results(budget, income, goals.need)[month - 1]
   const h = income?.household ?? null
   const pay = income?.pay[month - 1] ?? null
+  // Mois couverts par les relevés importés : jusqu'à celui de la dernière opération.
+  const lastYear = budget.lastDay ? Number(budget.lastDay.slice(0, 4)) : 0
+  const lastMonth = lastYear > year ? 12 : lastYear === year ? Number(budget.lastDay!.slice(5, 7)) : 0
+  const entered = month <= lastMonth
   // Lignes du mois : les récurrentes toujours, les ponctuelles seulement là où elles comptent.
-  const ofMonth = budget.lines.filter((l) => {
-    const m = l.months[month - 1]
-    return l.recurring || m.planned > 0 || m.actual !== null
-  })
-  const lines = ofMonth.filter((l) => matches(filter, l))
-  const groups = [...new Set(lines.map((l) => l.category))].map((category) => {
-    const ls = lines.filter((l) => l.category === category)
-    const t = (f: (l: BudgetLine) => number) => sum(ls.map(f))
-    return {
-      category,
-      lines: ls,
-      planned: t((l) => l.months[month - 1].planned),
-      actual: t((l) => l.months[month - 1].actual ?? 0),
-      estimated: t((l) => l.months[month - 1].estimated),
-      entered: ls.some((l) => l.months[month - 1].actual !== null),
-    }
-  })
+  const ofMonth = budget.lines.filter((l) => l.recurring || l.months[month - 1].planned > 0)
+  const txs = (ops.data?.transactions ?? []).filter((t) => t.category !== OUTSIDE)
+  const search = fold(filter.search)
+  const names = [
+    ...new Set([
+      ...budget.byCategory.filter((c) => c.category === TO_CLASSIFY).map((c) => c.category),
+      ...ofMonth.map((l) => l.category),
+      ...budget.byCategory.map((c) => c.category),
+      ...txs.map((t) => t.category ?? TO_CLASSIFY),
+    ]),
+  ]
+  const all: CategoryGroup[] = names.map((category) => ({
+    category,
+    m: budget.byCategory.find((c) => c.category === category)?.months[month - 1] ?? {
+      month,
+      planned: 0,
+      actual: 0,
+      estimated: 0,
+    },
+    lines: ofMonth.filter((l) => l.category === category),
+    ops: txs.filter((t) => (t.category ?? TO_CLASSIFY) === category),
+  }))
+  const ofThisMonth = all.filter((g) => g.m.planned > 0 || g.m.actual > 0 || g.ops.length > 0 || g.lines.length > 0)
+  const groups = ofThisMonth
+    .filter((g) => filter.categories.length === 0 || filter.categories.includes(g.category))
+    .map((g) =>
+      search
+        ? {
+            ...g,
+            lines: g.lines.filter((l) => fold(l.label).includes(search)),
+            ops: g.ops.filter((t) => fold(`${t.merchant} ${t.label} ${t.memo}`).includes(search)),
+          }
+        : g,
+    )
+    .filter((g) => !search || g.lines.length > 0 || g.ops.length > 0)
 
   return (
     <Stack>
@@ -622,43 +629,68 @@ function MonthView({
       </Card>
       <MissingIncome income={income} />
 
+      {!budget.lastDay ? (
+        <Alert color="gray" p="xs">
+          <Text size="sm">
+            Le réel vient des relevés du compte commun : importe-les dans{' '}
+            <Anchor component={Link} to="/finances/operations" inherit>
+              Opérations
+            </Anchor>
+            . D’ici là, l’estimé est le prévu.
+          </Text>
+        </Alert>
+      ) : (
+        budget.toClassify > 0 && (
+          <Alert color="orange" p="xs">
+            <Text size="sm">
+              {budget.toClassify} opération{budget.toClassify > 1 ? 's' : ''} à classer : en attendant, elles comptent
+              dans « {TO_CLASSIFY} ».{' '}
+              <Anchor component={Link} to="/finances/operations" inherit>
+                Les classer
+              </Anchor>
+            </Text>
+          </Alert>
+        )
+      )}
       <Group justify="space-between">
         <Title order={4}>Dépenses</Title>
-        <Button leftSection={<IconPlus size={16} />} variant="light" onClick={() => setAdding(true)}>
-          Dépense ponctuelle
-        </Button>
+        <Group gap="xs">
+          <Button leftSection={<IconPlus size={16} />} variant="light" onClick={() => setCash(true)}>
+            Dépense en espèces
+          </Button>
+          <Button leftSection={<IconPlus size={16} />} variant="default" onClick={() => setAdding(true)}>
+            Dépense ponctuelle prévue
+          </Button>
+        </Group>
       </Group>
       {groups.length === 0 ? (
         <Text c="dimmed" size="sm">
-          {ofMonth.length > 0
+          {ofThisMonth.length > 0
             ? 'Aucune dépense de ce mois ne correspond au filtre.'
             : 'Aucune dépense ce mois-ci. Prévois-les dans la vue Année, ou ajoute une dépense ponctuelle.'}
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
           {groups.map((g) => (
-            <Card withBorder key={g.category} pb="xs">
-              <Group justify="space-between" wrap="nowrap" align="baseline">
-                <Title order={5}>{g.category}</Title>
-                <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                  {g.entered ? `${total(g.actual)} / ` : ''}
-                  {total(g.planned)}
-                </Text>
-              </Group>
-              <Group justify="flex-end" mb={4}>
-                <Gap planned={g.planned} estimated={g.estimated} entered={g.entered} />
-              </Group>
-              {g.lines.map((l) => (
-                <LineCard key={l.id} line={l} month={month} onSave={onSave} />
-              ))}
-            </Card>
+            <CategoryMonthCard
+              key={g.category}
+              g={g}
+              month={month}
+              entered={entered}
+              inProgress={month === lastMonth && lastYear === year}
+              categories={categories}
+            />
           ))}
         </SimpleGrid>
       )}
       <Notes>
         <Note term="Réel">
-          s’enregistre en quittant le champ ; vide, il n’est pas saisi et le prévu compte à sa place ; 0, rien n’a été
-          dépensé.
+          opérations du compte importées dans Opérations, par catégorie ; un remboursement réduit sa catégorie, les
+          opérations hors budget ne comptent pas.
+        </Note>
+        <Note term="Estimé">
+          réel des mois couverts par les relevés ; pour le mois de la dernière opération, le plus grand du réel et du
+          prévu ; ensuite, le prévu.
         </Note>
         <Note term="À la semaine">une semaine compte dans le mois de son lundi : un mois en a 4 ou 5.</Note>
         <Note term="Rentrées">
@@ -672,11 +704,19 @@ function MonthView({
         <Note term="Écart au nécessaire">
           revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées ; positif, tu dépenses moins que prévu.
         </Note>
-        <Note term="Reste">
-          ce qui va sur les livrets : rentrées − dépenses estimées (réel saisi, prévu ailleurs) − épargne programmée.
-        </Note>
+        <Note term="Reste">ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée.</Note>
       </Notes>
       <OneOffModal opened={adding} onClose={() => setAdding(false)} year={year} month={month} categories={categories} />
+      <CashModal
+        opened={cash}
+        onClose={() => setCash(false)}
+        categories={categories}
+        defaultDate={
+          now.slice(0, 7) === `${year}-${String(month).padStart(2, '0')}`
+            ? now
+            : `${year}-${String(month).padStart(2, '0')}-01`
+        }
+      />
     </Stack>
   )
 }
@@ -1272,8 +1312,10 @@ export function BudgetPage() {
   const income = useIncome(year)
   const categories = [...new Set([...CATEGORIES, ...(data?.categories ?? [])])]
   const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
-  // Filtre : seulement les catégories des lignes de l'année.
-  const used = [...new Set((data?.lines ?? []).map((l) => l.category))].sort((a, b) => a.localeCompare(b, 'fr'))
+  // Filtre : catégories des lignes de l'année et des opérations.
+  const used = [
+    ...new Set([...(data?.lines ?? []).map((l) => l.category), ...(data?.byCategory ?? []).map((c) => c.category)]),
+  ].sort((a, b) => a.localeCompare(b, 'fr'))
   return (
     <Stack>
       <Group justify="space-between">
@@ -1295,7 +1337,7 @@ export function BudgetPage() {
         <Alert color="red">{error.message}</Alert>
       ) : (
         <>
-          {data.lines.length > 0 && (
+          {used.length > 0 && (
             <Group gap="xs" wrap="nowrap" align="flex-start">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <FilterBar filter={filter} onChange={setFilter} used={used} />

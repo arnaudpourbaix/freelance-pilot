@@ -4,7 +4,7 @@ Suivi de l'activité de freelance en **EURL à l'IS** (gérant majoritaire) : jo
 compte rendu d'activité, projection des revenus de l'année, impôt du foyer et surtout position
 face au **plafond de ressources CAF**, pour toucher les allocations familiales au taux maximal.
 
-Menu **Finances** : Synthèse mensuelle, Synthèse annuelle, Trésorerie, Budget, Plafond CAF,
+Menu **Finances** : Synthèse mensuelle, Synthèse annuelle, Trésorerie, Budget, Opérations, Plafond CAF,
 Calendrier, Missions, Charges et cotisations, Optimisation, Paramètres. Les données sont propres à
 chaque utilisateur.
 
@@ -378,9 +378,13 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 - **Semaines** : une semaine compte dans le mois de son **lundi** (le lundi 28 décembre 2026 compte
   en décembre 2026). Un mois a 4 ou 5 semaines ; rien ne se perd sur l'année.
 - **Prévu du mois** : le montant, ou montant par semaine × nombre de lundis du mois.
-- **Réel** : saisi au mois (daté du 1er) ou à la semaine (daté du lundi). Vide : non saisi ; 0 :
-  rien dépensé. Le rythme d'une ligne qui a des réels ne change plus.
-- **Estimé** : le réel là où il est saisi, le prévu ailleurs, semaine par semaine.
+- **Réel** : par catégorie et par mois, tiré des opérations du compte commun (page
+  [Opérations](#opérations-du-compte)) : dépenses moins remboursements, sans les opérations hors
+  budget ; un mois remboursé plus que dépensé compte 0. Les opérations pas encore classées
+  comptent dans « À classer ».
+- **Estimé** : selon la dernière opération importée. Mois couverts par les relevés : le réel ; mois
+  de la dernière opération (pas fini) : le plus grand du réel et du prévu ; mois suivants : le
+  prévu. Sans relevé importé : le prévu partout.
 - **Rentrées du mois** : la rémunération versée ce mois-là (Trésorerie, reste de l'année
   précédente compris) + salaire du conjoint et allocations, lissés sur 12 mois, − impôt sur le
   revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
@@ -393,9 +397,10 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 Deux vues, avec au-dessus un filtre par catégories et une recherche dans les libellés : ils
 masquent des lignes, sans changer les totaux, le reste ni la répartition.
 
-- **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; dépenses
-  par catégorie avec un champ de réel par mois ou par semaine, enregistré en quittant le champ ;
-  bouton « Dépense ponctuelle » (ligne non récurrente sur le mois, prévue ou déjà payée).
+- **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; une carte
+  par catégorie avec réel / prévu, l'écart (pour le mois en cours : ce qui reste du prévu), ses
+  lignes prévues et ses opérations (dépliables, à reclasser d'un clic) ; boutons « Dépense en
+  espèces » et « Dépense ponctuelle prévue » (ligne non récurrente sur le mois).
 - **Année** : la grille des montants prévus, comme les charges (reprise des lignes récurrentes
   d'une autre année, sans réels ni doublon, tri par catégorie), un anneau de répartition des
   dépenses prévues par catégorie (année ou mois ; au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées,
@@ -407,6 +412,43 @@ budget reste utilisable : rentrées et reste s'affichent « — », avec un lien
 
 Enregistrer la grille ne supprime que les lignes retirées explicitement : une dépense ajoutée
 entre-temps sur un autre appareil est gardée.
+
+Les réels saisis à la main par ligne (avant l'import des relevés) restent en base mais ne
+comptent plus.
+
+## Opérations du compte
+
+Page **Opérations** (`/finances/operations`) : les opérations du compte commun, importées d'un
+relevé, qui donnent le réel du budget.
+
+- **Import** : fichier **OFX** exporté depuis l'espace de la banque (UTF-8 ou Windows-1252,
+  3 Mo au plus). Une opération déjà importée (même identifiant FITID) est ignorée : réimporter
+  une période qui chevauche n'ajoute que les nouvelles. Les longs numéros (comptes, références)
+  du détail sont masqués avant enregistrement. Un relevé ne doit jamais être mis dans le dépôt
+  (`*.ofx` est ignoré par git).
+- **Date** : un achat par carte est daté du jour de l'achat (« CARTE X1234 29/11 »), pas du jour
+  où il passe sur le compte.
+- **Commerce** : reconnu dans le libellé (format Société Générale) : nom du magasin pour la carte,
+  créancier pour un prélèvement (`PRLV …`), bénéficiaire ou émetteur pour un virement
+  (`VIR → …`, `VIR ← …`), `ECHEANCE PRET`, `CHEQUE`, `BANQUE` (frais, cotisations). Ailleurs, le
+  libellé court.
+- **Classement** : dans l'ordre, la règle du commerce, sinon un classement automatique (grandes
+  enseignes en Courses, carburant en Transport, remboursements CPAM et mutuelles en Santé, impôt
+  à la source et rentrées en Hors budget, prêt en Logement…), sinon **À classer**.
+- **Classer** une opération ou tout un commerce : « Mémoriser pour les prochaines » (coché par
+  défaut) crée la règle du commerce, qui reclasse aussi ses autres opérations. Décoché, seule
+  l'opération change, et elle est **classée à la main** : aucune règle ne la changera. Une
+  opération se remet à classer.
+- **Règles** : changer la catégorie d'une règle reclasse ses opérations (sauf celles classées à la
+  main) ; la supprimer leur rend le classement automatique, ou les remet à classer.
+- **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
+  épargne, virements entre comptes) ; ne compte pas dans le budget.
+- **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
+- **Dépense en espèces** : seule opération saisie à la main ; elle se supprime, pas une opération
+  importée (on change sa catégorie).
+
+Trois vues : **Mois** (dépenses du budget, hors budget, opérations filtrables par catégorie et
+recherche), **À classer** (regroupées par commerce, les plus fréquents d'abord), **Règles**.
 
 ## Paramètres annuels
 

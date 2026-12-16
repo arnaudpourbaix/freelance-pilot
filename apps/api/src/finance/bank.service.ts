@@ -1,0 +1,274 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
+import { formatDay, parseDay } from '../common/dates.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
+import { cents } from './budget.js';
+
+/** Qui a classé une opération. */
+export const CLASSIFIED_BY = ['RULE', 'DEFAULT', 'MANUAL'] as const;
+export type ClassifiedBy = (typeof CLASSIFIED_BY)[number];
+
+/** Commerce des dépenses en espèces saisies à la main. */
+export const CASH = 'ESPECES';
+
+export type CashInput = { date: string; amount: number; label: string; category: string };
+
+/** Opérations qu'une règle peut classer : toutes sauf celles classées à la main. */
+const notManual: Prisma.BankTransactionWhereInput = {
+  OR: [{ classifiedBy: null }, { classifiedBy: { not: 'MANUAL' } }],
+};
+
+const view = (t: {
+  id: number;
+  fitid: string | null;
+  date: Date;
+  amount: number;
+  label: string;
+  memo: string;
+  merchant: string;
+  category: string | null;
+  classifiedBy: string | null;
+}) => ({
+  id: t.id,
+  date: formatDay(t.date),
+  amount: t.amount,
+  label: t.label,
+  memo: t.memo,
+  merchant: t.merchant,
+  category: t.category,
+  classifiedBy: t.classifiedBy as ClassifiedBy | null,
+  /** Saisie à la main (espèces) : seule une telle opération se supprime. */
+  cash: t.fitid === null,
+});
+
+/**
+ * Opérations du compte du foyer, importées d'un relevé OFX, et leur classement par catégorie.
+ * Un commerce inconnu reste « à classer » ; le classer peut créer une règle pour les suivantes.
+ */
+@Injectable()
+export class BankService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Importe un relevé : les opérations déjà connues (même identifiant) sont ignorées. */
+  async import(userId: number, content: string) {
+    let parsed;
+    try {
+      parsed = parseOfx(content);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    if (!parsed.length) throw new BadRequestException('Aucune opération dans ce relevé');
+    const unique = [...new Map(parsed.map((o) => [o.fitid, o])).values()];
+    const [rules, known] = await Promise.all([
+      this.prisma.categoryRule.findMany({ where: { userId } }),
+      this.prisma.bankTransaction.findMany({
+        where: { userId, fitid: { in: unique.map((o) => o.fitid) } },
+        select: { fitid: true },
+      }),
+    ]);
+    const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
+    const seen = new Set(known.map((k) => k.fitid));
+    const fresh = unique.filter((o) => !seen.has(o.fitid));
+    const data = fresh.map((o) => {
+      const merchant = merchantOf(o.name, o.memo);
+      const rule = ruleOf.get(merchant);
+      const byDefault = rule ? null : defaultCategory(merchant, o.amount);
+      return {
+        userId,
+        fitid: o.fitid,
+        date: parseDay(purchaseDay(o.posted, o.memo)),
+        amount: Math.round(o.amount * 100) / 100,
+        label: o.name.trim().replace(/\s+/g, ' ').slice(0, 200),
+        memo: maskMemo(o.memo).trim().replace(/\s+/g, ' ').slice(0, 500),
+        merchant,
+        category: rule ?? byDefault,
+        classifiedBy: rule ? 'RULE' : byDefault ? 'DEFAULT' : null,
+      };
+    });
+    const { count } = await this.prisma.bankTransaction.createMany({ data, skipDuplicates: true });
+    const days = fresh.map((o) => o.posted).sort();
+    return {
+      added: count,
+      known: parsed.length - count,
+      toClassify: await this.prisma.bankTransaction.count({ where: { userId, category: null } }),
+      from: days[0] ?? null,
+      to: days.at(-1) ?? null,
+    };
+  }
+
+  /** Opérations d'un mois, les plus récentes d'abord, avec l'état du classement. */
+  async list(userId: number, year: number, month: number) {
+    const from = new Date(Date.UTC(year, month - 1, 1));
+    const to = new Date(Date.UTC(year, month, 1));
+    const [rows, toClassify, bounds] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { userId, date: { gte: from, lt: to } },
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.bankTransaction.count({ where: { userId, category: null } }),
+      this.bounds(userId),
+    ]);
+    return { year, month, transactions: rows.map(view), toClassify, ...bounds };
+  }
+
+  /** Première et dernière opération importée (les espèces ne comptent pas). */
+  async bounds(userId: number) {
+    const b = await this.prisma.bankTransaction.aggregate({
+      where: { userId, fitid: { not: null } },
+      _min: { date: true },
+      _max: { date: true },
+    });
+    return {
+      firstDay: b._min.date ? formatDay(b._min.date) : null,
+      lastDay: b._max.date ? formatDay(b._max.date) : null,
+    };
+  }
+
+  /** Opérations à classer, regroupées par commerce (le plus d'opérations d'abord). */
+  async toClassify(userId: number) {
+    const rows = await this.prisma.bankTransaction.findMany({
+      where: { userId, category: null },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+    });
+    const groups = new Map<string, ReturnType<typeof view>[]>();
+    for (const r of rows) {
+      if (!groups.has(r.merchant)) groups.set(r.merchant, []);
+      groups.get(r.merchant)!.push(view(r));
+    }
+    return [...groups.entries()]
+      .map(([merchant, transactions]) => ({
+        merchant,
+        count: transactions.length,
+        total: Math.round(transactions.reduce((s, t) => s + t.amount, 0) * 100) / 100,
+        transactions,
+      }))
+      .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total));
+  }
+
+  /**
+   * Classe une opération. remember : crée (ou change) la règle de son commerce, qui reclasse
+   * aussi ses autres opérations sauf celles classées à la main. Sinon, seule cette opération
+   * change, et aucune règle ne la reclassera. null : la remet à classer.
+   */
+  async classify(userId: number, id: number, category: string | null, remember: boolean) {
+    const t = await this.prisma.bankTransaction.findFirst({ where: { id, userId } });
+    if (!t) throw new NotFoundException('Opération introuvable');
+    if (category !== null && remember && t.fitid !== null) {
+      await this.prisma.bankTransaction.update({ where: { id }, data: { classifiedBy: null } });
+      return this.applyRule(userId, t.merchant, category);
+    }
+    await this.prisma.bankTransaction.update({
+      where: { id },
+      data: { category, classifiedBy: category === null ? null : 'MANUAL' },
+    });
+    return { updated: 1 };
+  }
+
+  /** Classe les opérations à classer d'un commerce, avec ou sans règle pour les suivantes. */
+  async classifyMerchant(userId: number, merchant: string, category: string, remember: boolean) {
+    if (remember) return this.applyRule(userId, merchant, category);
+    const { count } = await this.prisma.bankTransaction.updateMany({
+      where: { userId, merchant, category: null },
+      data: { category, classifiedBy: 'MANUAL' },
+    });
+    return { updated: count };
+  }
+
+  /** Crée ou change la règle d'un commerce et l'applique à ses opérations non classées à la main. */
+  private async applyRule(userId: number, merchant: string, category: string) {
+    const [, { count }] = await this.prisma.$transaction([
+      this.prisma.categoryRule.upsert({
+        where: { userId_merchant: { userId, merchant } },
+        create: { userId, merchant, category },
+        update: { category },
+      }),
+      this.prisma.bankTransaction.updateMany({
+        where: { userId, merchant, fitid: { not: null }, ...notManual },
+        data: { category, classifiedBy: 'RULE' },
+      }),
+    ]);
+    return { updated: count };
+  }
+
+  /** Dépense en espèces : opération saisie à la main, déjà classée. */
+  async addCash(userId: number, input: CashInput) {
+    const date = parseDay(input.date);
+    if (Number.isNaN(date.getTime()) || formatDay(date) !== input.date)
+      throw new BadRequestException('Date invalide');
+    const t = await this.prisma.bankTransaction.create({
+      data: {
+        userId,
+        date,
+        amount: -cents(input.amount),
+        label: input.label,
+        merchant: CASH,
+        category: input.category,
+        classifiedBy: 'MANUAL',
+      },
+    });
+    return view(t);
+  }
+
+  /** Supprime une dépense en espèces ; une opération importée ne se supprime pas. */
+  async remove(userId: number, id: number) {
+    const t = await this.prisma.bankTransaction.findFirst({ where: { id, userId } });
+    if (!t) throw new NotFoundException('Opération introuvable');
+    if (t.fitid !== null)
+      throw new BadRequestException('Une opération importée du relevé ne se supprime pas : change sa catégorie');
+    await this.prisma.bankTransaction.delete({ where: { id } });
+  }
+
+  /** Règles de classement, avec le nombre d'opérations qu'elles classent. */
+  async rules(userId: number) {
+    const [rules, counts] = await Promise.all([
+      this.prisma.categoryRule.findMany({ where: { userId }, orderBy: { merchant: 'asc' } }),
+      this.prisma.bankTransaction.groupBy({
+        by: ['merchant'],
+        where: { userId, classifiedBy: 'RULE' },
+        _count: { _all: true },
+      }),
+    ]);
+    const countOf = new Map(counts.map((c) => [c.merchant, c._count._all]));
+    return rules.map((r) => ({
+      id: r.id,
+      merchant: r.merchant,
+      category: r.category,
+      count: countOf.get(r.merchant) ?? 0,
+    }));
+  }
+
+  async updateRule(userId: number, id: number, category: string) {
+    const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
+    if (!rule) throw new NotFoundException('Règle introuvable');
+    return this.applyRule(userId, rule.merchant, category);
+  }
+
+  /**
+   * Supprime une règle : ses opérations reprennent le classement de départ (ou redeviennent
+   * à classer) ; celles classées à la main ne changent pas.
+   */
+  async removeRule(userId: number, id: number) {
+    const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
+    if (!rule) throw new NotFoundException('Règle introuvable');
+    const ops = await this.prisma.bankTransaction.findMany({
+      where: { userId, merchant: rule.merchant, classifiedBy: 'RULE' },
+      select: { id: true, amount: true },
+    });
+    // Le classement de départ ne dépend que du commerce et du signe : quelques groupes.
+    const byCategory = new Map<string | null, number[]>();
+    for (const o of ops) {
+      const c = defaultCategory(rule.merchant, o.amount);
+      byCategory.set(c, [...(byCategory.get(c) ?? []), o.id]);
+    }
+    await this.prisma.$transaction([
+      this.prisma.categoryRule.delete({ where: { id } }),
+      ...[...byCategory].map(([category, ids]) =>
+        this.prisma.bankTransaction.updateMany({
+          where: { id: { in: ids } },
+          data: { category, classifiedBy: category ? 'DEFAULT' : null },
+        }),
+      ),
+    ]);
+  }
+}

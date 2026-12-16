@@ -14,3 +14,6 @@ apps/extension/extension.zip
 /Avis_d_impot_*.pdf
 /impot.md
 /questions.md
+
+# Relevés bancaires : jamais dans le dépôt.
+*.ofx

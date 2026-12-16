@@ -124,3 +124,66 @@ export function monthTotals(lines: LineMonth[][]): MonthTotal[] {
 /** Clé de doublon pour la reprise d'une année : même libellé et même catégorie. */
 export const sameLine = (a: { label: string; category: string }) =>
   `${a.label.trim().toLowerCase()}\u0000${a.category.trim().toLowerCase()}`;
+
+/** Catégorie du réel des opérations pas encore classées. */
+export const TO_CLASSIFY = 'À classer';
+
+export type CategoryMonth = { month: number; planned: number; actual: number; estimated: number };
+export type CategoryYear = { category: string; months: CategoryMonth[] };
+
+/**
+ * Prévu, réel et estimé de chaque catégorie, mois par mois.
+ *
+ * - Prévu : somme des lignes de la catégorie.
+ * - Réel : dépenses des opérations de la catégorie (un remboursement le réduit) ; les opérations
+ *   à classer vont dans « À classer », celles hors budget ne comptent pas.
+ * - Estimé : selon la dernière opération importée (lastDay). Mois terminé : le réel ; mois de
+ *   la dernière opération : le plus grand du réel et du prévu ; mois à venir : le prévu.
+ *   Sans opération : le prévu partout.
+ */
+export function categoryYear(
+  lines: { category: string; months: { planned: number }[] }[],
+  transactions: { date: string; amount: number; category: string | null }[],
+  year: number,
+  lastDay: string | null,
+  outside: string,
+): CategoryYear[] {
+  const planned = new Map<string, number[]>();
+  const actual = new Map<string, number[]>();
+  const at = (map: Map<string, number[]>, c: string) => {
+    if (!map.has(c)) map.set(c, Array<number>(12).fill(0));
+    return map.get(c)!;
+  };
+  for (const l of lines) l.months.forEach((m, i) => (at(planned, l.category)[i] += m.planned));
+  for (const t of transactions) {
+    if (Number(t.date.slice(0, 4)) !== year || t.category === outside) continue;
+    at(actual, t.category ?? TO_CLASSIFY)[Number(t.date.slice(5, 7)) - 1] -= t.amount;
+  }
+  // Mois (1 à 12) de la dernière opération dans l'année ; 0 : aucun mois connu ; 13 : tous.
+  const last = !lastDay
+    ? 0
+    : Number(lastDay.slice(0, 4)) > year
+      ? 13
+      : Number(lastDay.slice(0, 4)) < year
+        ? 0
+        : Number(lastDay.slice(5, 7));
+  const categories = [...new Set([...planned.keys(), ...actual.keys()])];
+  return categories.map((category) => ({
+    category,
+    months: Array.from({ length: 12 }, (_, i) => {
+      const p = cents(planned.get(category)?.[i] ?? 0);
+      // Un mois remboursé plus que dépensé ne descend pas sous zéro.
+      const a = cents(actual.get(category)?.[i] ?? 0);
+      const m = i + 1;
+      return { month: m, planned: p, actual: a, estimated: m < last ? a : m === last ? Math.max(a, p) : p };
+    }),
+  }));
+}
+
+/** Totaux de toutes les catégories, mois par mois. */
+export function categoryTotals(categories: CategoryYear[]): MonthTotal[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const sum = (f: (m: CategoryMonth) => number) => cents(categories.reduce((s, c) => s + f(c.months[i]), 0));
+    return { month: i + 1, planned: sum((m) => m.planned), actual: sum((m) => m.actual), estimated: sum((m) => m.estimated) };
+  });
+}

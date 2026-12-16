@@ -242,8 +242,7 @@ const KEY = ['finance']
 const DAY_MUTATION = ['finance', 'day']
 
 /** 12 345 € (sans décimales). */
-export const euros = (n: number) =>
-  `${Math.round(n).toLocaleString('fr-FR')} €`
+export const euros = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`
 
 /** 0,46 → 46 % */
 export const percent = (rate: number, digits = 0) =>
@@ -536,8 +535,7 @@ export const NO_LEVERS: Levers = {
 export const useCalendar = (year: number) =>
   useQuery({
     queryKey: [...KEY, 'calendar', year],
-    queryFn: async () =>
-      (await api.get<{ days: CalendarDay[] }>(`/finance/calendar?year=${year}`)).days,
+    queryFn: async () => (await api.get<{ days: CalendarDay[] }>(`/finance/calendar?year=${year}`)).days,
   })
 
 export const useMissions = () =>
@@ -587,9 +585,7 @@ export function useFinanceMutations() {
       onMutate: ({ date, presence, year }) => {
         const key = [...KEY, 'calendar', year]
         void qc.cancelQueries({ queryKey: key })
-        qc.setQueryData<CalendarDay[]>(key, (days) =>
-          days?.map((d) => (d.date === date ? { ...d, presence } : d)),
-        )
+        qc.setQueryData<CalendarDay[]>(key, (days) => days?.map((d) => (d.date === date ? { ...d, presence } : d)))
       },
       onSuccess: (day, { year }) => {
         // D'autres clics en attente : leur affichage est plus récent que cette réponse.
@@ -656,11 +652,18 @@ export type BudgetLine = {
   hasActuals: boolean
   months: BudgetLineMonth[]
 }
+export type BudgetMonth = { month: number; planned: number; actual: number; estimated: number }
 export type Budget = {
   year: number
   lines: BudgetLine[]
-  /** actual : somme des réels saisis. */
-  totals: { month: number; planned: number; actual: number; estimated: number }[]
+  /** Prévu des lignes ; réel des opérations du compte ; estimé selon la dernière importée. */
+  totals: BudgetMonth[]
+  /** Les mêmes, par catégorie ; « À classer » : opérations pas encore classées. */
+  byCategory: { category: string; months: BudgetMonth[] }[]
+  /** Dernière opération importée ; null : aucune. */
+  lastDay: Day | null
+  /** Opérations à classer, toutes années. */
+  toClassify: number
   categories: string[]
   copyYears: number[]
 }
@@ -696,9 +699,98 @@ export function useBudgetMutations(year: number) {
       mutationFn: (from: number) => api.post<Budget & { copied: number }>(`/finance/budget/${year}/copy`, { from }),
       onSuccess,
     }),
-    setActual: useMutation({
-      mutationFn: ({ lineId, date, amount }: { lineId: number; date: Day; amount: number | null }) =>
-        api.put<Budget>(`/finance/budget/lines/${lineId}/actuals/${date}`, { amount }),
+  }
+}
+
+// ---------------------------------------------------------------- Opérations du compte
+
+export type ClassifiedBy = 'RULE' | 'DEFAULT' | 'MANUAL'
+export type BankTransaction = {
+  id: number
+  date: Day
+  /** Négatif : dépense ; positif : rentrée ou remboursement. */
+  amount: number
+  label: string
+  memo: string
+  merchant: string
+  /** null : à classer. */
+  category: string | null
+  classifiedBy: ClassifiedBy | null
+  /** Dépense en espèces saisie à la main. */
+  cash: boolean
+}
+export type BankMonth = {
+  year: number
+  month: number
+  transactions: BankTransaction[]
+  toClassify: number
+  firstDay: Day | null
+  lastDay: Day | null
+}
+export type MerchantGroup = { merchant: string; count: number; total: number; transactions: BankTransaction[] }
+export type CategoryRule = { id: number; merchant: string; category: string; count: number }
+export type ImportResult = { added: number; known: number; toClassify: number; from: Day | null; to: Day | null }
+export type CashInput = { date: Day; amount: number; label: string; category: string }
+
+const BANK = [...KEY, 'bank']
+
+export const useBankMonth = (year: number, month: number) =>
+  useQuery({
+    queryKey: [...BANK, 'month', year, month],
+    queryFn: () => api.get<BankMonth>(`/finance/bank/transactions?year=${year}&month=${month}`),
+  })
+
+export const useToClassify = (enabled = true) =>
+  useQuery({
+    queryKey: [...BANK, 'to-classify'],
+    queryFn: () => api.get<MerchantGroup[]>('/finance/bank/to-classify'),
+    enabled,
+  })
+
+export const useCategoryRules = (enabled = true) =>
+  useQuery({
+    queryKey: [...BANK, 'rules'],
+    queryFn: () => api.get<CategoryRule[]>('/finance/bank/rules'),
+    enabled,
+  })
+
+/** Modifications des opérations : opérations et budget sont rafraîchis. */
+export function useBankMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => {
+    void qc.invalidateQueries({ queryKey: BANK })
+    void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+  }
+  return {
+    importStatement: useMutation({
+      mutationFn: (content: string) => api.post<ImportResult>('/finance/bank/import', { content }),
+      onSuccess,
+    }),
+    classify: useMutation({
+      mutationFn: ({ id, ...body }: { id: number; category: string | null; remember: boolean }) =>
+        api.patch<{ updated: number }>(`/finance/bank/transactions/${id}`, body),
+      onSuccess,
+    }),
+    classifyMerchant: useMutation({
+      mutationFn: (body: { merchant: string; category: string; remember: boolean }) =>
+        api.post<{ updated: number }>('/finance/bank/merchants/classify', body),
+      onSuccess,
+    }),
+    addCash: useMutation({
+      mutationFn: (body: CashInput) => api.post<BankTransaction>('/finance/bank/cash', body),
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.delete(`/finance/bank/transactions/${id}`),
+      onSuccess,
+    }),
+    updateRule: useMutation({
+      mutationFn: ({ id, category }: { id: number; category: string }) =>
+        api.put<{ updated: number }>(`/finance/bank/rules/${id}`, { category }),
+      onSuccess,
+    }),
+    removeRule: useMutation({
+      mutationFn: (id: number) => api.delete(`/finance/bank/rules/${id}`),
       onSuccess,
     }),
   }

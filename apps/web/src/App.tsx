@@ -18,6 +18,7 @@ import { FinanceSettingsPage } from './pages/finance/FinanceSettingsPage.tsx'
 import { FinanceSummaryPage } from './pages/finance/FinanceSummaryPage.tsx'
 import { TreasuryPage } from './pages/finance/TreasuryPage.tsx'
 import { BudgetPage } from './pages/finance/BudgetPage.tsx'
+import { OperationsPage } from './pages/finance/OperationsPage.tsx'
 import { MissionsPage } from './pages/finance/MissionsPage.tsx'
 import { ChargesPage } from './pages/finance/ChargesPage.tsx'
 import { OptimizationPage } from './pages/finance/OptimizationPage.tsx'
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="finances/caf" element={<FinanceSummaryPage view="caf" />} />
         <Route path="finances/tresorerie" element={<TreasuryPage />} />
         <Route path="finances/budget" element={<BudgetPage />} />
+        <Route path="finances/operations" element={<OperationsPage />} />
         <Route path="finances/calendrier" element={<FinanceCalendarPage />} />
         <Route path="finances/missions" element={<MissionsPage />} />
         <Route path="finances/charges" element={<ChargesPage />} />
