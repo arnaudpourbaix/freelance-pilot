@@ -7,9 +7,11 @@ import {
   Card,
   Center,
   Checkbox,
+  CloseButton,
   Group,
   Loader,
   Modal,
+  MultiSelect,
   NumberInput,
   SegmentedControl,
   Select,
@@ -28,6 +30,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconPlus,
+  IconSearch,
   IconSortAscendingLetters,
   IconTrash,
 } from '@tabler/icons-react'
@@ -198,6 +201,64 @@ function MissingIncome({ income }: { income: Income | null }) {
         <Note>Le budget reste utilisable : ce qui en dépend s’affiche « — ».</Note>
       </Notes>
     </Alert>
+  )
+}
+
+// ---------------------------------------------------------------- Filtre des lignes
+
+/** Catégories choisies (aucune : toutes) et texte cherché dans le libellé. */
+type LineFilter = { categories: string[]; search: string }
+const NO_FILTER: LineFilter = { categories: [], search: '' }
+const fold = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+const filtered = (f: LineFilter) => f.categories.length > 0 || f.search.trim() !== ''
+/** Ligne gardée par le filtre : catégorie choisie, et libellé qui contient le texte cherché. */
+const matches = (f: LineFilter, l: { label: string; category: string }) =>
+  (f.categories.length === 0 || f.categories.includes(l.category)) && fold(l.label).includes(fold(f.search))
+
+function FilterBar({
+  filter,
+  onChange,
+  used,
+}: {
+  filter: LineFilter
+  onChange: (f: LineFilter) => void
+  used: string[]
+}) {
+  return (
+    <Group gap="xs" align="flex-end" wrap="wrap">
+      <MultiSelect
+        aria-label="Catégories"
+        placeholder={filter.categories.length ? undefined : 'Toutes les catégories'}
+        data={used}
+        value={filter.categories}
+        onChange={(categories) => onChange({ ...filter, categories })}
+        clearable
+        searchable
+        style={{ flex: '1 1 220px' }}
+      />
+      <TextInput
+        aria-label="Rechercher une dépense"
+        placeholder="Rechercher une dépense"
+        leftSection={<IconSearch size={16} />}
+        value={filter.search}
+        onChange={(e) => onChange({ ...filter, search: e.currentTarget.value })}
+        rightSection={
+          filter.search ? (
+            <CloseButton
+              size="sm"
+              aria-label="Effacer la recherche"
+              onClick={() => onChange({ ...filter, search: '' })}
+            />
+          ) : undefined
+        }
+        style={{ flex: '1 1 220px' }}
+      />
+    </Group>
   )
 }
 
@@ -433,7 +494,17 @@ function OneOffModal({
   )
 }
 
-function MonthView({ budget, income, categories }: { budget: Budget; income: Income | null; categories: string[] }) {
+function MonthView({
+  budget,
+  income,
+  categories,
+  filter,
+}: {
+  budget: Budget
+  income: Income | null
+  categories: string[]
+  filter: LineFilter
+}) {
   const year = budget.year
   const now = today()
   const [month, setMonth] = useState(Number(now.slice(0, 4)) === year ? Number(now.slice(5, 7)) : 1)
@@ -451,10 +522,11 @@ function MonthView({ budget, income, categories }: { budget: Budget; income: Inc
   const h = income?.household ?? null
   const pay = income?.pay[month - 1] ?? null
   // Lignes du mois : les récurrentes toujours, les ponctuelles seulement là où elles comptent.
-  const lines = budget.lines.filter((l) => {
+  const ofMonth = budget.lines.filter((l) => {
     const m = l.months[month - 1]
     return l.recurring || m.planned > 0 || m.actual !== null
   })
+  const lines = ofMonth.filter((l) => matches(filter, l))
   const groups = [...new Set(lines.map((l) => l.category))].map((category) => {
     const ls = lines.filter((l) => l.category === category)
     const t = (f: (l: BudgetLine) => number) => sum(ls.map(f))
@@ -552,7 +624,9 @@ function MonthView({ budget, income, categories }: { budget: Budget; income: Inc
       </Group>
       {groups.length === 0 ? (
         <Text c="dimmed" size="sm">
-          Aucune dépense ce mois-ci. Prévois-les dans la vue Année, ou ajoute une dépense ponctuelle.
+          {ofMonth.length > 0
+            ? 'Aucune dépense de ce mois ne correspond au filtre.'
+            : 'Aucune dépense ce mois-ci. Prévois-les dans la vue Année, ou ajoute une dépense ponctuelle.'}
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
@@ -641,7 +715,7 @@ function Cell({ value, onChange, label }: { value: number; onChange: (v: number)
   )
 }
 
-function YearGrid({ budget, categories }: { budget: Budget; categories: string[] }) {
+function YearGrid({ budget, categories, filter }: { budget: Budget; categories: string[]; filter: LineFilter }) {
   const year = budget.year
   const { save, copy } = useBudgetMutations(year)
   const [rows, setRows] = useState<Row[]>(() => budget.lines.map(toRow))
@@ -679,6 +753,8 @@ function YearGrid({ budget, categories }: { budget: Budget; categories: string[]
   }
   const invalid = rows.some((r) => !r.label.trim() || !r.category.trim())
   const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
+  // Filtre : masque des lignes sans les retirer ; une ligne pas encore enregistrée reste visible.
+  const shown = rows.filter((r) => !r.id || matches(filter, r))
   // Tri par catégorie, puis libellé : l'ordre est gardé à l'enregistrement.
   const sortByCategory = () =>
     update(
@@ -810,7 +886,16 @@ function YearGrid({ budget, categories }: { budget: Budget; categories: string[]
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {rows.map((r) => (
+                {shown.length < rows.length && shown.length === 0 && (
+                  <Table.Tr>
+                    <Table.Td colSpan={18}>
+                      <Text size="sm" c="dimmed">
+                        Aucune dépense ne correspond au filtre.
+                      </Text>
+                    </Table.Td>
+                  </Table.Tr>
+                )}
+                {shown.map((r) => (
                   <Table.Tr key={r.key} style={{ verticalAlign: 'top' }}>
                     <Table.Td>
                       <TextInput
@@ -916,7 +1001,16 @@ function YearGrid({ budget, categories }: { budget: Budget; categories: string[]
               </Table.Tbody>
               <Table.Tfoot>
                 <Table.Tr fw={700}>
-                  <Table.Td colSpan={4}>Total prévu</Table.Td>
+                  <Table.Td colSpan={4}>
+                    Total prévu
+                    {shown.length < rows.length && (
+                      <Text span size="xs" c="dimmed" fw={400}>
+                        {' '}
+                        (toutes les lignes, {rows.length - shown.length} masquée
+                        {rows.length - shown.length > 1 ? 's' : ''})
+                      </Text>
+                    )}
+                  </Table.Td>
                   {totals.map((t, m) => (
                     <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
                       {money(t)}
@@ -1174,6 +1268,9 @@ export function BudgetPage() {
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
   const categories = [...new Set([...CATEGORIES, ...(data?.categories ?? [])])]
+  const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
+  // Filtre : seulement les catégories des lignes de l'année.
+  const used = [...new Set((data?.lines ?? []).map((l) => l.category))].sort((a, b) => a.localeCompare(b, 'fr'))
   return (
     <Stack>
       <Group justify="space-between">
@@ -1193,14 +1290,48 @@ export function BudgetPage() {
         </Center>
       ) : isError ? (
         <Alert color="red">{error.message}</Alert>
-      ) : view === 'month' ? (
-        <MonthView key={year} budget={data} income={income} categories={categories} />
       ) : (
         <>
-          <YearGrid key={year} budget={data} categories={categories} />
-          <YearResults budget={data} income={income} />
+          {data.lines.length > 0 && (
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <FilterBar filter={filter} onChange={setFilter} used={used} />
+              </div>
+              {filtered(filter) && (
+                <Button variant="subtle" onClick={() => setFilter(NO_FILTER)}>
+                  Tout voir
+                </Button>
+              )}
+            </Group>
+          )}
+          {view === 'month' ? (
+            <MonthView key={year} budget={data} income={income} categories={categories} filter={filter} />
+          ) : (
+            <YearGridAndResults year={year} data={data} income={income} categories={categories} filter={filter} />
+          )}
         </>
       )}
     </Stack>
+  )
+}
+
+function YearGridAndResults({
+  year,
+  data,
+  income,
+  categories,
+  filter,
+}: {
+  year: number
+  data: Budget
+  income: Income | null
+  categories: string[]
+  filter: LineFilter
+}) {
+  return (
+    <>
+      <YearGrid key={year} budget={data} categories={categories} filter={filter} />
+      <YearResults budget={data} income={income} />
+    </>
   )
 }

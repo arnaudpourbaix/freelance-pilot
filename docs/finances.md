@@ -390,7 +390,8 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
   perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
   C'est ce qui va sur les livrets, ou y est pris.
 
-Deux vues :
+Deux vues, avec au-dessus un filtre par catégories et une recherche dans les libellés : ils
+masquent des lignes, sans changer les totaux, le reste ni la répartition.
 
 - **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; dépenses
   par catégorie avec un champ de réel par mois ou par semaine, enregistré en quittant le champ ;
