@@ -20,6 +20,7 @@ type Tx = {
 };
 type Month = { transactions: Tx[]; toClassify: number; firstDay: string | null; lastDay: string | null };
 type Group = { merchant: string; count: number; total: number; transactions: Tx[] };
+type ToClassify = { groups: Group[]; otherYears: { year: number; count: number }[] };
 type Rule = { id: number; merchant: string; category: string; count: number };
 type CategoryYear = { category: string; months: { month: number; planned: number; actual: number; estimated: number }[] };
 
@@ -84,14 +85,19 @@ describe('Opérations du compte (e2e)', () => {
     for (const t of dec) expect(t.memo).not.toMatch(/\d{8,}/);
   });
 
-  it('regroupe les opérations à classer par commerce', async () => {
-    const groups = (await http().get('/finance/bank/to-classify').expect(200)).body as Group[];
+  it('regroupe les opérations à classer de l’année par commerce', async () => {
+    const { groups, otherYears } = (await http().get('/finance/bank/to-classify?year=2026').expect(200)).body as ToClassify;
+    expect(otherYears).toEqual([]);
     expect(groups.map((g) => [g.merchant, g.count, g.total])).toEqual(
       expect.arrayContaining([
         ['LIBRAIRIE DU COIN', 1, -19.99],
         ['VIR → MME JEANNE MARTIN', 1, -30],
       ]),
     );
+    // Une autre année : rien à classer, mais le reste à classer en 2026 est signalé.
+    const next = (await http().get('/finance/bank/to-classify?year=2027').expect(200)).body as ToClassify;
+    expect(next).toEqual({ groups: [], otherYears: [{ year: 2026, count: 2 }] });
+    await http().get('/finance/bank/to-classify').expect(400);
   });
 
   it('mémorise le classement pour les opérations suivantes du commerce', async () => {
@@ -129,9 +135,15 @@ describe('Opérations du compte (e2e)', () => {
   });
 
   it('classe d’un coup les opérations à classer d’un commerce', async () => {
+    // Limité à une autre année : rien ne change.
+    const none = await http()
+      .post('/finance/bank/merchants/classify')
+      .send({ merchant: 'VIR → MME JEANNE MARTIN', category: 'Cadeaux', remember: false, year: 2027 })
+      .expect(200);
+    expect(none.body).toEqual({ updated: 0 });
     await http()
       .post('/finance/bank/merchants/classify')
-      .send({ merchant: 'VIR → MME JEANNE MARTIN', category: 'Cadeaux', remember: false })
+      .send({ merchant: 'VIR → MME JEANNE MARTIN', category: 'Cadeaux', remember: false, year: 2026 })
       .expect(200);
     const [vir] = byMerchant(await december(), 'VIR → MME JEANNE MARTIN');
     expect(vir).toMatchObject({ category: 'Cadeaux', classifiedBy: 'MANUAL' });
@@ -191,7 +203,10 @@ describe('Opérations du compte (e2e)', () => {
   it('isole les opérations de chaque utilisateur', async () => {
     const [mine] = await december();
     expect((await month(2026, 12, other)).transactions).toEqual([]);
-    expect((await other().get('/finance/bank/to-classify').expect(200)).body).toEqual([]);
+    expect((await other().get('/finance/bank/to-classify?year=2026').expect(200)).body).toEqual({
+      groups: [],
+      otherYears: [],
+    });
     await other().patch(`/finance/bank/transactions/${mine.id}`).send({ category: 'X', remember: true }).expect(404);
     await other().delete(`/finance/bank/transactions/${mine.id}`).expect(404);
     // Même relevé chez un autre : ses propres opérations, sans les règles des autres.

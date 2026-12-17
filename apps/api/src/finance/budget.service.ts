@@ -74,7 +74,9 @@ export class BudgetService {
         where: { userId, fitid: { not: null } },
         _max: { date: true },
       }),
-      this.prisma.bankTransaction.count({ where: { userId, category: null } }),
+      this.prisma.bankTransaction.count({
+        where: { userId, category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+      }),
     ]);
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {
       const amounts = l.amounts as number[];

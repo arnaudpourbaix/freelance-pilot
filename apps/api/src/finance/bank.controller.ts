@@ -57,6 +57,14 @@ class MonthQuery {
   month!: number;
 }
 
+class YearQuery {
+  @Type(() => Number)
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  year!: number;
+}
+
 class ClassifyBody {
   /** null : remet l'opération à classer. */
   @IsOptional()
@@ -85,6 +93,13 @@ class MerchantBody {
 
   @IsBoolean()
   remember!: boolean;
+
+  /** Sans mémoriser : ne classer que ses opérations de cette année (celles affichées). */
+  @IsOptional()
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  year?: number;
 }
 
 class RuleBody {
@@ -137,8 +152,8 @@ export class BankController {
 
   @Shared('budget', 'operations')
   @Get('to-classify')
-  toClassify(@UserId() userId: number) {
-    return this.bank.toClassify(userId);
+  toClassify(@UserId() userId: number, @Query() q: YearQuery) {
+    return this.bank.toClassify(userId, q.year);
   }
 
   @Patch('transactions/:id')
@@ -159,7 +174,7 @@ export class BankController {
   @Post('merchants/classify')
   @HttpCode(200)
   classifyMerchant(@UserId() userId: number, @Body() body: MerchantBody) {
-    return this.bank.classifyMerchant(userId, body.merchant, body.category, body.remember);
+    return this.bank.classifyMerchant(userId, body.merchant, body.category, body.remember, body.year);
   }
 
   @Post('cash')

@@ -448,7 +448,8 @@ relevé, qui donnent le réel du budget.
   importée (on change sa catégorie).
 
 Trois vues : **Mois** (dépenses du budget, hors budget, opérations filtrables par catégorie et
-recherche), **À classer** (regroupées par commerce, les plus fréquents d'abord), **Règles**.
+recherche), **À classer** (celles de l'année choisie, regroupées par commerce, les plus fréquents
+d'abord ; un lien mène aux autres années où il en reste), **Règles**.
 
 ## Paramètres annuels
 

@@ -161,7 +161,11 @@ function ClassifyForm({ target, onClose, categories }: { target: Target; onClose
     if (!valid) return
     const c = category.trim()
     if (tx) classify.mutate({ id: tx.id, category: c, remember }, { onSuccess: done, onError })
-    else classifyMerchant.mutate({ merchant, category: c, remember }, { onSuccess: done, onError })
+    // Sans mémoriser : seulement les opérations affichées, celles de l'année du groupe.
+    else {
+      const year = Number(target.group.transactions[0]?.date.slice(0, 4)) || undefined
+      classifyMerchant.mutate({ merchant, category: c, remember, year }, { onSuccess: done, onError })
+    }
   }
   return (
     <form

@@ -728,6 +728,8 @@ export type BankMonth = {
   lastDay: Day | null
 }
 export type MerchantGroup = { merchant: string; count: number; total: number; transactions: BankTransaction[] }
+/** À classer de l'année, et combien il en reste les autres années. */
+export type ToClassify = { groups: MerchantGroup[]; otherYears: { year: number; count: number }[] }
 export type CategoryRule = { id: number; merchant: string; category: string; count: number }
 export type ImportResult = { added: number; known: number; toClassify: number; from: Day | null; to: Day | null }
 export type CashInput = { date: Day; amount: number; label: string; category: string }
@@ -740,11 +742,10 @@ export const useBankMonth = (year: number, month: number) =>
     queryFn: () => api.get<BankMonth>(`/finance/bank/transactions?year=${year}&month=${month}`),
   })
 
-export const useToClassify = (enabled = true) =>
+export const useToClassify = (year: number) =>
   useQuery({
-    queryKey: [...BANK, 'to-classify'],
-    queryFn: () => api.get<MerchantGroup[]>('/finance/bank/to-classify'),
-    enabled,
+    queryKey: [...BANK, 'to-classify', year],
+    queryFn: () => api.get<ToClassify>(`/finance/bank/to-classify?year=${year}`),
   })
 
 export const useCategoryRules = (enabled = true) =>
@@ -772,7 +773,7 @@ export function useBankMutations() {
       onSuccess,
     }),
     classifyMerchant: useMutation({
-      mutationFn: (body: { merchant: string; category: string; remember: boolean }) =>
+      mutationFn: (body: { merchant: string; category: string; remember: boolean; year?: number }) =>
         api.post<{ updated: number }>('/finance/bank/merchants/classify', body),
       onSuccess,
     }),

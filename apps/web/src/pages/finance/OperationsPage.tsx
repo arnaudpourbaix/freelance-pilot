@@ -275,8 +275,9 @@ function MerchantCard({
   )
 }
 
-function ToClassify({ categories }: { categories: string[] }) {
-  const { data, isPending, isError, error } = useToClassify()
+function ToClassify({ year, categories }: { year: number; categories: string[] }) {
+  const { data, isPending, isError, error } = useToClassify(year)
+  const [, setYear] = useYear()
   const [group, setGroup] = useState<MerchantGroup | null>(null)
   if (isPending)
     return (
@@ -285,20 +286,42 @@ function ToClassify({ categories }: { categories: string[] }) {
       </Center>
     )
   if (isError) return <Alert color="red">{error.message}</Alert>
-  if (!data.length)
-    return (
-      <Text c="dimmed" size="sm">
-        Tout est classé.
+  const { groups, otherYears } = data
+  // Reste à classer d'autres années : un lien pour y passer.
+  const others = otherYears.length > 0 && (
+    <Alert color="orange" p="xs">
+      <Text size="sm">
+        Aussi à classer :{' '}
+        {otherYears.map((o, i) => (
+          <span key={o.year}>
+            {i > 0 && ', '}
+            <Anchor component="button" type="button" inherit onClick={() => setYear(o.year)}>
+              {o.count} opération{o.count > 1 ? 's' : ''} en {o.year}
+            </Anchor>
+          </span>
+        ))}
+        .
       </Text>
+    </Alert>
+  )
+  if (!groups.length)
+    return (
+      <Stack gap="xs">
+        <Text c="dimmed" size="sm">
+          Tout est classé en {year}.
+        </Text>
+        {others}
+      </Stack>
     )
   return (
     <Stack gap="xs">
+      {others}
       <Text size="sm" c="dimmed">
-        {data.length} commerce{data.length > 1 ? 's' : ''} inconnu{data.length > 1 ? 's' : ''}, les plus fréquents
-        d’abord. Classe un commerce d’un coup, ou ouvre ses opérations pour les classer une à une.
+        {groups.length} commerce{groups.length > 1 ? 's' : ''} inconnu{groups.length > 1 ? 's' : ''} en {year}, les plus
+        fréquents d’abord. Classe un commerce d’un coup, ou ouvre ses opérations pour les classer une à une.
       </Text>
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xs">
-        {data.map((g) => (
+        {groups.map((g) => (
           <MerchantCard key={g.merchant} group={g} onClassify={() => setGroup(g)} categories={categories} />
         ))}
       </SimpleGrid>
@@ -406,9 +429,9 @@ export function OperationsPage() {
   const [year] = useYear()
   const [view, setView] = useState('month')
   const categories = useCategories(year)
-  const toClassify = useToClassify()
+  const toClassify = useToClassify(year)
   const canWrite = useCanWrite('operations')
-  const count = toClassify.data?.reduce((s, g) => s + g.count, 0) ?? 0
+  const count = toClassify.data?.groups.reduce((s, g) => s + g.count, 0) ?? 0
   return (
     <Stack>
       <Group justify="space-between">
@@ -428,7 +451,7 @@ export function OperationsPage() {
       {view === 'month' ? (
         <MonthOperations key={year} year={year} categories={categories} />
       ) : view === 'to-classify' ? (
-        <ToClassify categories={categories} />
+        <ToClassify year={year} categories={categories} />
       ) : (
         <Rules categories={categories} />
       )}

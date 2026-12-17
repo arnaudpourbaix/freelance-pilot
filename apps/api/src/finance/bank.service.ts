@@ -19,6 +19,9 @@ const notManual: Prisma.BankTransactionWhereInput = {
   OR: [{ classifiedBy: null }, { classifiedBy: { not: 'MANUAL' } }],
 };
 
+/** Dates d'une année civile. */
+const yearRange = (year: number) => ({ gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) });
+
 const view = (t: {
   id: number;
   fitid: string | null;
@@ -106,7 +109,7 @@ export class BankService {
         where: { userId, date: { gte: from, lt: to } },
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
       }),
-      this.prisma.bankTransaction.count({ where: { userId, category: null } }),
+      this.prisma.bankTransaction.count({ where: { userId, category: null, date: yearRange(year) } }),
       this.bounds(userId),
     ]);
     return { year, month, transactions: rows.map(view), toClassify, ...bounds };
@@ -125,25 +128,27 @@ export class BankService {
     };
   }
 
-  /** Opérations à classer, regroupées par commerce (le plus d'opérations d'abord). */
-  async toClassify(userId: number) {
-    const rows = await this.prisma.bankTransaction.findMany({
-      where: { userId, category: null },
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
-    });
-    const groups = new Map<string, ReturnType<typeof view>[]>();
-    for (const r of rows) {
-      if (!groups.has(r.merchant)) groups.set(r.merchant, []);
-      groups.get(r.merchant)!.push(view(r));
+  /**
+   * Opérations à classer de l'année, regroupées par commerce (le plus d'opérations d'abord), et
+   * combien il en reste à classer les autres années.
+   */
+  async toClassify(userId: number, year: number) {
+    const [rows, all] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { userId, category: null, date: yearRange(year) },
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.bankTransaction.findMany({ where: { userId, category: null }, select: { date: true } }),
+    ]);
+    const others = new Map<number, number>();
+    for (const { date } of all) {
+      const y = date.getUTCFullYear();
+      if (y !== year) others.set(y, (others.get(y) ?? 0) + 1);
     }
-    return [...groups.entries()]
-      .map(([merchant, transactions]) => ({
-        merchant,
-        count: transactions.length,
-        total: Math.round(transactions.reduce((s, t) => s + t.amount, 0) * 100) / 100,
-        transactions,
-      }))
-      .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total));
+    return {
+      groups: groupByMerchant(rows),
+      otherYears: [...others.entries()].map(([y, count]) => ({ year: y, count })).sort((a, b) => b.year - a.year),
+    };
   }
 
   /**
@@ -165,11 +170,14 @@ export class BankService {
     return { updated: 1 };
   }
 
-  /** Classe les opérations à classer d'un commerce, avec ou sans règle pour les suivantes. */
-  async classifyMerchant(userId: number, merchant: string, category: string, remember: boolean) {
+  /**
+   * Classe les opérations à classer d'un commerce, avec ou sans règle pour les suivantes. Sans
+   * règle et avec year : seulement celles de l'année (les opérations affichées).
+   */
+  async classifyMerchant(userId: number, merchant: string, category: string, remember: boolean, year?: number) {
     if (remember) return this.applyRule(userId, merchant, category);
     const { count } = await this.prisma.bankTransaction.updateMany({
-      where: { userId, merchant, category: null },
+      where: { userId, merchant, category: null, ...(year ? { date: yearRange(year) } : {}) },
       data: { category, classifiedBy: 'MANUAL' },
     });
     return { updated: count };
@@ -271,4 +279,21 @@ export class BankService {
       ),
     ]);
   }
+}
+
+/** Opérations regroupées par commerce, le plus d'opérations d'abord. */
+function groupByMerchant(rows: Parameters<typeof view>[0][]) {
+  const groups = new Map<string, ReturnType<typeof view>[]>();
+  for (const r of rows) {
+    if (!groups.has(r.merchant)) groups.set(r.merchant, []);
+    groups.get(r.merchant)!.push(view(r));
+  }
+  return [...groups.entries()]
+    .map(([merchant, transactions]) => ({
+      merchant,
+      count: transactions.length,
+      total: Math.round(transactions.reduce((s, t) => s + t.amount, 0) * 100) / 100,
+      transactions,
+    }))
+    .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total));
 }
