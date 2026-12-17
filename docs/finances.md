@@ -451,6 +451,10 @@ Trois vues : **Mois** (dépenses du budget, hors budget, opérations filtrables 
 recherche), **À classer** (celles de l'année choisie, regroupées par commerce, les plus fréquents
 d'abord ; un lien mène aux autres années où il en reste), **Règles**.
 
+Sur chaque commerce à classer, **Rechercher** cherche son nom sur le web pour l'identifier
+(pas pour les virements, retraits, chèques et frais bancaires), et **Je ne sais pas** classe ses
+opérations de l'année en « Inconnu » : elles comptent comme une dépense, sans règle.
+
 ## Paramètres annuels
 
 Chaque valeur est enregistrée **par année**, et une année ne prend **que ses propres valeurs** :

@@ -9,8 +9,6 @@
 
 - Ajouter « Repas au travail » aux catégories par défaut.
 - Éventuellement : séparer « Téléphone et internet » des Abonnements ; ajouter « Noël ».
-- Commerce à classer : bouton « Rechercher » (recherche web sur son nom) et bouton « Je ne sais pas »
-  (catégorie « Inconnu », qui sort l'opération de « À classer »).
 - Bandeau « Aussi à classer » : ne plus signaler les années passées.
 - Règles de classement avec conditions de montant ou de jour de la semaine. Exemple : boulangerie,
   moins de 3 € → Courses ; en semaine → Repas au travail.

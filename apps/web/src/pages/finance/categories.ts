@@ -15,7 +15,21 @@ export const CATEGORIES = [
   'Impôts locaux',
   'Banque',
   'Divers',
+  'Inconnu',
 ]
+
+/** Opérations qu'on ne sait pas identifier : une dépense comme une autre, mais plus à classer. */
+export const UNKNOWN = 'Inconnu'
+
+/**
+ * Recherche web d'un commerce, pour l'identifier ; null pour ce qu'une recherche n'éclaire pas
+ * (virements, qui portent le nom d'une personne, retraits, chèques, banque).
+ */
+export function searchUrl(merchant: string) {
+  if (/^(VIR |RETRAIT|CHEQUE|ECHEANCE PRET|BANQUE)/.test(merchant)) return null
+  const q = merchant.replace(/^PRLV /, '').trim()
+  return q ? `https://www.google.com/search?q=${encodeURIComponent(q)}` : null
+}
 
 /** Opérations qui ne sont pas des dépenses : rentrées, impôt à la source, épargne, virements internes. */
 export const OUTSIDE = 'Hors budget'

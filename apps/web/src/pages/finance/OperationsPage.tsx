@@ -36,7 +36,7 @@ import {
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, ClassifyModal, TransactionList } from './bank.tsx'
-import { OUTSIDE, TO_CLASSIFY, money, readStatement, useCategories } from './categories.ts'
+import { OUTSIDE, TO_CLASSIFY, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 
@@ -250,6 +250,19 @@ function MerchantCard({
 }) {
   const [open, setOpen] = useState(false)
   const canWrite = useCanWrite('operations')
+  const { classifyMerchant } = useBankMutations()
+  const search = searchUrl(group.merchant)
+  // Je ne sais pas : ses opérations affichées (de l'année) passent en Inconnu, sans règle.
+  const unknown = () =>
+    classifyMerchant.mutate(
+      {
+        merchant: group.merchant,
+        category: UNKNOWN,
+        remember: false,
+        year: Number(group.transactions[0]?.date.slice(0, 4)) || undefined,
+      },
+      { onError: (err) => notifications.show({ color: 'red', message: err.message }) },
+    )
   return (
     <Card withBorder pb={open ? 0 : undefined}>
       <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
@@ -268,6 +281,34 @@ function MerchantCard({
           </Button>
         )}
       </Group>
+      {(search || canWrite) && (
+        <Group gap="xs" mt={4}>
+          {search && (
+            <Button
+              component="a"
+              href={search}
+              target="_blank"
+              rel="noreferrer"
+              size="compact-xs"
+              variant="subtle"
+              leftSection={<IconSearch size={14} />}
+            >
+              Rechercher
+            </Button>
+          )}
+          {canWrite && (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              color="gray"
+              onClick={unknown}
+              loading={classifyMerchant.isPending}
+            >
+              Je ne sais pas
+            </Button>
+          )}
+        </Group>
+      )}
       <Collapse expanded={open}>
         <TransactionList transactions={group.transactions} categories={categories} />
       </Collapse>
@@ -464,6 +505,10 @@ export function OperationsPage() {
         <Note term="À classer">
           commerce inconnu ; en le classant, « Mémoriser pour les prochaines » crée une règle qui classe aussi ses
           opérations suivantes. Une opération classée à la main ne change plus, même si la règle change.
+        </Note>
+        <Note term={UNKNOWN}>
+          « Je ne sais pas » sur un commerce à classer : ses opérations de l’année comptent comme une dépense, sans
+          rester à classer ; « Rechercher » cherche son nom sur le web pour l’identifier.
         </Note>
         <Note term={OUTSIDE}>
           ce qui n’est pas une dépense : salaires et allocations, impôt prélevé à la source, épargne, virements entre
