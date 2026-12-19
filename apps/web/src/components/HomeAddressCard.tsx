@@ -19,23 +19,29 @@ import { Note, Notes } from './Notes.tsx'
 
 /**
  * Adresse de départ des itinéraires vers le lieu des pistes, et tri d'office des
- * repérages : temps de trajet maximum, offres sans télétravail, mots exclus.
+ * repérages : temps de trajet maximum, âge maximum, offres sans télétravail, mots exclus.
  */
 export function HomeAddressCard() {
   const me = useMe().data
   const currentAddress = me?.homeAddress ?? ''
   const currentLabel = me?.homeLabel ?? ''
   const currentMax = me?.maxTransitMinutes ?? null
+  const currentAge = me?.maxCaptureAgeDays ?? null
   const transit = useCaptureCounts().data?.transit
   const update = useUpdateItinerary()
   const [address, setAddress] = useState(currentAddress)
   const [label, setLabel] = useState(currentLabel)
   const [max, setMax] = useState<string | number>(currentMax ?? '')
+  const [age, setAge] = useState<string | number>(currentAge ?? '')
   const nextAddress = address.trim().replace(/\s+/g, ' ')
   const nextLabel = label.trim().replace(/\s+/g, ' ')
   const nextMax = typeof max === 'number' ? max : null
+  const nextAge = typeof age === 'number' ? age : null
   const changed =
-    nextAddress !== currentAddress || nextLabel !== currentLabel || nextMax !== currentMax
+    nextAddress !== currentAddress ||
+    nextLabel !== currentLabel ||
+    nextMax !== currentMax ||
+    nextAge !== currentAge
 
   return (
     <Card withBorder>
@@ -55,6 +61,7 @@ export function HomeAddressCard() {
               ...(nextAddress !== currentAddress && { homeAddress: nextAddress || null }),
               homeLabel: nextLabel || null,
               ...(nextMax !== currentMax && { maxTransitMinutes: nextMax }),
+              ...(nextAge !== currentAge && { maxCaptureAgeDays: nextAge }),
             },
             {
               onSuccess: () =>
@@ -94,6 +101,17 @@ export function HomeAddressCard() {
             value={max}
             onChange={setMax}
           />
+          <NumberInput
+            label="Âge maximum (jours)"
+            placeholder="Aucun"
+            min={1}
+            max={365}
+            allowDecimal={false}
+            allowNegative={false}
+            w={200}
+            value={age}
+            onChange={setAge}
+          />
           <Button
             type="submit"
             leftSection={<IconCheck size={16} />}
@@ -108,6 +126,10 @@ export function HomeAddressCard() {
         <Note term="Trajet maximum">
           un repérage dont le lieu est plus loin de l'adresse de départ, en transports en commun un matin de
           semaine, est écarté d'office (sauf full remote ou ajouté avec le bouton de l'extension).
+        </Note>
+        <Note term="Âge maximum">
+          un repérage à trier reçu il y a plus de jours que ce nombre est écarté d'office (sauf ajouté avec le
+          bouton de l'extension).
         </Note>
         <Note term="Vide">aucun tri.</Note>
       </Notes>
@@ -168,6 +190,31 @@ export function HomeAddressCard() {
         onChange={(keptKeywords) =>
           update.mutate(
             { keptKeywords },
+            { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
+          )
+        }
+      />
+      <TagsInput
+        mt="md"
+        label="Exclus si seule exigence"
+        description={
+          <Notes inline>
+            <Note>
+              Une offre dont la seule techno exigée est l'une de celles-ci est écartée d'office, sauf ajoutée avec le
+              bouton de l'extension.
+            </Note>
+            <Note term="Avec une autre techno exigée">gardée (« Java » seul écarté, « Java, Angular » gardé).</Note>
+          </Notes>
+        }
+        placeholder="ex. Java"
+        clearable
+        splitChars={[',', ';']}
+        maxTags={200}
+        value={me?.soloExcludedTechs ?? []}
+        disabled={update.isPending}
+        onChange={(soloExcludedTechs) =>
+          update.mutate(
+            { soloExcludedTechs },
             { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
           )
         }

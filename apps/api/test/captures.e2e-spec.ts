@@ -1042,6 +1042,77 @@ TJM : 600-700 €
       }
     });
 
+    it("écarte les repérages plus vieux que l'âge maximum", async () => {
+      await settings({ maxCaptureAgeDays: 0 }).expect(400);
+      const old = post({ text: 'Mission freelance Angular, TJM 600 €' });
+      const recent = post({ text: 'Mission freelance Angular, TJM 650 €' });
+      const oldStarred = post({
+        text: 'Mission freelance Angular, TJM 700 €',
+        starred: true,
+      });
+      try {
+        await extension('post', '/captures')
+          .send({ posts: [old, recent, oldStarred] })
+          .expect(200);
+        await prisma.capturedPost.updateMany({
+          where: {
+            externalId: { in: [old.externalId, oldStarred.externalId] },
+          },
+          data: { firstSeenAt: new Date(Date.now() - 31 * 86_400_000) },
+        });
+        // Écarté au prochain affichage, avec l'âge par défaut (30 jours).
+        await http().get('/captures').expect(200);
+        expect(await find(old.externalId)).toMatchObject({
+          dismissReason: 'Reçu il y a plus de 30 jours',
+        });
+        expect((await find(recent.externalId)).dismissedAt).toBeNull();
+        expect((await find(oldStarred.externalId)).dismissReason).toBeNull();
+
+        await settings({ maxCaptureAgeDays: 60 }).expect(204);
+        expect(await find(old.externalId)).toMatchObject({
+          dismissedAt: null,
+          dismissReason: null,
+        });
+      } finally {
+        await settings({ maxCaptureAgeDays: 30 }).expect(204);
+      }
+    });
+
+    it('écarte les offres dont la seule exigence est une techno exclue seule', async () => {
+      await settings({ soloExcludedTechs: 'Java' }).expect(400);
+      const java = post({
+        text: 'Développeur Java (H/F)\nMission freelance, TJM 600 €',
+      });
+      const javaAngular = post({
+        text: 'Développeur Fullstack Java / Angular (H/F)\nMission freelance, TJM 600 €',
+      });
+      // Angular optionnel : Java reste la seule exigence.
+      const javaPlus = post({
+        text: 'Développeur Java (H/F)\nMission freelance, TJM 600 €\nAngular apprécié',
+      });
+      try {
+        await extension('post', '/captures')
+          .send({ posts: [java, javaAngular, javaPlus] })
+          .expect(200);
+        await settings({ soloExcludedTechs: ['java'] }).expect(204);
+        expect(await find(java.externalId)).toMatchObject({
+          dismissReason: 'Seule exigence : « Java »',
+        });
+        expect(await find(javaPlus.externalId)).toMatchObject({
+          dismissReason: 'Seule exigence : « Java »',
+        });
+        expect((await find(javaAngular.externalId)).dismissedAt).toBeNull();
+
+        await settings({ soloExcludedTechs: [] }).expect(204);
+        expect(await find(java.externalId)).toMatchObject({
+          dismissedAt: null,
+          dismissReason: null,
+        });
+      } finally {
+        await settings({ soloExcludedTechs: [] }).expect(204);
+      }
+    });
+
     it('garde une exception au mot exclu', async () => {
       const manager = post({
         text: 'Chef de projet MOA (H/F)\nMission freelance, TJM 600 €',

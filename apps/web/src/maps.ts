@@ -54,6 +54,8 @@ export type Itinerary = Partial<
     | 'homeLabel'
     | 'maxTransitMinutes'
     | 'requireRemote'
+    | 'maxCaptureAgeDays'
+    | 'soloExcludedTechs'
     | 'excludedKeywords'
     | 'keptKeywords'
   >

@@ -8,6 +8,7 @@ import {
   Group,
   Loader,
   SegmentedControl,
+  Select,
   Stack,
   Text,
   Title,
@@ -32,7 +33,7 @@ import {
   IconUser,
   IconUsers,
 } from '@tabler/icons-react'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { OpportunityModal } from '../components/OpportunityModal.tsx'
 import type { OpportunityPrefill } from '../components/OpportunityForm.tsx'
@@ -56,6 +57,40 @@ const STATUS_LABELS: Record<CaptureStatus, string> = {
   linked: 'En piste',
   dismissed: 'Écartés',
 }
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+/** Fraîcheur maximale affichée : repérages reçus depuis moins de… (null : tous). */
+const FRESHNESS_FILTERS = [
+  { value: 'all', label: 'Tous', ms: null },
+  { value: '1d', label: 'Moins de 24 h', ms: DAY },
+  { value: '7d', label: 'Moins de 7 jours', ms: 7 * DAY },
+  { value: '14d', label: 'Moins de 14 jours', ms: 14 * DAY },
+] as const
+type FreshnessFilter = (typeof FRESHNESS_FILTERS)[number]['value']
+
+/** Ordre de la liste. « seen » : celui de l'API (ajoutés d'abord, puis vus récemment). */
+const SORTS = [
+  { value: 'seen', label: 'Vus récemment' },
+  { value: 'newest', label: 'Plus frais' },
+  { value: 'oldest', label: 'Moins frais' },
+] as const
+type Sort = (typeof SORTS)[number]['value']
+
+/** Âge depuis la réception : « il y a 25 min », « il y a 5 h », « il y a 3 j ». */
+function formatFreshness(ms: number): string {
+  if (ms < HOUR) return `il y a ${Math.max(1, Math.floor(ms / 60_000))} min`
+  if (ms < DAY) return `il y a ${Math.floor(ms / HOUR)} h`
+  return `il y a ${Math.floor(ms / DAY)} j`
+}
+
+/** Vert sous 24 h, bleu sous 7 jours, jaune sous 14 jours, gris au-delà. */
+const freshnessColor = (ms: number) =>
+  ms < DAY ? 'green' : ms < 7 * DAY ? 'blue' : ms < 14 * DAY ? 'yellow' : 'gray'
+
+/** Âge d'un repérage : temps écoulé depuis sa première réception. */
+const ageOf = (c: Capture, now: number) => now - Date.parse(c.firstSeenAt)
 
 const EMPTY: Record<CaptureStatus, string> = {
   inbox: "Rien à trier. Les posts repérés par l'extension dans ton fil LinkedIn arrivent ici.",
@@ -329,6 +364,11 @@ function CaptureCard({
 }) {
   const { update, remove, extract } = useCaptureMutations()
   const seen = formatDay(localDay(c.lastSeenAt))
+  const age = ageOf(c, Date.now())
+  const received = new Date(c.firstSeenAt).toLocaleString('fr-FR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
 
   return (
     <Card withBorder>
@@ -365,9 +405,16 @@ function CaptureCard({
           {c.extraction?.client && <ClientLine client={c.extraction.client} same={c.sameClient} />}
         </div>
         <Stack gap={4} align="flex-end">
-          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-            {c.source} · vu le {seen}
-          </Text>
+          <Group gap={6} wrap="nowrap">
+            <Tooltip label={`Reçu le ${received}`}>
+              <Badge size="sm" variant="light" color={freshnessColor(age)}>
+                {formatFreshness(age)}
+              </Badge>
+            </Tooltip>
+            <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+              {c.source} · vu le {seen}
+            </Text>
+          </Group>
           {c.pageStatus === 'pending' && (
             <Tooltip label="La page de l'offre sera lue sous peu (une offre par minute) : intitulé, candidats, description">
               <Badge size="sm" variant="light" leftSection={<Loader size={10} />}>
@@ -508,6 +555,19 @@ export function CapturesPage() {
   const navigate = useNavigate()
   /** Repérage dont la piste se crée à la main (création automatique impossible). */
   const [creating, setCreating] = useState<Capture | null>(null)
+  const [freshness, setFreshness] = useState<FreshnessFilter>('all')
+  const [sort, setSort] = useState<Sort>('seen')
+
+  /** Repérages de l'onglet, filtrés et triés selon leur fraîcheur. */
+  const shown = useMemo(() => {
+    if (!data) return []
+    const now = Date.now()
+    const max = FRESHNESS_FILTERS.find((f) => f.value === freshness)?.ms ?? null
+    const kept = max === null ? data : data.filter((c) => ageOf(c, now) < max)
+    if (sort === 'seen') return kept
+    const sign = sort === 'newest' ? 1 : -1
+    return [...kept].sort((a, b) => sign * (ageOf(a, now) - ageOf(b, now)))
+  }, [data, freshness, sort])
 
   /** Crée la piste et l'ouvre ; à défaut, ouvre le formulaire prérempli. */
   const create = (c: Capture) =>
@@ -592,6 +652,24 @@ export function CapturesPage() {
         )}
       </Group>
 
+      <Group gap="xs">
+        <SegmentedControl
+          size="xs"
+          value={freshness}
+          onChange={(v) => setFreshness(v as FreshnessFilter)}
+          data={FRESHNESS_FILTERS.map(({ value, label }) => ({ value, label }))}
+        />
+        <Select
+          size="xs"
+          w={160}
+          aria-label="Trier par"
+          allowDeselect={false}
+          value={sort}
+          onChange={(v) => setSort((v as Sort | null) ?? 'seen')}
+          data={SORTS.map(({ value, label }) => ({ value, label }))}
+        />
+      </Group>
+
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -602,8 +680,13 @@ export function CapturesPage() {
         </Alert>
       ) : data.length === 0 ? (
         <Text c="dimmed">{EMPTY[status]}</Text>
+      ) : shown.length === 0 ? (
+        <Text c="dimmed">
+          Aucun repérage reçu depuis{' '}
+          {FRESHNESS_FILTERS.find((f) => f.value === freshness)?.label.toLowerCase()}.
+        </Text>
       ) : (
-        data.map((c) => (
+        shown.map((c) => (
           <CaptureCard
             key={c.id}
             capture={c}

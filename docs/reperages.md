@@ -170,6 +170,24 @@ Le calcul demande une clé d'API Google Maps avec l'API **Routes** activée
 (`GOOGLE_MAPS_API_KEY` dans `apps/api/.env`, et sur Vercel). Sans clé, rien n'est trié et les
 paramètres le signalent.
 
+## Âge maximum
+
+Dans **Paramètres → Itinéraires et tri des repérages**, l'**âge maximum** (en jours, 30 par
+défaut) écarte d'office les repérages à trier reçus il y a plus longtemps : passé un mois,
+une offre n'a plus d'intérêt.
+
+- L'âge part de la **première réception** du repérage. Une offre revue plus tard (fil LinkedIn,
+  nouvel email d'alerte) garde sa date de réception : elle vieillit quand même.
+- Le repérage passe dans **Écartés** avec la raison « Reçu il y a plus de 30 jours ».
+  **Remettre à trier** le reprend, mais il est de nouveau écarté au prochain affichage tant
+  qu'il dépasse l'âge maximum. Pour le garder, il faut en faire une piste ou augmenter l'âge.
+- Jamais écartés : les posts **ajoutés avec le bouton** de l'extension, et les repérages en
+  piste.
+- Le tri se fait à chaque affichage de la page Repérages et de la pastille du menu, et sur tous les
+  repérages sans piste quand l'âge change (l'augmenter ou le vider remet à trier ceux qu'il
+  écartait).
+- Champ vide : aucun tri par âge.
+
 ## Offres sans télétravail
 
 Dans **Paramètres → Itinéraires et tri des repérages**, **Écarter les offres sans télétravail**
@@ -217,6 +235,23 @@ offres qui **exigent** l'un des mots ou expressions de la liste (« React », «
   tous les repérages sans piste quand la liste change (retirer un mot remet à trier les offres
   qu'il écartait).
 
+## Exclus si seule exigence
+
+Dans **Paramètres → Itinéraires et tri des repérages**, **Exclus si seule exigence** écarte
+d'office les offres dont la **seule techno exigée** (ligne « Exigé » de la synthèse) est l'une
+de la liste.
+
+- Avec « Java » dans la liste : une offre qui n'exige que Java est écartée ; une offre qui
+  exige Java **et** Angular est gardée. Une techno citée comme optionnelle (« Angular is a
+  plus ») ne compte pas : Java reste la seule exigence.
+- Une offre sans techno identifiée est gardée.
+- La comparaison ignore la casse et les accents et porte sur des mots entiers.
+- Le repérage passe dans **Écartés** avec la raison « Seule exigence : « Java » » ;
+  **Remettre à trier** le reprend. Jamais écartés : les posts **ajoutés avec le bouton** de
+  l'extension.
+- Le tri se fait à l'arrivée, après **Analyser** ou la lecture de la page de l'offre, et sur
+  tous les repérages sans piste quand la liste change.
+
 ## Création de la piste
 
 - **Post ajouté avec le bouton de l'extension** : la piste est créée aussitôt. Le bouton
@@ -244,6 +279,16 @@ piste** ouvre le formulaire prérempli.
 | **En piste** | Posts dont une piste a été créée, avec le lien vers la piste. |
 | **En attente** | Offres d'emploi LinkedIn dont la page n'est pas encore lue (une toutes les 2 à 6 minutes, de 8 h à 23 h). Elles passent ensuite à trier. |
 | **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer, un par un ou tous d'un coup (**Tout supprimer**). Un post supprimé puis revu (fil LinkedIn, alerte) revient dans « À trier ». |
+
+Chaque repérage affiche sa **fraîcheur**, le temps écoulé depuis sa première réception
+(« il y a 5 h », « il y a 3 j » ; date et heure au survol) : verte sous 24 h, bleue sous
+7 jours, jaune sous 14 jours, grise au-delà. Au-dessus de la liste :
+
+- un **filtre** de fraîcheur : tous, moins de 24 h, moins de 7 jours, moins de 14 jours ;
+- un **tri** : vus récemment (par défaut : ajoutés d'abord, puis par date « vu le »), plus
+  frais, moins frais.
+
+Filtre et tri s'appliquent à tous les onglets.
 
 Chaque repérage montre sa synthèse, pas le texte lu (souvent sans sa mise en forme) :
 l'intitulé et **Voir l'offre** ouvrent la page d'origine (post LinkedIn, offre Free-Work ou

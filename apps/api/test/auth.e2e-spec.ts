@@ -97,6 +97,8 @@ describe('Connexion et cloisonnement (e2e)', () => {
         homeLabel: null,
         maxTransitMinutes: null,
         requireRemote: false,
+        maxCaptureAgeDays: 30,
+        soloExcludedTechs: [],
         excludedKeywords: [],
         keptKeywords: [],
         // Rien de partagé avec lui : son propre espace.

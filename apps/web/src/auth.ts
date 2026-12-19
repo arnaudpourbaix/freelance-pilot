@@ -20,6 +20,10 @@ export type Me = {
   maxTransitMinutes: number | null
   /** Écarte d'office les repérages dont l'offre exclut le télétravail. */
   requireRemote: boolean
+  /** Âge maximum d'un repérage à trier, en jours depuis sa réception (null : aucun tri). */
+  maxCaptureAgeDays: number | null
+  /** Technos qui écartent d'office un repérage quand elles sont sa seule exigence. */
+  soloExcludedTechs: string[]
   /** Mots ou expressions qui écartent d'office un repérage. */
   excludedKeywords: string[]
   /** Exceptions aux mots exclus (« Chef de projet technique »). */

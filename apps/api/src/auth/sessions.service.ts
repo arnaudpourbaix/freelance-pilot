@@ -21,6 +21,8 @@ export const authUserSelect = {
   homeLabel: true,
   maxTransitMinutes: true,
   requireRemote: true,
+  maxCaptureAgeDays: true,
+  soloExcludedTechs: true,
   excludedKeywords: true,
   keptKeywords: true,
 } as const;

@@ -105,6 +105,9 @@ const statusFilter: Record<CaptureStatus, Prisma.CapturedPostWhereInput> = {
   linked: { opportunityId: { not: null } },
 };
 
+/** Date de réception au-delà de laquelle un repérage est trop vieux. */
+const ageCutoff = (days: number) => new Date(Date.now() - days * 86_400_000);
+
 /** Nom de client comparable : la casse et les espaces autour ne comptent pas. */
 const clientKey = (name: string) => name.trim().toLowerCase();
 
@@ -557,6 +560,7 @@ export class CapturesService {
   }
 
   async list(userId: number, status: CaptureStatus = 'inbox') {
+    await this.screenExpired(userId);
     await this.fillTransit(userId);
     const posts = await this.prisma.capturedPost.findMany({
       where: { userId, ...statusFilter[status] },
@@ -686,8 +690,35 @@ export class CapturesService {
     if (ids.length) await this.screen(userId, { id: { in: ids } });
   }
 
+  /**
+   * Un repérage vieillit sans que rien ne le relise : ceux à trier qui ont dépassé l'âge
+   * maximum sont écartés au prochain affichage (page, pastille du menu). Pas de cron : sur
+   * Vercel, l'instance ne tourne qu'à la demande.
+   */
+  private async screenExpired(userId: number) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { maxCaptureAgeDays: true },
+    });
+    if (user.maxCaptureAgeDays === null) return;
+    const expired = await this.prisma.capturedPost.findMany({
+      where: {
+        userId,
+        dismissedAt: null,
+        opportunityId: null,
+        starred: false,
+        firstSeenAt: { lt: ageCutoff(user.maxCaptureAgeDays) },
+      },
+      select: { id: true },
+    });
+    if (expired.length) {
+      await this.screen(userId, { id: { in: expired.map((p) => p.id) } });
+    }
+  }
+
   /** Nombre de repérages à traiter (pastille du menu) et disponibilité de Claude. */
   async counts(userId: number) {
+    await this.screenExpired(userId);
     const [inbox, pending, starred] = await Promise.all([
       this.prisma.capturedPost.count({
         where: { userId, ...statusFilter.inbox },
@@ -810,10 +841,11 @@ export class CapturesService {
   }
 
   /**
-   * Tri d'office des repérages à trier : un repérage est écarté quand son intitulé,
+   * Tri d'office des repérages à trier : un repérage est écarté quand il a été reçu il y a
+   * plus de l'âge maximum (firstSeenAt, voir screenExpired), quand son intitulé,
    * son intermédiaire, son client ou son texte contient un mot exclu (hors passages
    * qui le disent optionnel, findRequiredWord), quand l'offre exclut le
-   * télétravail (0 jour, si réglé), ou quand son lieu dépasse le temps de trajet maximum
+   * télétravail (0 jour, si réglé), quand sa seule techno exigée est une techno exclue seule (« Java » sans « Angular »), ou quand son lieu dépasse le temps de trajet maximum
    * (transports en commun depuis l'adresse de départ, sauf full remote). Jamais un post
    * ajouté avec le bouton. Un repérage écarté d'office revient à trier quand plus rien ne
    * l'écarte (réglage changé, nouvelle analyse). Le trajet est calculé pour tous, même
@@ -827,6 +859,8 @@ export class CapturesService {
         homeAddress: true,
         maxTransitMinutes: true,
         requireRemote: true,
+        maxCaptureAgeDays: true,
+        soloExcludedTechs: true,
         excludedKeywords: true,
         keptKeywords: true,
       },
@@ -845,9 +879,12 @@ export class CapturesService {
         dismissReason: true,
         transitMinutes: true,
         text: true,
+        firstSeenAt: true,
       },
     });
     const home = user.homeAddress;
+    const maxAge = user.maxCaptureAgeDays;
+    const oldest = maxAge === null ? null : ageCutoff(maxAge);
     const destination = (p: (typeof posts)[number]) =>
       destinationOf((p.extraction as Extraction | null)?.location);
 
@@ -885,15 +922,32 @@ export class CapturesService {
           ) ?? findRequiredWord(withoutWords(p.text, kept), keywords))
         : null;
 
+      // Seule techno exigée parmi les technos exclues seules : « Java » seul est écarté,
+      // « Java » avec « Angular » est gardé.
+      const optional = extraction
+        ? optionalTechs(extraction.techs ?? [], extraction.title, p.text)
+        : [];
+      const required = (extraction?.techs ?? []).filter(
+        (t) => !optional.includes(t),
+      );
+      const soloExcluded =
+        required.length === 1 && findWord(required[0], user.soloExcludedTechs)
+          ? required[0]
+          : null;
+
       // En piste ou écarté à la main : trajet seulement, pas de tri.
       const sortable =
         !p.opportunityId && (!p.dismissedAt || !!p.dismissReason);
       let reason: string | null = null;
       if (sortable && !p.starred) {
-        if (excluded) {
+        if (oldest && p.firstSeenAt < oldest) {
+          reason = `Reçu il y a plus de ${maxAge} jours`;
+        } else if (excluded) {
           reason = `Mot exclu : « ${excluded} »`;
         } else if (user.requireRemote && remoteDays === 0) {
           reason = 'Pas de télétravail';
+        } else if (soloExcluded) {
+          reason = `Seule exigence : « ${soloExcluded} »`;
         } else if (
           max !== null &&
           minutes !== null &&

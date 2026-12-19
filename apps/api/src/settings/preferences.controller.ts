@@ -23,6 +23,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 const MIN_TRANSIT_MINUTES = 10;
 const MAX_TRANSIT_MINUTES = 600;
+const MIN_CAPTURE_AGE_DAYS = 1;
+const MAX_CAPTURE_AGE_DAYS = 365;
 
 /**
  * Mots nettoyés (espaces), sans vides ni doublons : la première graphie est gardée
@@ -104,6 +106,17 @@ class UpdatePreferencesBody {
   })
   maxTransitMinutes?: number | null;
 
+  /** Âge maximum d'un repérage à trier, en jours ; null : aucun tri. */
+  @IsOptional()
+  @IsInt({ message: "L'âge maximum doit être un nombre entier de jours" })
+  @Min(MIN_CAPTURE_AGE_DAYS, {
+    message: `L'âge maximum est d'au moins ${MIN_CAPTURE_AGE_DAYS} jour`,
+  })
+  @Max(MAX_CAPTURE_AGE_DAYS, {
+    message: `L'âge maximum est d'au plus ${MAX_CAPTURE_AGE_DAYS} jours`,
+  })
+  maxCaptureAgeDays?: number | null;
+
   /** Écarte d'office les repérages dont l'offre exclut le télétravail. */
   @IsOptional()
   @IsBoolean({ message: 'requireRemote doit être vrai ou faux' })
@@ -136,6 +149,23 @@ class UpdatePreferencesBody {
     message: 'Une exception fait au plus 80 caractères',
   })
   keptKeywords?: string[];
+
+  /** Technos qui écartent un repérage quand elles sont sa seule exigence (« Java » seul). */
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? uniqueWords(value) : value,
+  )
+  @IsOptional()
+  @IsArray({ message: 'Les technos exclues seules doivent être une liste' })
+  @ArrayMaxSize(200, { message: 'Au plus 200 technos exclues seules' })
+  @IsString({
+    each: true,
+    message: 'Chaque techno exclue seule doit être un texte',
+  })
+  @MaxLength(80, {
+    each: true,
+    message: 'Une techno exclue seule fait au plus 80 caractères',
+  })
+  soloExcludedTechs?: string[];
 }
 
 /** Réglages du compte ; ils sont lus avec l'utilisateur connecté (/auth/me). */
@@ -157,19 +187,23 @@ export class PreferencesController {
         homeAddress: body.homeAddress,
         homeLabel: body.homeLabel,
         maxTransitMinutes: body.maxTransitMinutes,
+        maxCaptureAgeDays: body.maxCaptureAgeDays,
         // null n'est pas un booléen accepté : ignoré.
         requireRemote: body.requireRemote ?? undefined,
         excludedKeywords: body.excludedKeywords ?? undefined,
         keptKeywords: body.keptKeywords ?? undefined,
+        soloExcludedTechs: body.soloExcludedTechs ?? undefined,
       },
     });
-    // Départ, maximum, exigence de télétravail, mots exclus ou exceptions changés : les repérages sont triés de nouveau.
+    // Départ, maximums, exigence de télétravail, mots exclus, exceptions ou technos exclues seules changés : les repérages sont triés de nouveau.
     if (
       body.homeAddress !== undefined ||
       body.maxTransitMinutes !== undefined ||
+      body.maxCaptureAgeDays !== undefined ||
       body.requireRemote !== undefined ||
       body.excludedKeywords !== undefined ||
-      body.keptKeywords !== undefined
+      body.keptKeywords !== undefined ||
+      body.soloExcludedTechs !== undefined
     ) {
       await this.captures.screen(userId);
     }

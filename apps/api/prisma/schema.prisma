@@ -43,6 +43,12 @@ model User {
   maxTransitMinutes Int?
   /// Écarte d'office les repérages dont l'offre exclut le télétravail (0 jour par semaine).
   requireRemote Boolean @default(false)
+  /// Âge maximum d'un repérage à trier, en jours depuis sa réception (firstSeenAt) :
+  /// plus vieux, il est écarté d'office. Null : aucun tri.
+  maxCaptureAgeDays Int? @default(30)
+  /// Technos qui écartent d'office un repérage quand elles sont sa seule exigence
+  /// (« Java » seul est écarté ; « Java, Angular » est gardé).
+  soloExcludedTechs String[] @default([])
   /// Mots ou expressions qui écartent d'office un repérage (intitulé, société,
   /// texte hors passages qui le disent optionnel : « c'est un plus », « nice to have »)..
   excludedKeywords String[] @default([])
