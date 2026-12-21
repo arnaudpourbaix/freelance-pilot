@@ -36,7 +36,7 @@ import {
   IconSortAscendingLetters,
   IconTrash,
 } from '@tabler/icons-react'
-import { useState, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
@@ -771,6 +771,118 @@ function Cell({ value, onChange, label }: { value: number; onChange: (v: number)
   )
 }
 
+const RHYTHMS = [
+  { value: 'MONTH', label: 'Mois' },
+  { value: 'WEEK', label: 'Semaine' },
+]
+
+/** Une ligne de la grille, mémoïsée : saisir dans une ligne ne redessine pas les autres. */
+const GridRow = memo(function GridRow({
+  r,
+  year,
+  categories,
+  setRow,
+  remove,
+}: {
+  r: Row
+  year: number
+  categories: string[]
+  setRow: (key: number, patch: Partial<Row>) => void
+  remove: (r: Row) => void
+}) {
+  return (
+    <Table.Tr style={{ verticalAlign: 'top' }}>
+      <Table.Td>
+        <TextInput
+          aria-label="Libellé"
+          size="xs"
+          value={r.label}
+          onChange={(e) => setRow(r.key, { label: e.currentTarget.value })}
+          error={!r.label.trim()}
+          maxLength={80}
+          w={160}
+        />
+      </Table.Td>
+      <Table.Td>
+        <Autocomplete
+          aria-label="Catégorie"
+          size="xs"
+          data={categories}
+          value={r.category}
+          onChange={(v) => setRow(r.key, { category: v })}
+          error={!r.category.trim()}
+          maxLength={40}
+          w={140}
+        />
+      </Table.Td>
+      <Table.Td>
+        <Tooltip label="Des montants réels sont saisis : le rythme ne change plus" disabled={!r.hasActuals}>
+          <div>
+            <Select
+              aria-label="Rythme"
+              size="xs"
+              w={100}
+              disabled={r.hasActuals}
+              data={RHYTHMS}
+              value={r.rhythm}
+              onChange={(v) => v && setRow(r.key, { rhythm: v as BudgetRhythm })}
+              allowDeselect={false}
+            />
+          </div>
+        </Tooltip>
+      </Table.Td>
+      <Table.Td ta="center">
+        <Checkbox
+          aria-label="Récurrente"
+          mt={6}
+          checked={r.recurring}
+          onChange={(e) => setRow(r.key, { recurring: e.currentTarget.checked })}
+          style={{ display: 'inline-block' }}
+        />
+      </Table.Td>
+      {r.amounts.map((a, m) => (
+        <Table.Td key={m}>
+          <Cell
+            label={`${r.label || 'Dépense'}, ${MONTHS[m].toLowerCase()}`}
+            value={a}
+            onChange={(v) => setRow(r.key, { amounts: r.amounts.map((x, k) => (k === m ? v : x)) })}
+          />
+          {r.rhythm === 'WEEK' && a > 0 && (
+            <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: 'nowrap' }}>
+              × {mondays(year, m + 1)} = {money(plannedOf(r, year, m))}
+            </Text>
+          )}
+        </Table.Td>
+      ))}
+      <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
+        {total(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
+      </Table.Td>
+      <Table.Td>
+        <Group gap={2} wrap="nowrap">
+          <Tooltip label="Recopier le premier montant saisi sur les mois suivants">
+            <ActionIcon
+              variant="subtle"
+              aria-label="Recopier sur les mois suivants"
+              onClick={() => {
+                const first = r.amounts.findIndex((x) => x > 0)
+                if (first < 0) return
+                setRow(r.key, { amounts: r.amounts.map((x, k) => (k > first ? r.amounts[first] : x)) })
+              }}
+            >
+              <IconArrowsRight size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Retirer">
+            <ActionIcon variant="subtle" color="red" aria-label="Retirer" onClick={() => remove(r)}>
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </Table.Td>
+    </Table.Tr>
+  )
+})
+
 function YearGrid({ budget, categories, filter }: { budget: Budget; categories: string[]; filter: LineFilter }) {
   const year = budget.year
   const { save, copy } = useBudgetMutations(year)
@@ -789,8 +901,12 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
     setRemoved([])
     setDirty(false)
   }
-  const setRow = (key: number, patch: Partial<Row>) => update(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
-  const remove = (r: Row) => {
+  // Stables (mises à jour fonctionnelles) : une ligne mémoïsée ne se redessine que si elle change.
+  const setRow = useCallback((key: number, patch: Partial<Row>) => {
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+    setDirty(true)
+  }, [])
+  const remove = useCallback((r: Row) => {
     const go = () => {
       setRows((rs) => rs.filter((x) => x.key !== r.key))
       if (r.id) setRemoved((ids) => [...ids, r.id!])
@@ -808,7 +924,9 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
       confirmProps: { color: 'red' },
       onConfirm: go,
     })
-  }
+  }, [])
+  // Le donut suit la grille sans ralentir la saisie.
+  const deferredRows = useDeferredValue(rows)
   const invalid = rows.some((r) => !r.label.trim() || !r.category.trim())
   const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
   // Filtre : masque des lignes sans les retirer ; une ligne pas encore enregistrée reste visible.
@@ -956,107 +1074,7 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
                     </Table.Tr>
                   )}
                   {shown.map((r) => (
-                    <Table.Tr key={r.key} style={{ verticalAlign: 'top' }}>
-                      <Table.Td>
-                        <TextInput
-                          aria-label="Libellé"
-                          size="xs"
-                          value={r.label}
-                          onChange={(e) => setRow(r.key, { label: e.currentTarget.value })}
-                          error={!r.label.trim()}
-                          maxLength={80}
-                          w={160}
-                        />
-                      </Table.Td>
-                      <Table.Td>
-                        <Autocomplete
-                          aria-label="Catégorie"
-                          size="xs"
-                          data={categories}
-                          value={r.category}
-                          onChange={(v) => setRow(r.key, { category: v })}
-                          error={!r.category.trim()}
-                          maxLength={40}
-                          w={140}
-                        />
-                      </Table.Td>
-                      <Table.Td>
-                        <Tooltip
-                          label="Des montants réels sont saisis : le rythme ne change plus"
-                          disabled={!r.hasActuals}
-                        >
-                          <div>
-                            <Select
-                              aria-label="Rythme"
-                              size="xs"
-                              w={100}
-                              disabled={r.hasActuals}
-                              data={[
-                                { value: 'MONTH', label: 'Mois' },
-                                { value: 'WEEK', label: 'Semaine' },
-                              ]}
-                              value={r.rhythm}
-                              onChange={(v) => v && setRow(r.key, { rhythm: v as BudgetRhythm })}
-                              allowDeselect={false}
-                            />
-                          </div>
-                        </Tooltip>
-                      </Table.Td>
-                      <Table.Td ta="center">
-                        <Checkbox
-                          aria-label="Récurrente"
-                          mt={6}
-                          checked={r.recurring}
-                          onChange={(e) => setRow(r.key, { recurring: e.currentTarget.checked })}
-                          style={{ display: 'inline-block' }}
-                        />
-                      </Table.Td>
-                      {r.amounts.map((a, m) => (
-                        <Table.Td key={m}>
-                          <Cell
-                            label={`${r.label || 'Dépense'}, ${MONTHS[m].toLowerCase()}`}
-                            value={a}
-                            onChange={(v) =>
-                              setRow(r.key, {
-                                amounts: r.amounts.map((x, k) => (k === m ? v : x)),
-                              })
-                            }
-                          />
-                          {r.rhythm === 'WEEK' && a > 0 && (
-                            <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: 'nowrap' }}>
-                              × {mondays(year, m + 1)} = {money(plannedOf(r, year, m))}
-                            </Text>
-                          )}
-                        </Table.Td>
-                      ))}
-                      <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
-                        {total(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap={2} wrap="nowrap">
-                          <Tooltip label="Recopier le premier montant saisi sur les mois suivants">
-                            <ActionIcon
-                              variant="subtle"
-                              aria-label="Recopier sur les mois suivants"
-                              onClick={() => {
-                                const first = r.amounts.findIndex((x) => x > 0)
-                                if (first < 0) return
-                                setRow(r.key, {
-                                  amounts: r.amounts.map((x, k) => (k > first ? r.amounts[first] : x)),
-                                })
-                              }}
-                            >
-                              <IconArrowsRight size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                          <Tooltip label="Retirer">
-                            <ActionIcon variant="subtle" color="red" aria-label="Retirer" onClick={() => remove(r)}>
-                              <IconTrash size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </Group>
-                      </Table.Td>
-                    </Table.Tr>
+                    <GridRow key={r.key} r={r} year={year} categories={categories} setRow={setRow} remove={remove} />
                   ))}
                 </Table.Tbody>
                 <Table.Tfoot>
@@ -1117,13 +1135,13 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
           </Button>
         </Group>
       </Card>
-      <CategoryCard rows={rows} year={year} />
+      <CategoryCard rows={deferredRows} year={year} />
     </>
   )
 }
 
 /** Répartition des dépenses prévues par catégorie, sur l'année ou un mois (grille en cours). */
-function CategoryCard({ rows, year }: { rows: Row[]; year: number }) {
+const CategoryCard = memo(function CategoryCard({ rows, year }: { rows: Row[]; year: number }) {
   const [period, setPeriod] = useState('year')
   const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
   const byCategory = new Map<string, number>()
@@ -1153,7 +1171,7 @@ function CategoryCard({ rows, year }: { rows: Row[]; year: number }) {
       </Notes>
     </Card>
   )
-}
+})
 
 /** Mois par mois : prévu, réel, rentrées, reste et cumul ; puis la comparaison au train de vie. */
 function YearResults({ budget, income }: { budget: Budget; income: Income | null }) {
@@ -1325,7 +1343,9 @@ export function BudgetPage() {
   const [view, setView] = useState('month')
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
-  const categories = [...new Set([...CATEGORIES, ...(data?.categories ?? [])])]
+  // Mémoïsé : les lignes de la grille ne se redessinent pas quand la référence ne change pas.
+  const dataCategories = data?.categories
+  const categories = useMemo(() => [...new Set([...CATEGORIES, ...(dataCategories ?? [])])], [dataCategories])
   const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
   // Filtre : catégories des lignes de l'année et des opérations.
   const used = [
