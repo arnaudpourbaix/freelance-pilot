@@ -69,6 +69,7 @@ export type HouseholdInput = {
   perCeiling?: number | null;
   perCeilingPartner?: number | null;
   perCompany?: number;
+  companyLifeInsurance?: number;
   scheduledSavings?: number;
   retainedProfit?: number;
   openingCash?: number | null;
@@ -491,8 +492,10 @@ export class FinanceService {
     const retained = selfEmployed === null ? (household?.retainedProfit ?? 0) : 0;
     // PER payé par l'EURL (154 bis) : pris sur ta rémunération, hors versements personnels.
     const companyPer = selfEmployed === null ? (household?.perCompany ?? 0) : 0;
+    // Assurance vie à ton nom payée par l'EURL : rémunération imposable, versée à l'assureur.
+    const lifeInsurance = selfEmployed === null ? (household?.companyLifeInsurance ?? 0) : 0;
     const personalPer = household ? household.perSelf + household.perPartner : 0;
-    const pay = remuneration(revenue, chargesTotal, socialRate, retained, companyPer);
+    const pay = remuneration(revenue, chargesTotal, socialRate, retained, companyPer, lifeInsurance);
     const corporate = corporateTax(pay.retained);
     const own = selfEmployed ?? pay.net;
     const tax =
@@ -554,8 +557,12 @@ export class FinanceService {
       contributions: round2(pay.contributions),
       /** PER payé par l'EURL, pris sur la rémunération (154 bis) ; 0 sinon. */
       companyPer: round2(pay.companyPer),
-      /** Rémunération nette du gérant, ou bénéfice déclaré en entreprise individuelle. */
+      /** Assurance vie payée par l'EURL, comprise dans remuneration ; 0 sinon. */
+      companyLifeInsurance: round2(pay.companyLifeInsurance),
+      /** Rémunération nette du gérant (imposable), ou bénéfice déclaré en entreprise individuelle. */
       remuneration: round2(own),
+      /** Versée sur ton compte : remuneration moins l'assurance vie payée par l'EURL. */
+      remunerationPaid: round2(own - pay.companyLifeInsurance),
       selfEmployed: selfEmployed !== null,
       household,
       partnerIncome,
@@ -749,7 +756,7 @@ export class FinanceService {
       floor: s.household?.cashFloor ?? 0,
       minPay: s.household?.minPay ?? 0,
       /** Rémunération lissée d'un mois, avant ajustement. */
-      basePay: round2(s.remuneration / (13 - (s.household?.accountOpenMonth ?? 1))),
+      basePay: round2(s.remunerationPaid / (13 - (s.household?.accountOpenMonth ?? 1))),
       /** Première année : mois d'ouverture du compte ; null : ouvert toute l'année. */
       accountOpenMonth: s.household?.accountOpenMonth ?? null,
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
@@ -772,6 +779,7 @@ export class FinanceService {
         payEntered: m.payEntered,
         active: m.active,
         companyPer: round2(m.companyPer),
+        companyLifeInsurance: round2(m.companyLifeInsurance),
         contributions: round2(m.contributions),
         corporateTax: round2(m.corporateTax),
         flow: round2(m.flow),
@@ -879,8 +887,9 @@ export class FinanceService {
       openingCash: opening ?? 0,
       invoices: [...invoices.values()],
       charges: s.charges.items,
-      pay: s.remuneration,
+      pay: s.remuneration - s.companyLifeInsurance,
       companyPer: s.companyPer,
+      companyLifeInsurance: s.companyLifeInsurance,
       contributions: s.contributions,
       corporateTax: s.corporateTax,
       corporateTaxPrevious: previous,
@@ -1135,6 +1144,7 @@ export class FinanceService {
       perCeiling,
       pass: passOf(year),
       received: received.available ? received.annual : 0,
+      companyLifeInsurance: selfEmployed === null ? household.companyLifeInsurance : 0,
     };
     const currentLevers: Levers = {
       perSelf: household.perSelf,

@@ -593,6 +593,10 @@ model Household {
   /// EURL : PER pro, payé par la société et déduit de ta rémunération de gérant
   /// (article 154 bis), à part de tes versements personnels (perSelf, case 6NS).
   perCompany       Int     @default(0)
+  /// EURL : assurance vie à ton nom payée par la société (euros par an). C'est de la
+  /// rémunération : soumise aux cotisations, imposable et comptée pour la CAF, mais versée
+  /// à l'assureur plutôt que sur ton compte. Pas une charge de la société.
+  companyLifeInsurance Int @default(0)
   /// Versements d'épargne programmés chaque mois depuis les comptes du foyer (assurances
   /// vie…), hors PER perso (euros par mois). Suivi de l'épargne mois par mois.
   scheduledSavings Int     @default(0)

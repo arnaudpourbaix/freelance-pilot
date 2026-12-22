@@ -70,6 +70,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
+  const lifeInsurance = c.months.some((m) => m.companyLifeInsurance > 0)
   const sum = (k: Exclude<keyof CashMonth, 'active' | 'payEntered'>) => c.months.reduce((s, m) => s + m[k], 0)
   const dated = c.charges.filter((x) => x.month)
   const columns: { label: string; value: (m: CashMonth) => ReactNode; total: ReactNode }[] = [
@@ -110,6 +111,15 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       total: out(sum('pay')),
     },
     ...(per ? [{ label: 'PER pro', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
+    ...(lifeInsurance
+      ? [
+          {
+            label: 'Assurance vie',
+            value: (m: CashMonth) => out(m.companyLifeInsurance),
+            total: out(sum('companyLifeInsurance')),
+          },
+        ]
+      : []),
     { label: 'Cotisations', value: (m) => out(m.contributions), total: out(sum('contributions')) },
     { label: 'IS', value: (m) => out(m.corporateTax), total: out(sum('corporateTax')) },
     { label: 'Compte en fin de mois', value: (m) => <Signed value={m.balance} strong />, total: <Signed value={c.closing} strong /> },

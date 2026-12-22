@@ -62,6 +62,7 @@ export function remuneration(
   socialRate: number,
   retained = 0,
   companyPer = 0,
+  companyLifeInsurance = 0,
 ) {
   const margin = revenue - charges;
   const kept = Math.min(Math.max(0, retained), Math.max(0, margin));
@@ -70,13 +71,20 @@ export function remuneration(
   const gross = paid > 0 ? paid / (1 + socialRate) : 0;
   // PER payé par l'EURL (article 154 bis) : il sort de la rémunération versée.
   const per = Math.min(Math.max(0, companyPer), gross);
+  const net = gross - per;
+  // Assurance vie à ton nom payée par l'EURL : de la rémunération (cotisations, impôt,
+  // CAF), versée à l'assureur plutôt que sur ton compte.
+  const lifeInsurance = Math.min(Math.max(0, companyLifeInsurance), net);
   return {
     margin,
     retained: kept,
     gross,
     companyPer: per,
-    /** Versée au gérant : rémunération moins le PER payé par l'EURL. */
-    net: gross - per,
+    /** Rémunération moins le PER payé par l'EURL : imposable, assurance vie comprise. */
+    net,
+    companyLifeInsurance: lifeInsurance,
+    /** Versée sur ton compte : net moins l'assurance vie payée par l'EURL. */
+    paid: net - lifeInsurance,
     contributions: paid > 0 ? paid - gross : 0,
   };
 }
@@ -124,6 +132,8 @@ export type CashMonth = {
   /** Compte ouvert ce mois-là (faux avant le mois d'ouverture de la première année). */
   active: boolean;
   companyPer: number;
+  /** Assurance vie à ton nom payée par l'EURL (part de la rémunération, hors pay). */
+  companyLifeInsurance: number;
   contributions: number;
   /** Acomptes d'IS, et solde de l'exercice précédent en mai (négatif : remboursement). */
   corporateTax: number;
@@ -143,7 +153,7 @@ export function cashMonth(year: number, month: number, paymentDays: number) {
  * Trésorerie de l'EURL mois par mois sur un exercice civil. Le travail d'un mois est
  * facturé le 1er du mois suivant et encaissé un mois plus tard par tranche de 30 jours
  * de délai (mois commercial : à 30 jours, le travail de janvier est encaissé en mars). Rémunération,
- * cotisations et PER payé par l'EURL sont lissés sur 12 mois ; une charge sans mois est
+ * cotisations, PER et assurance vie payés par l'EURL sont lissés sur 12 mois ; une charge sans mois est
  * payée par douzièmes. IS : acomptes les 15 mars, juin, septembre et décembre (un quart
  * de l'IS de N − 1 au-delà de 3 000 €), solde de N − 1 le 15 mai. Hors TVA.
  */
@@ -155,6 +165,8 @@ export function cashFlow(o: {
   charges: { amount: number; month?: number | null; months?: number[] | null }[];
   pay: number;
   companyPer: number;
+  /** Assurance vie payée par l'EURL, lissée comme le PER ; absente : 0. */
+  companyLifeInsurance?: number;
   contributions: number;
   /** IS de l'exercice, et des deux précédents (N − 1, N − 2). */
   corporateTax: number;
@@ -214,6 +226,7 @@ export function cashFlow(o: {
       charges: 0,
       pay: active ? o.pay / open : 0,
       companyPer: active ? o.companyPer / open : 0,
+      companyLifeInsurance: active ? (o.companyLifeInsurance ?? 0) / open : 0,
       contributions: debits
         ? // Prélevé avant l'ouverture du compte : à l'ouverture.
           i + 1 === start
@@ -252,7 +265,7 @@ export function cashFlow(o: {
   let deferred = previousLeft;
   const floor = o.floor ?? null;
   const minPay = Math.max(0, o.minPay ?? 0);
-  const others = months.map((m) => m.receipts - m.charges - m.companyPer - m.contributions - m.corporateTax);
+  const others = months.map((m) => m.receipts - m.charges - m.companyPer - m.companyLifeInsurance - m.contributions - m.corporateTax);
   // Rémunération prévue de chaque mois : saisie, sinon lissée.
   const planned = months.map((m, i) => o.payments?.[i] ?? m.pay);
   const result: CashMonth[] = months.map((m, i) => {
@@ -626,6 +639,8 @@ export type ProjectionInput = {
   pass?: number;
   /** Allocations perçues dans l'année (d'après les ressources de N − 2), par an ; 0 si inconnues. */
   received?: number;
+  /** EURL : assurance vie à ton nom payée par la société, par an ; absente : 0. */
+  companyLifeInsurance?: number;
 };
 
 export type Levers = TaxBreakInput & {
@@ -687,6 +702,7 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     p.socialRate,
     eurl ? l.retainedProfit : 0,
     eurl ? l.perCompany : 0,
+    eurl ? (p.companyLifeInsurance ?? 0) : 0,
   );
   const corporate = eurl ? corporateTax(pay.retained) : 0;
   // PER payé par l'EURL : déduit de la rémunération dans son plafond (154 bis) ; l'excédent
@@ -725,7 +741,10 @@ export function projectYear(p: ProjectionInput, l: Levers) {
   // Disponible : revenus + allocations perçues − impôt − versements PER − dépenses qui
   // ouvrent droit aux avantages.
   // Le PER payé par l'EURL ne passe pas par le foyer : seuls les versements personnels sortent.
-  const available = own + p.partnerIncome + (p.received ?? 0) - tax.tax - personal - spending;
+  // L'assurance vie payée par l'EURL, imposable, va à l'assureur : épargne, pas disponible.
+  const lifeInsurance = pay.companyLifeInsurance;
+  const available =
+    own - lifeInsurance + p.partnerIncome + (p.received ?? 0) - tax.tax - personal - spending;
   return {
     margin: pay.margin,
     retained: pay.retained,
@@ -740,6 +759,8 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     /** PER payé par l'EURL et son plafond (154 bis) ; plafond null hors EURL. */
     companyPer: pay.companyPer,
     companyPerCeiling: companyCeiling,
+    /** Assurance vie payée par l'EURL : comprise dans remuneration, mise de côté. */
+    companyLifeInsurance: lifeInsurance,
     taxable: tax.taxable,
     breaks,
     reductions: tax.reductions,
@@ -750,8 +771,8 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     spending,
     available,
     monthly: available / 12,
-    /** Disponible + mis de côté (PER, trésorerie) : ce que le foyer a gagné en tout. */
-    wealth: available + per + treasury,
+    /** Disponible + mis de côté (PER, assurance vie, trésorerie) : ce que le foyer a gagné en tout. */
+    wealth: available + per + lifeInsurance + treasury,
   };
 }
 
@@ -936,7 +957,8 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
 /**
  * Valeur finale d'une année, une fois tout sorti et dans la poche du foyer :
  * - disponible de l'année (le surplus, placé sur une assurance vie personnelle, compte
- *   pour sa valeur : rendement et fiscalité légère après 8 ans ignorés) ;
+ *   pour sa valeur : rendement et fiscalité légère après 8 ans ignorés), et de même
+ *   l'assurance vie payée par l'EURL ;
  * - allocations de N + 2 ;
  * - PER, imposé à la sortie au taux de la retraite ;
  * - trésorerie de l'EURL, reprise plus tard en rémunération : cotisations, puis impôt au
@@ -954,7 +976,7 @@ export function finalValue(
     allowances: r.allowances ?? 0,
     per,
     treasury,
-    total: r.available + (r.allowances ?? 0) + per + treasury,
+    total: r.available + r.companyLifeInsurance + (r.allowances ?? 0) + per + treasury,
   };
 }
 

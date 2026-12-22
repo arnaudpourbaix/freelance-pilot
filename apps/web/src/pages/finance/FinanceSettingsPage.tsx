@@ -1127,6 +1127,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   perCeiling: null,
   perCeilingPartner: null,
   perCompany: 0,
+  companyLifeInsurance: 0,
   scheduledSavings: 0,
   retainedProfit: 0,
   openingCash: null,
@@ -1275,6 +1276,17 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
               onChange={(perCompany) => set({ perCompany })}
             />
             <Amount
+              label="Assurance vie payée par l’EURL"
+              description={
+                <Notes inline>
+                  <Note>Versements de l’année sur une assurance vie à ton nom, payés par la société. À retirer des charges de la société : ce n’en est pas une.</Note>
+                  <Note term="Effet">c’est de la rémunération : soumise aux cotisations, imposable et comptée dans les ressources CAF, mais versée à l’assureur plutôt que sur ton compte.</Note>
+                </Notes>
+              }
+              value={h.companyLifeInsurance}
+              onChange={(companyLifeInsurance) => set({ companyLifeInsurance })}
+            />
+            <Amount
               label="Bénéfice laissé dans l’EURL"
               description={
                 <Notes inline>
@@ -1372,6 +1384,7 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
             ...(h.selfEmployedIncome === null
               ? ([
                   ['PER pro payé par l’EURL', euros(h.perCompany ?? 0)],
+                  ['Assurance vie payée par l’EURL', euros(h.companyLifeInsurance ?? 0)],
                   ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)],
                   ...(h.accountOpenMonth
                     ? ([['Compte ouvert', `en ${MONTHS[h.accountOpenMonth - 1].toLowerCase()}`]] as [string, ReactNode][])

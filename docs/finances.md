@@ -518,6 +518,22 @@ versements (champ « PER toi ») sont alors :
 Ils ne sortent pas du revenu net du foyer : la carte Chaque mois ne déduit que les
 versements personnels, et la page Optimisation dose le PER jusqu'au plafond du 154 bis.
 
+**Assurance vie payée par l'EURL** : versements de l'année sur une assurance vie **à ton nom**
+payés par la société. Ce n'est pas une charge de la société (ne pas la mettre dans les charges) :
+c'est de la rémunération, en nature. Elle est donc :
+
+- soumise aux cotisations : la marge versée ne change pas, la rémunération est calculée dessus ;
+- comprise dans ta rémunération nette **imposable** et dans les ressources CAF, contrairement
+  au PER payé par l'EURL ;
+- versée à l'assureur et non sur ton compte : la synthèse affiche ce qui reste sur ton compte,
+  la trésorerie la sort du compte de l'EURL par douzièmes, et la page Optimisation la compte
+  comme mise de côté, pas comme revenu disponible.
+
+Par rapport à une charge, elle coûte ses cotisations (1 200 € à 46 % : 1 200 × 0,46 / 1,46
+≈ 378 € de rémunération versée en moins) et son impôt. Un contrat au nom de la société
+(contrat de capitalisation) est un placement de trésorerie : il se finance avec le bénéfice
+laissé dans l'EURL, après IS, et ne se saisit pas ici.
+
 **Bénéfice laissé dans l'EURL** : part de la marge non versée en rémunération. La synthèse la
 retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par
 défaut 0 : toute la marge est versée, l'IS est nul.

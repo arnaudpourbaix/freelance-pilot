@@ -151,6 +151,13 @@ class HouseholdBody {
   @Max(1_000_000)
   perCompany?: number;
 
+  /** EURL : assurance vie à ton nom payée par la société, par an (rémunération, pas une charge). */
+  @IsOptional()
+  @IsInt({ message: 'L’assurance vie payée par l’EURL est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  companyLifeInsurance?: number;
+
   /** Épargne programmée chaque mois (assurances vie…), hors PER perso. */
   @IsOptional()
   @IsInt({ message: 'L’épargne programmée est un nombre entier d’euros' })

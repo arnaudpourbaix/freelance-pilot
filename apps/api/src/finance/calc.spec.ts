@@ -526,6 +526,43 @@ describe('optimisation', () => {
   });
 });
 
+describe('assurance vie payée par l’EURL', () => {
+  // 2027 : 138 000 € de CA, 9 095 € de charges (assurance vie retirée), 260 € laissés,
+  // PER pro 8 771 €, assurance vie 1 200 €.
+  const r = remuneration(138_000, 9_095, 0.46, 260, 8_771, 1_200);
+
+  it('la compte en rémunération : cotisations dessus, imposable', () => {
+    expect(Math.round(r.contributions)).toBe(40_532);
+    expect(Math.round(r.net)).toBe(79_342);
+    expect(r.companyLifeInsurance).toBe(1_200);
+  });
+
+  it('la verse à l’assureur, pas sur ton compte', () => {
+    expect(Math.round(r.paid)).toBe(78_142);
+    // En charge, la rémunération versée serait de 78 520 € : 378 € de cotisations en plus.
+    const charged = remuneration(138_000, 10_295, 0.46, 260, 8_771);
+    expect(Math.round(charged.paid)).toBe(78_520);
+  });
+
+  it('sort du compte de l’EURL chaque mois, à part de la rémunération', () => {
+    const c = cashFlow({
+      year: 2027,
+      openingCash: 0,
+      invoices: [],
+      charges: [],
+      pay: 0,
+      companyPer: 0,
+      companyLifeInsurance: 1_200,
+      contributions: 0,
+      corporateTax: 0,
+      corporateTaxPrevious: 0,
+      corporateTaxBeforePrevious: 0,
+    });
+    expect(c.months.every((m) => m.companyLifeInsurance === 100)).toBe(true);
+    expect(c.closing).toBe(-1_200);
+  });
+});
+
 describe('trésorerie mois par mois', () => {
   const base = {
     year: 2027,

@@ -59,6 +59,8 @@ export type Household = {
   perCeilingPartner: number | null
   /** EURL : PER pro payé par la société (154 bis), à part de perSelf (6NS). */
   perCompany: number
+  /** EURL : assurance vie à ton nom payée par la société, par an (rémunération, pas une charge). */
+  companyLifeInsurance: number
   /** Épargne programmée chaque mois (assurances vie…), hors PER perso, en euros par mois. */
   scheduledSavings: number
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
@@ -147,7 +149,12 @@ export type FinanceSummary = {
   contributions: number
   /** PER payé par l'EURL, pris sur la rémunération ; 0 sinon. */
   companyPer: number
+  /** Assurance vie payée par l'EURL, comprise dans remuneration ; 0 sinon. */
+  companyLifeInsurance: number
+  /** Rémunération nette imposable (assurance vie payée par l'EURL comprise). */
   remuneration: number
+  /** Versée sur ton compte : remuneration moins l'assurance vie payée par l'EURL. */
+  remunerationPaid: number
   /** Année en entreprise individuelle : remuneration est le bénéfice déclaré. */
   selfEmployed: boolean
   household: Household | null
@@ -284,6 +291,7 @@ export type CashMonth = {
   /** Compte ouvert ce mois-là. */
   active: boolean
   companyPer: number
+  companyLifeInsurance: number
   contributions: number
   corporateTax: number
   flow: number
@@ -364,6 +372,8 @@ export type Projection = {
   /** PER payé par l'EURL et son plafond (154 bis) ; plafond null si tes versements sont personnels. */
   companyPer: number
   companyPerCeiling: number | null
+  /** Assurance vie payée par l'EURL : comprise dans remuneration, mise de côté. */
+  companyLifeInsurance: number
   perDeduction: number
   perOverCeiling: number
   taxable: number

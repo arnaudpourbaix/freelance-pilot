@@ -399,7 +399,16 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
               hint="Pris sur ta rémunération et déduit de tes revenus professionnels (154 bis) : hors impôt et ressources CAF"
             />
           )}
-          <Row label="Rémunération nette (avant impôt)" value={pay ? euros(s.remuneration) : NA} strong />
+          <Row
+            label="Rémunération nette (avant impôt)"
+            value={pay ? euros(s.remuneration) : NA}
+            strong
+            hint={
+              pay && s.companyLifeInsurance > 0
+                ? `Dont ${euros(s.companyLifeInsurance)} d’assurance vie payée par l’EURL (imposable, versée à l’assureur) : ${euros(s.remunerationPaid)} sur ton compte`
+                : undefined
+            }
+          />
           </>
           )}
           <Row
@@ -478,7 +487,8 @@ function PlanCard({ s }: { s: FinanceSummary }) {
     margin: r(s.margin),
     retained: r(s.retained),
     companyPer: r(s.companyPer),
-    pay: r(s.remuneration),
+    lifeInsurance: r(s.companyLifeInsurance),
+    pay: r(s.remunerationPaid),
     partner: r(s.partnerIncome),
     tax: r(s.tax?.amount ?? 0),
     allowances: r(s.allowances.available ? s.allowances.annual : 0),
@@ -486,7 +496,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   }
   const contributions = s.selfEmployed || miss('CHARGES')
     ? r(s.contributions)
-    : mo.margin - mo.retained - mo.companyPer - mo.pay
+    : mo.margin - mo.retained - mo.companyPer - mo.lifeInsurance - mo.pay
   const left = mo.pay + mo.partner - mo.tax + mo.allowances - mo.personal
   const toTreasury = (
     <Anchor component={Link} to="/finances/tresorerie" size="xs">
@@ -553,6 +563,13 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                   label="PER pro payé par l’EURL"
                   value={`− ${euros(mo.companyPer)}`}
                   hint="Pris sur ta rémunération, bloqué jusqu’à la retraite"
+                />
+              )}
+              {s.companyLifeInsurance > 0 && (
+                <Row
+                  label="Assurance vie payée par l’EURL"
+                  value={`− ${euros(mo.lifeInsurance)}`}
+                  hint="Prise sur ta rémunération, versée à l’assureur : imposable et comptée pour la CAF"
                 />
               )}
               <Row
