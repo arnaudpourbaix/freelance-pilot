@@ -25,9 +25,9 @@ marqué d'une étoile, et sa piste est créée (voir plus bas).
 Un même post n'est enregistré qu'une fois. Revu plus tard, il est mis à jour (texte, date
 « vu le ») ; un post écarté reste écarté, sauf s'il est ajouté avec le bouton.
 
-## Alertes mail (Free-Work, LinkedIn)
+## Alertes mail (Free-Work, LinkedIn, Migbirds, Teamtailor)
 
-Les mails d'alerte de Free-Work sont lus dans Gmail, toutes les heures, par un script Google
+Les mails d'alerte de Free-Work sont lus dans Gmail, une fois par jour (réglable), par un script Google
 Apps Script (installation : [tools/gmail-alerts](../tools/gmail-alerts/README.md)). Chaque offre
 du mail devient un repérage : intitulé, contrat, durée, TJM et lieu viennent tels quels du mail,
 et les alertes qui l'ont trouvée (« Angular », « NestJS ») servent de mots-clés. Une offre
@@ -40,6 +40,21 @@ d'emploi … | Free-work ») ; télétravail, démarrage, compétences et descri
 texte de l'offre. Les infos du mail (contrat, TJM, durée, lieu) restent prioritaires. Une offre
 expirée, ou une page illisible, garde les seules infos du mail ; la page est relue à la demande
 (**Analyser**, **Créer la piste**) tant que la société manque.
+
+### Migbirds et sites carrière Teamtailor
+
+Le **résumé hebdomadaire Migbirds** (« De nouvelles missions correspondant à votre profil ») donne
+pour chaque mission son intitulé et son affinité avec le profil (« 92 % », gardée dans le texte du
+repérage). Le lien de la mission n'est que dans le lien « Partager à un ami » du texte brut ; la
+société n'est presque jamais nommée (« Une entreprise cliente de Migbirds »).
+
+Les mails des **sites carrière Teamtailor** (« Tiime : 2 nouveaux postes correspondent à votre
+profil », expéditeur `…@<société>.teamtailor-mail.com`) donnent l'intitulé (sans « H/F ») et le
+lien de chaque poste ; la société qui recrute est le nom de l'expéditeur, le lieu et le mode de
+travail (« Fonctions transverses · Paris · Hybride ») viennent du HTML.
+
+Ni l'un ni l'autre n'a de page lue ensuite : la synthèse vient du mail et des règles
+(**Analyser** pour la compléter).
 
 ### Offres d'emploi LinkedIn
 

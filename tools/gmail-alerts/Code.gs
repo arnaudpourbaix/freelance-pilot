@@ -1,5 +1,5 @@
 /**
- * Job Search – import des mails d'alerte (Free-Work, LinkedIn) dans les Repérages.
+ * Job Search – import des mails d'alerte (Free-Work, LinkedIn, Migbirds, Teamtailor) dans les Repérages.
  *
  * Script Google Apps Script, exécuté par Google dans ton compte Gmail : il lit les
  * nouvelles alertes et les envoie à l'API (POST /api/captures/emails) avec un jeton
@@ -9,15 +9,21 @@
  *   API_URL  adresse du site, ex. https://jobs.arnaudpourbaix.fr
  *   TOKEN    jeton créé dans Job Search → Paramètres → Extension navigateur
  *   KEEP_MAILS  « true » pour garder les mails importés (par défaut : mis à la corbeille)
+ *   IMPORT_EVERY  heures entre deux imports : 1, 2, 4, 6, 8, 12 ou 24 (par défaut : 24)
+ *   IMPORT_AT     heure de l'import quotidien, de 0 à 23 (par défaut : 8)
+ *   Après un changement de IMPORT_EVERY ou IMPORT_AT, relancer install.
  */
 
-/** Mails lus : expéditeurs pris en charge par l'API (Free-Work, offres d'emploi LinkedIn). */
+/**
+ * Mails lus : expéditeurs pris en charge par l'API (Free-Work, offres d'emploi LinkedIn,
+ * résumé Migbirds, sites carrière Teamtailor).
+ */
 const QUERY =
-  'from:(jobs@free-work.com OR jobs-noreply@linkedin.com OR jobalerts-noreply@linkedin.com) newer_than:7d';
+  'from:(jobs@free-work.com OR jobs-noreply@linkedin.com OR jobalerts-noreply@linkedin.com OR noreply@updates.migbirds.com OR teamtailor-mail.com) newer_than:7d';
 /** Date du dernier mail importé (propriété utilisateur, gérée par le script). */
 const LAST_KEY = 'LAST_IMPORTED_AT';
 
-/** Importe les alertes reçues depuis le dernier passage. Lancé toutes les heures. */
+/** Importe les alertes reçues depuis le dernier passage. Lancé selon IMPORT_EVERY (install). */
 function importAlerts() {
   const props = PropertiesService.getScriptProperties();
   const apiUrl = (props.getProperty('API_URL') || '').replace(/\/+$/, '');
@@ -142,14 +148,37 @@ function lightenPage(html) {
     .slice(0, 90000);
 }
 
-/** À lancer une fois : importe toutes les heures (et retire l'ancienne lecture des pages). */
+/** Intervalles acceptés par Google, en heures (24 : une fois par jour). */
+const EVERY_HOURS = [1, 2, 4, 6, 8, 12, 24];
+
+/**
+ * À lancer une fois, et après un changement de IMPORT_EVERY ou IMPORT_AT : programme
+ * l'import (une fois par jour à 8 h par défaut) et retire l'ancienne programmation.
+ */
 function install() {
+  const props = PropertiesService.getScriptProperties();
+  const every = Number(props.getProperty('IMPORT_EVERY') || 24);
+  const at = Number(props.getProperty('IMPORT_AT') || 8);
+  if (!EVERY_HOURS.includes(every)) {
+    throw new Error(`IMPORT_EVERY doit valoir ${EVERY_HOURS.join(', ')} (reçu : ${every}).`);
+  }
+  if (!Number.isInteger(at) || at < 0 || at > 23) {
+    throw new Error(`IMPORT_AT doit être une heure de 0 à 23 (reçu : ${at}).`);
+  }
+
   const handlers = ['importAlerts', 'readJobPages'];
   ScriptApp.getProjectTriggers()
     .filter((t) => handlers.includes(t.getHandlerFunction()))
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('importAlerts').timeBased().everyHours(1).create();
-  console.log('Import programmé toutes les heures.');
+  const trigger = ScriptApp.newTrigger('importAlerts').timeBased();
+  if (every === 24) {
+    // Google lance l'import dans l'heure qui suit (ex. entre 8 h et 9 h).
+    trigger.everyDays(1).atHour(at).inTimezone('Europe/Paris').create();
+    console.log(`Import programmé une fois par jour, vers ${at} h.`);
+  } else {
+    trigger.everyHours(every).create();
+    console.log(`Import programmé toutes les ${every} heure(s).`);
+  }
 }
 
 /** Pour tout réimporter (mails des 7 derniers jours encore dans la boîte) au prochain passage. */

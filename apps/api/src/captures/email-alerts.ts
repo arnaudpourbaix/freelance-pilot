@@ -311,6 +311,124 @@ export function parseLinkedInJobs(body: string, html = ''): AlertOffer[] {
   return [...offers.values()];
 }
 
+/**
+ * Résumé hebdomadaire Migbirds (texte brut). Chaque offre y est écrite ainsi, sur une
+ * ligne pour toutes :
+ *   Intitulé Une entreprise cliente de Migbirds Partager à un ami › ?subject=…&body=… 92%
+ * Le lien de l'offre n'est que dans le mail « Partager à un ami » (encodé dans `body`),
+ * l'intitulé exact dans son `subject`. Le HTML n'aide pas : le script Gmail retire la
+ * partie après « ? » des liens, et le lien de partage avec.
+ */
+export function parseMigbirdsJobs(body: string): AlertOffer[] {
+  const offers = new Map<string, AlertOffer>();
+  const text = body.replace(/\s+/g, ' ');
+  const pattern = /Partager à un ami ›\s*(\?\S+)\s+(\d{1,3})\s*%/g;
+  let from = 0;
+  for (const m of text.matchAll(pattern)) {
+    const before = text.slice(from, m.index).trim();
+    from = m.index + m[0].length;
+    const params = new URLSearchParams(m[1].slice(1));
+    const shared = params.get('body') ?? '';
+    const id = shared.match(
+      /https:\/\/app\.migbirds\.com\/jobs\/([\da-f-]{36})/i,
+    )?.[1];
+    // « Une mission pour toi ? Intitulé » : l'intitulé suit le « ? ».
+    const title = (params.get('subject') ?? '')
+      .replace(/^[^?]*\?\s*/, '')
+      .trim();
+    if (!id || !title || offers.has(id)) continue;
+    // Entre l'intitulé et « Partager » : la société, souvent tue.
+    const at = before.lastIndexOf(title);
+    const company = at >= 0 ? before.slice(at + title.length).trim() : '';
+    const client =
+      company && !/cliente de Migbirds/i.test(company) ? company : null;
+    offers.set(id, {
+      source: 'Migbirds',
+      externalId: id,
+      url: `https://app.migbirds.com/jobs/${id}`,
+      text: [title, company, `Affinité avec le profil : ${m[2]} %`]
+        .filter(Boolean)
+        .join('\n'),
+      keywords: [],
+      extraction: { title, ...(client ? { client } : {}) },
+    });
+  }
+  return [...offers.values()];
+}
+
+/**
+ * Offres d'un site carrière Teamtailor (« Tiime : 2 nouveaux postes correspondent à
+ * votre profil »). La société est le nom de l'expéditeur. Texte brut :
+ *   Responsable CRM sales (H/F) (https://recrutement.tiime.fr/jobs/8919310-responsable-…)
+ * La carte HTML ajoute « Service · Lieu · Hybride » sous le lien de l'offre.
+ */
+export function parseTeamtailorJobs(
+  from: string,
+  body: string,
+  html = '',
+): AlertOffer[] {
+  // « Tiime <no-reply@tiime.teamtailor-mail.com> » → « Tiime » ; adresse seule : inconnue.
+  const name = from
+    .replace(/<[^>]*>/, '')
+    .replace(/^["\s]+|["\s]+$/g, '')
+    .trim();
+  const company = name && !name.includes('@') ? name : null;
+  // Carte HTML : lien de l'offre, puis la ligne « Service · Lieu · Hybride » (texte
+  // qui suit le lien, jusqu'au lien suivant).
+  const details = new Map<string, string[]>();
+  for (const part of html.split(/<a href="/).slice(1)) {
+    const id = part.match(/^[^"]*\/jobs\/(\d+)-/)?.[1];
+    if (!id || details.has(id)) continue;
+    const after = decodeEntities(
+      part
+        .replace(/^[\s\S]*?<\/a>/, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+    if (after.includes(' · ')) details.set(id, after.split(' · '));
+  }
+
+  const offers = new Map<string, AlertOffer>();
+  for (const line of body.split(/\r?\n/)) {
+    const m = line
+      .trim()
+      .match(/^(.+?)\s*\((https:\/\/[^\s()]+\/jobs\/(\d+)-[^\s()]*)\)$/);
+    if (!m) continue;
+    const [, rawTitle, href, id] = m;
+    if (offers.has(id)) continue;
+    const url = cleanUrl(href);
+    // « Fonctions transverses · Paris · Hybride » : service, lieu, puis le mode de
+    // travail s'il est affiché.
+    const info = details.get(id) ?? [];
+    const last = info.at(-1) ?? null;
+    const mode =
+      last &&
+      /hybrid|remote|distance|t[ée]l[ée]travail|sur site|on-?site|pr[ée]sentiel/i.test(
+        last,
+      )
+        ? last
+        : null;
+    const place = mode ? info.slice(0, -1) : info;
+    const location = place.length >= 2 ? place.at(-1)! : null;
+    offers.set(id, {
+      source: 'Teamtailor',
+      // Numéro de l'offre, stable même si l'intitulé (et le lien) change.
+      externalId: `${new URL(url).host}/jobs/${id}`,
+      url,
+      text: [rawTitle, company, info.join(' · ')].filter(Boolean).join('\n'),
+      keywords: [],
+      extraction: {
+        title: withoutGender(rawTitle),
+        ...(company ? { client: company } : {}),
+        ...(location ? { location } : {}),
+        ...(mode ? workplace(mode) : {}),
+      },
+    });
+  }
+  return [...offers.values()];
+}
+
 /** Lecteurs de mails par expéditeur. */
 const PARSERS: { from: RegExp; parse: (mail: AlertEmail) => AlertOffer[] }[] = [
   {
@@ -320,6 +438,14 @@ const PARSERS: { from: RegExp; parse: (mail: AlertEmail) => AlertOffer[] }[] = [
   {
     from: /\b(jobs-noreply|jobalerts-noreply)@linkedin\.com\b/i,
     parse: (mail) => parseLinkedInJobs(mail.body, mail.html),
+  },
+  {
+    from: /@updates\.migbirds\.com\b/i,
+    parse: (mail) => parseMigbirdsJobs(mail.body),
+  },
+  {
+    from: /@[\w.-]+\.teamtailor-mail\.com\b/i,
+    parse: (mail) => parseTeamtailorJobs(mail.from, mail.body, mail.html),
   },
 ];
 

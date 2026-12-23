@@ -4,6 +4,8 @@ import {
   parseAlertEmail,
   parseFreeWorkAlert,
   parseLinkedInJobs,
+  parseMigbirdsJobs,
+  parseTeamtailorJobs,
 } from './email-alerts.js';
 
 /** Texte brut d'une vraie alerte Free-Work (prénom et liens signés retirés). */
@@ -263,5 +265,109 @@ describe('parseLinkedInJobs', () => {
     expect(
       parseAlertEmail({ from, subject: '', body: text, html }),
     ).toHaveLength(10);
+  });
+});
+
+describe('parseMigbirdsJobs', () => {
+  // Vrai résumé hebdomadaire Migbirds (texte brut, lien de désabonnement retiré).
+  const text = readFileSync(
+    join(import.meta.dirname, 'fixtures', 'migbirds-jobs.txt'),
+    'utf8',
+  );
+
+  it('lit les offres, leur lien et leur affinité', () => {
+    const offers = parseMigbirdsJobs(text);
+    expect(offers).toHaveLength(3);
+    expect(offers[0]).toEqual({
+      source: 'Migbirds',
+      externalId: '7bde4783-d2b7-4903-986e-fe9543e97e1b',
+      url: 'https://app.migbirds.com/jobs/7bde4783-d2b7-4903-986e-fe9543e97e1b',
+      text: 'Développeur Fullstack Java / ReactJS Senior – Spring Boot, API\nUne entreprise cliente de Migbirds\nAffinité avec le profil : 92 %',
+      keywords: [],
+      extraction: {
+        title: 'Développeur Fullstack Java / ReactJS Senior – Spring Boot, API',
+      },
+    });
+    expect(offers.map((o) => o.extraction.title)).toEqual([
+      'Développeur Fullstack Java / ReactJS Senior – Spring Boot, API',
+      'DevOps Kubernetes – Docker, Helm, CI/CD, GitOps, Terraform (Freelance, Full Remote)',
+      'DevOps / Développeur CI/CD – GitHub Actions, Jenkins, Terraform, Ansible, Kubernetes, GCP',
+    ]);
+    expect(offers[2].text).toContain('77 %');
+  });
+
+  it('garde la société quand elle est nommée', () => {
+    const share = (title: string, id: string) =>
+      `?subject=${encodeURIComponent(`Une mission pour toi ? ${title}`)}&body=${encodeURIComponent(`Bonjour\nhttps://app.migbirds.com/jobs/${id}?utm_source=x`)}`;
+    const [offer] = parseMigbirdsJobs(
+      `Tech Lead Angular Acme Partager à un ami › ${share('Tech Lead Angular', '00000000-0000-0000-0000-000000000001')} 85%`,
+    );
+    expect(offer.extraction).toEqual({
+      title: 'Tech Lead Angular',
+      client: 'Acme',
+    });
+  });
+
+  it('est choisi pour les mails de Migbirds', () => {
+    expect(
+      parseAlertEmail({
+        from: 'Migbirds <noreply@updates.migbirds.com>',
+        subject: '',
+        body: text,
+      }),
+    ).toHaveLength(3);
+  });
+});
+
+describe('parseTeamtailorJobs', () => {
+  // Vrai mail d'un site carrière Teamtailor (prénom et lien de désabonnement retirés ;
+  // HTML allégé comme le fait le script Gmail).
+  const text = readFileSync(
+    join(import.meta.dirname, 'fixtures', 'teamtailor-jobs.txt'),
+    'utf8',
+  );
+  const html = readFileSync(
+    join(import.meta.dirname, 'fixtures', 'teamtailor-jobs.html'),
+    'utf8',
+  );
+  const from = 'Tiime <no-reply@tiime.teamtailor-mail.com>';
+
+  it('lit les offres, avec la société, le lieu et le télétravail', () => {
+    const offers = parseTeamtailorJobs(from, text, html);
+    expect(offers).toEqual([
+      {
+        source: 'Teamtailor',
+        externalId: 'recrutement.tiime.fr/jobs/8919310',
+        url: 'https://recrutement.tiime.fr/jobs/8919310-responsable-crm-sales-h-f',
+        text: 'Responsable CRM sales (H/F)\nTiime\nFonctions transverses · Paris · Hybride',
+        keywords: [],
+        extraction: {
+          title: 'Responsable CRM sales',
+          client: 'Tiime',
+          location: 'Paris',
+          remote: 'Hybride',
+          remoteDays: null,
+        },
+      },
+      expect.objectContaining({
+        externalId: 'recrutement.tiime.fr/jobs/8817946',
+        extraction: expect.objectContaining({
+          title: 'CRM lead & Customer Growth',
+        }),
+      }),
+    ]);
+  });
+
+  it('se contente du texte brut sans HTML', () => {
+    expect(parseTeamtailorJobs(from, text).map((o) => o.extraction)).toEqual([
+      { title: 'Responsable CRM sales', client: 'Tiime' },
+      { title: 'CRM lead & Customer Growth', client: 'Tiime' },
+    ]);
+  });
+
+  it('est choisi pour les mails Teamtailor', () => {
+    expect(
+      parseAlertEmail({ from, subject: '', body: text, html }),
+    ).toHaveLength(2);
   });
 });

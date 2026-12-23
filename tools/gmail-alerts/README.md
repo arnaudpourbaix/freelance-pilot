@@ -1,7 +1,7 @@
 # Import des alertes mail dans les Repérages
 
 Script [Google Apps Script](https://script.google.com) qui lit les mails d'alerte
-(Free-Work, offres d'emploi LinkedIn) dans Gmail, toutes les heures, et envoie leurs offres à
+(Free-Work, offres d'emploi LinkedIn, résumé Migbirds, sites carrière Teamtailor) dans Gmail, une fois par jour (réglable), et envoie leurs offres à
 Job Search.
 Chaque offre devient un repérage avec sa synthèse (contrat, durée, TJM, lieu) ; une offre déjà
 reçue n'est pas dupliquée. Fonctionnement côté API : [docs/reperages.md](../../docs/reperages.md).
@@ -19,12 +19,16 @@ Le script tourne chez Google : il doit joindre le site **déployé**
    - `API_URL` : `https://jobs.arnaudpourbaix.fr`
    - `TOKEN` : le jeton `sjx_…`
    - `KEEP_MAILS` (facultatif) : `true` pour garder les mails dans la boîte de réception.
+   - `IMPORT_EVERY` (facultatif) : heures entre deux imports, `1`, `2`, `4`, `6`, `8`, `12`
+     ou `24` (par défaut `24` : une fois par jour).
+   - `IMPORT_AT` (facultatif) : heure de l'import quotidien, de `0` à `23` (par défaut `8`).
 4. Dans l'éditeur, choisir la fonction **`importAlerts`** → **Exécuter**. Google demande
    l'autorisation de lire Gmail et d'appeler un service externe : accepter (« Paramètres
    avancés → Accéder au projet » si l'application n'est pas validée : c'est ton propre script).
    Le journal affiche le nombre d'offres envoyées.
-5. Choisir la fonction **`install`** → **Exécuter** : l'import se fait ensuite toutes les heures.
-   Après une mise à jour du script, relancer `install`. Les pages des offres LinkedIn ne sont
+5. Choisir la fonction **`install`** → **Exécuter** : l'import se fait ensuite une fois par
+   jour, vers 8 h (Google le lance dans l'heure qui suit). Après une mise à jour du script,
+   ou un changement de `IMPORT_EVERY` ou `IMPORT_AT`, relancer `install`. Les pages des offres LinkedIn ne sont
    pas lues par le script mais depuis ton poste (`npm run pages:prod`, voir
    [docs/reperages.md](../../docs/reperages.md)).
 
