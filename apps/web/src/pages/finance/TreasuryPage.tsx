@@ -1,7 +1,9 @@
 import {
   Alert,
   Anchor,
+  Button,
   Card,
+  Group,
   Center,
   Loader,
   SimpleGrid,
@@ -11,13 +13,14 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
-import { IconInfoCircle } from '@tabler/icons-react'
+import { IconInfoCircle, IconLock } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   MONTHS,
   euros,
   useCashFlow,
+  useFinanceMutations,
   useFinanceSummary,
   type CashFlow,
   type CashMonth,
@@ -26,6 +29,7 @@ import { Note, Notes } from '../../components/Notes.tsx'
 import { useGoals } from './goals.ts'
 import { householdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
+import { useActing } from '../../sharing.ts'
 
 const toParameters = (
   <Anchor component={Link} to="/finances/parametres">
@@ -71,7 +75,10 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
   const lifeInsurance = c.months.some((m) => m.companyLifeInsurance > 0)
-  const sum = (k: Exclude<keyof CashMonth, 'active' | 'payEntered'>) => c.months.reduce((s, m) => s + m[k], 0)
+  const sum = (k: Exclude<keyof CashMonth, 'active' | 'payEntered' | 'frozen' | 'companyPerEntered'>) =>
+    c.months.reduce((s, m) => s + m[k], 0)
+  const { refreeze } = useFinanceMutations()
+  const owner = !useActing()
   const dated = c.charges.filter((x) => x.month)
   const columns: { label: string; value: (m: CashMonth) => ReactNode; total: ReactNode }[] = [
     { label: 'Encaissé', value: (m) => (m.receipts ? `+ ${euros(m.receipts)}` : '—'), total: `+ ${euros(sum('receipts'))}` },
@@ -85,6 +92,12 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
         const amount = m.payEntered ? (
           <Tooltip label="Versement réel, saisi dans Charges et cotisations">
             <Text span size="sm" c="blue" fw={600}>
+              {out(m.pay)}
+            </Text>
+          </Tooltip>
+        ) : m.frozen ? (
+          <Tooltip label="Mois écoulé, figé : il ne change plus quand tu réoptimises">
+            <Text span size="sm">
               {out(m.pay)}
             </Text>
           </Tooltip>
@@ -110,7 +123,24 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       },
       total: out(sum('pay')),
     },
-    ...(per ? [{ label: 'PER pro', value: (m: CashMonth) => out(m.companyPer), total: out(sum('companyPer')) }] : []),
+    ...(per
+      ? [
+          {
+            label: 'PER pro',
+            value: (m: CashMonth) =>
+              m.companyPerEntered ? (
+                <Tooltip label="Versement réel, saisi dans Charges et cotisations">
+                  <Text span size="sm" c="blue" fw={600}>
+                    {out(m.companyPer)}
+                  </Text>
+                </Tooltip>
+              ) : (
+                out(m.companyPer)
+              ),
+            total: out(sum('companyPer')),
+          },
+        ]
+      : []),
     ...(lifeInsurance
       ? [
           {
@@ -232,6 +262,41 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           {c.year} dans les {toParameters} quand tu les connais.
         </Alert>
       )}
+      {c.frozenMonth > 0 && (
+        <Alert color="gray" icon={<IconLock />}>
+          <Group justify="space-between" wrap="nowrap" align="flex-start">
+            <Text size="sm">
+              {c.frozenMonth === 12 ? 'Toute l’année est écoulée' : `Janvier à ${MONTHS[c.frozenMonth - 1].toLowerCase()} sont écoulés`}{' '}
+              : rémunération, PER pro et cotisations y sont figés, une réoptimisation ne les change plus.
+              {c.frozenMonth < 12 && (
+                <>
+                  {' '}
+                  Ce qui reste de l’année est réparti sur {MONTHS[c.frozenMonth].toLowerCase()} à décembre
+                  ({euros(c.basePay)} par mois avant ajustement).
+                </>
+              )}{' '}
+              Un versement réel saisi dans Charges et cotisations l’emporte toujours.
+            </Text>
+            {owner && (
+              <Tooltip
+                multiline
+                w={300}
+                label="Après une correction d’un mois passé (charges, calendrier) : recalcule les mois écoulés avec les données et le plan actuels, puis les refige."
+              >
+                <Button
+                  size="xs"
+                  variant="default"
+                  loading={refreeze.isPending}
+                  onClick={() => refreeze.mutate(c.year)}
+                  style={{ flexShrink: 0 }}
+                >
+                  Recalculer les mois écoulés
+                </Button>
+              </Tooltip>
+            )}
+          </Group>
+        </Alert>
+      )}
       {c.lowest.balance < 0 && (
         <Alert color="red" icon={<IconInfoCircle />}>
           Même sans te verser de rémunération, le compte passerait à − {euros(-c.lowest.balance)} fin{' '}
@@ -258,7 +323,14 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
               {c.months.map((m) =>
                 m.active ? (
                   <Table.Tr key={m.month}>
-                    <Table.Td>{MONTHS[m.month - 1]}</Table.Td>
+                    <Table.Td>
+                      {MONTHS[m.month - 1]}
+                      {m.frozen && (
+                        <Tooltip label="Mois écoulé, figé">
+                          <IconLock size={12} style={{ marginLeft: 4, verticalAlign: 'middle', opacity: 0.5 }} />
+                        </Tooltip>
+                      )}
+                    </Table.Td>
                     {columns.map((col) => (
                       <Table.Td key={col.label} ta="right" style={{ whiteSpace: 'nowrap' }}>
                         {col.value(m)}

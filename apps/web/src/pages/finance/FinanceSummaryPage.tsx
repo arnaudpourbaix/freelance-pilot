@@ -470,9 +470,15 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   // Versements ajustés au seuil de trésorerie de la page Trésorerie (pas de découvert).
   const floorOn = !s.selfEmployed
   const { data: cash } = useCashFlow(s.year, floorOn)
+  const c = floorOn && cash?.available ? cash : null
+  // Mois écoulés figés (année en cours) : le mois type devient celui des mois restants, le
+  // reste de l'année moins ce qui est déjà passé.
+  const closed = c ? c.frozenMonth : (s.household?.frozen?.month ?? 0)
+  const restMode = closed > 0 && closed < 12
+  const upcoming = (m: { month: number }) => m.month > (restMode ? closed : 0)
   const adjusted =
-    floorOn && cash?.available && cash.months.some((m) => Math.abs(m.pay - m.previousPay - cash.basePay) >= 0.5)
-      ? cash
+    c && c.months.some((m) => upcoming(m) && m.active && Math.abs(m.pay - m.previousPay - c.basePay) >= 0.5)
+      ? c
       : null
   const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
   const pay = s.selfEmployed || (!miss('CHARGES') && !miss('SOCIAL'))
@@ -483,20 +489,30 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   // Montants du mois arrondis à l'euro, pour que chaque sous-total soit la somme des lignes
   // affichées : les cotisations absorbent l'écart d'arrondi de la rémunération.
   const r = (x: number) => Math.round(x / 12)
+  // PER perso des mois restants : le total moins les mois figés, réparti sur les autres.
+  const personalFrozen = restMode && h?.frozen ? h.frozen.perPersonal.reduce((t, x) => t + x, 0) : null
   const mo = {
     margin: r(s.margin),
     retained: r(s.retained),
-    companyPer: r(s.companyPer),
+    companyPer: restMode && c ? Math.round(c.basePer) : r(s.companyPer),
     lifeInsurance: r(s.companyLifeInsurance),
-    pay: r(s.remunerationPaid),
+    pay: restMode && c ? Math.round(c.basePay) : r(s.remunerationPaid),
     partner: r(s.partnerIncome),
     tax: r(s.tax?.amount ?? 0),
     allowances: r(s.allowances.available ? s.allowances.annual : 0),
-    personal: r(personal),
+    personal:
+      personalFrozen === null ? r(personal) : Math.round(Math.max(0, personal - personalFrozen) / (12 - closed)),
   }
+  // Mois restants : les cotisations de la Trésorerie, et ce qui reste de la marge est laissé
+  // dans l'EURL (rattrape ce qui a été versé en plus les mois écoulés).
+  if (restMode && c && !miss('CHARGES'))
+    mo.retained = mo.margin - Math.round(c.baseContributions) - mo.companyPer - mo.lifeInsurance - mo.pay
   const contributions = s.selfEmployed || miss('CHARGES')
     ? r(s.contributions)
     : mo.margin - mo.retained - mo.companyPer - mo.lifeInsurance - mo.pay
+  const past = restMode && c ? c.months.filter((m) => !upcoming(m)) : []
+  const pastPay = past.reduce((t, m) => t + m.pay - m.previousPay, 0)
+  const pastPer = past.reduce((t, m) => t + m.companyPer, 0)
   const left = mo.pay + mo.partner - mo.tax + mo.allowances - mo.personal
   const toTreasury = (
     <Anchor component={Link} to="/finances/tresorerie" size="xs">
@@ -512,8 +528,22 @@ function PlanCard({ s }: { s: FinanceSummary }) {
   return (
     <Card withBorder>
       <Title order={4} mb="xs">
-        Chaque mois
+        {!restMode ? 'Chaque mois' : closed === 11 ? 'En décembre' : `Chaque mois, de ${MONTHS[closed].toLowerCase()} à décembre`}
       </Title>
+      {restMode && (
+        <Text size="sm" c="dimmed" mb="xs">
+          {closed === 1 ? 'Janvier est écoulé' : `Janvier à ${MONTHS[closed - 1].toLowerCase()} sont écoulés`}
+          {c && (
+            <>
+              {' '}
+              : {euros(pastPay)} versés
+              {pastPer > 0.5 && <>, {euros(pastPer)} de PER pro</>}
+            </>
+          )}
+          . Ces mois sont figés ; les montants ci-dessous {closed === 11 ? 'portent' : 'répartissent'} ce qui reste de
+          l’année sur {closed === 11 ? 'le dernier mois' : `les ${12 - closed} mois restants`}, pour tenir le plan de l’année.
+        </Text>
+      )}
       <Table>
         <Table.Tbody>
           {s.selfEmployed ? (
@@ -535,10 +565,10 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                     : 'Chiffre d’affaires moins charges sur l’année, divisé par 12 : la même somme chaque mois, quel que soit le nombre de jours travaillés'
                 }
               />
-              {s.retained > 0 && (
+              {(restMode ? mo.retained !== 0 : s.retained > 0) && (
                 <Row
                   label="Laissé dans l’EURL"
-                  value={`− ${euros(mo.retained)}`}
+                  value={mo.retained < 0 ? `+ ${euros(-mo.retained)}` : `− ${euros(mo.retained)}`}
                   hint={
                     <>
                       Réserve pour l’intercontrat, à ne pas prélever une année travaillée (ressources CAF)
@@ -589,6 +619,7 @@ function PlanCard({ s }: { s: FinanceSummary }) {
                   hint={
                     <>
                       {adjusted.months
+                        .filter((m) => upcoming(m) && m.active)
                         .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay - m.previousPay)}`)
                         .join(' · ')}
                       {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} versés début ${s.year + 1}`}
@@ -624,7 +655,11 @@ function PlanCard({ s }: { s: FinanceSummary }) {
             <Row
               label="Versements PER perso"
               value={`− ${euros(mo.personal)}`}
-              hint={`Depuis vos comptes : toi ${euros(h!.perSelf / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`}
+              hint={
+              personalFrozen === null
+                ? `Depuis vos comptes : toi ${euros(h!.perSelf / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`
+                : `Depuis vos comptes : ${euros(personal)} sur l’année, dont ${euros(personalFrozen)} les mois écoulés ; bloqués jusqu’à la retraite`
+            }
             />
           )}
           <Row

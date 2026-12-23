@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { NotificationType } from '../generated/prisma/enums.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay, today } from '../common/dates.js';
@@ -26,6 +28,10 @@ import {
   remuneration,
   allowanceOf,
   cashFlow,
+  closedMonths,
+  frozenMonths,
+  spread,
+  type FrozenMonths,
   estimatePerCeiling,
   passOf,
 } from './calc.js';
@@ -77,6 +83,7 @@ export type HouseholdInput = {
   minPay?: number;
   accountOpenMonth?: number | null;
   payments?: (number | null)[] | null;
+  companyPerPayments?: (number | null)[] | null;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -109,6 +116,8 @@ const missionInclude = { company: { select: { id: true, name: true } } } as cons
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Valeurs de départ au premier accès aux finances (rien n'est écrasé ensuite). */
@@ -376,6 +385,8 @@ export class FinanceService {
     const error = invalidValue(k, value);
     if (error) throw new BadRequestException(error);
     const v = value as Prisma.InputJsonValue;
+    // Charges et cotisations changent la rémunération : les mois écoulés sont figés avant.
+    if (k === 'CHARGES' || k === 'SOCIAL') await this.freezeClosedMonths(userId);
     await this.prisma.financeParameter.upsert({
       where: { userId_key_year: { userId, key: k, year } },
       create: { userId, key: k, year, value: v },
@@ -398,15 +409,22 @@ export class FinanceService {
       throw new BadRequestException(
         `Au moins ${minParts} part${minParts > 1 ? 's' : ''} pour ${input.couple ? 'un couple' : 'une personne seule'}.`,
       );
-    const p = input.payments;
-    if (
-      p != null &&
-      (!Array.isArray(p) ||
-        p.length !== 12 ||
-        !p.every((x) => x === null || (typeof x === 'number' && x >= 0 && x <= 1_000_000)))
-    )
+    const monthly = (p: unknown) =>
+      p == null ||
+      (Array.isArray(p) &&
+        p.length === 12 &&
+        p.every((x) => x === null || (typeof x === 'number' && x >= 0 && x <= 1_000_000)));
+    if (!monthly(input.payments))
       throw new BadRequestException('Rémunération versée invalide (un montant ou rien par mois)');
-    const data = { ...input, payments: p ?? Prisma.DbNull };
+    if (!monthly(input.companyPerPayments))
+      throw new BadRequestException('PER pro versé invalide (un montant ou rien par mois)');
+    // Les mois écoulés gardent les montants d'avant le changement (réoptimisation…).
+    await this.freezeClosedMonths(userId);
+    const data = {
+      ...input,
+      payments: input.payments ?? Prisma.DbNull,
+      companyPerPayments: input.companyPerPayments ?? Prisma.DbNull,
+    };
     await this.prisma.household.upsert({
       where: { userId_year: { userId, year } },
       create: { userId, year, ...data },
@@ -755,8 +773,16 @@ export class FinanceService {
       /** Réserve de sécurité et rémunération minimale du mois, saisies avec l'entreprise. */
       floor: s.household?.cashFloor ?? 0,
       minPay: s.household?.minPay ?? 0,
-      /** Rémunération lissée d'un mois, avant ajustement. */
-      basePay: round2(s.remunerationPaid / (13 - (s.household?.accountOpenMonth ?? 1))),
+      /**
+       * Rémunération d'un mois avant ajustement : le total de l'année moins les mois saisis ou
+       * figés, réparti sur les autres.
+       */
+      basePay: round2(c.base.pay),
+      /** PER pro et cotisations (hors régularisation) d'un mois ni saisi ni figé. */
+      basePer: round2(c.base.companyPer),
+      baseContributions: round2(c.base.contributions),
+      /** Mois écoulés figés : janvier à ce mois ; 0 : aucun. */
+      frozenMonth: frozenMonths(s.household?.frozen)?.month ?? 0,
       /** Première année : mois d'ouverture du compte ; null : ouvert toute l'année. */
       accountOpenMonth: s.household?.accountOpenMonth ?? null,
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
@@ -777,6 +803,8 @@ export class FinanceService {
         pay: round2(m.pay),
         previousPay: round2(m.previousPay),
         payEntered: m.payEntered,
+        frozen: m.frozen,
+        companyPerEntered: m.companyPerEntered,
         active: m.active,
         companyPer: round2(m.companyPer),
         companyLifeInsurance: round2(m.companyLifeInsurance),
@@ -899,6 +927,8 @@ export class FinanceService {
       previousPay: previousPay ?? 0,
       startMonth: s.household?.accountOpenMonth ?? null,
       payments: (s.household?.payments as (number | null)[] | null) ?? null,
+      companyPerPayments: (s.household?.companyPerPayments as (number | null)[] | null) ?? null,
+      frozen: frozenMonths(s.household?.frozen),
       contributionDebits: debits,
       contributionsCatchUp: catchUp,
     });
@@ -1078,6 +1108,86 @@ export class FinanceService {
     if (!row) return null;
     const { id: _id, userId: _u, ...h } = row;
     return h;
+  }
+
+  // ------------------------------------------------------- Mois écoulés figés
+
+  /**
+   * Fige les mois clos des années en cours et précédente qui ne le sont pas encore : leurs
+   * montants calculés (rémunération, PER pro, cotisations, PER perso) ne changeront plus.
+   * Appelé avant tout changement qui les recalculerait, et chaque nuit.
+   */
+  async freezeClosedMonths(userId: number, now = new Date()) {
+    const y = now.getFullYear();
+    // L'année d'avant d'abord : sa fin de trésorerie sert de départ à l'année en cours.
+    for (const year of [y - 1, y]) await this.freezeYear(userId, year, now);
+  }
+
+  /** Recalcule les mois écoulés d'une année avec les données actuelles, puis les fige à nouveau. */
+  async refreeze(userId: number, year: number, now = new Date()) {
+    checkYear(year);
+    const { count } = await this.prisma.household.updateMany({
+      where: { userId, year },
+      data: { frozen: Prisma.DbNull },
+    });
+    if (!count) throw new NotFoundException('Foyer introuvable');
+    await this.freezeYear(userId, year, now);
+  }
+
+  private async freezeYear(userId: number, year: number, now: Date) {
+    const closed = closedMonths(year, now);
+    if (!closed) return;
+    const h = await this.household(userId, year);
+    if (!h) return;
+    const old = frozenMonths(h.frozen);
+    const from = old?.month ?? 0;
+    if (closed <= from) return;
+    const keep = (a: number[] | undefined, computed: (i: number) => number) =>
+      Array.from({ length: closed }, (_, i) => (i < from ? (a?.[i] ?? 0) : round2(computed(i))));
+    // PER perso : versé depuis les comptes du foyer, réparti comme le reste.
+    const all = Array<boolean>(12).fill(true);
+    const personal = spread(
+      h.perSelf + h.perPartner,
+      all.map((_, i) => (old && i < from ? (old.perPersonal[i] ?? 0) : null)),
+      all,
+    ).values;
+    let flows: Pick<FrozenMonths, 'pay' | 'companyPer' | 'contributions'> = {
+      pay: [],
+      companyPer: [],
+      contributions: [],
+    };
+    if (h.selfEmployedIncome === null) {
+      const r = await this.simulate(userId, year, now);
+      // Trésorerie pas calculable (paramètres manquants) : rien à figer pour l'instant.
+      if (!r.available) return;
+      flows = {
+        pay: keep(old?.pay, (i) => r.c.months[i].pay),
+        companyPer: keep(old?.companyPer, (i) => r.c.months[i].companyPer),
+        contributions: keep(old?.contributions, (i) => r.c.contributionsBase[i]),
+      };
+    }
+    const frozen: FrozenMonths = { month: closed, ...flows, perPersonal: keep(old?.perPersonal, (i) => personal[i]) };
+    await this.prisma.household.update({
+      where: { userId_year: { userId, year } },
+      data: { frozen: frozen as unknown as Prisma.InputJsonValue },
+    });
+  }
+
+  /** Chaque nuit : le mois qui vient de se clore est figé pour chaque foyer. */
+  @Cron('15 0 * * *')
+  async freezeAll(now = new Date()) {
+    const users = await this.prisma.household.findMany({
+      where: { year: { in: [now.getFullYear() - 1, now.getFullYear()] } },
+      distinct: ['userId'],
+      select: { userId: true },
+    });
+    for (const { userId } of users) {
+      try {
+        await this.freezeClosedMonths(userId, now);
+      } catch (e) {
+        this.logger.error(`Mois écoulés non figés (utilisateur ${userId})`, e as Error);
+      }
+    }
   }
 
   // ---------------------------------------------------------- Optimisation

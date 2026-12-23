@@ -368,6 +368,24 @@ Avant de compter des dons ou des frais de scolarité, vérifier qu'ils ne sont p
   sortir plus tard en dividendes coûte des cotisations (au-delà de 10 % du capital et du compte
   courant), puis 31,4 % de prélèvements.
 
+### Réoptimiser en cours d'année : les mois écoulés sont figés
+
+Appliquer un scénario change des totaux de l'année (bénéfice laissé dans l'EURL, PER), mais
+pas les mois déjà passés. Chaque mois clos est **figé** avec ses montants calculés :
+rémunération, PER pro, cotisations lissées et PER perso. Le gel a lieu chaque nuit pour le mois
+qui vient de se clore, et juste avant tout changement du foyer, des charges ou des cotisations.
+
+- **Mois restants** : le total de l'année moins les mois figés ou saisis, réparti à parts
+  égales. Exemple : 5 000 € versés en janvier et en février, puis 12 000 € laissés dans l'EURL
+  en mars pour un total ramené à 48 000 € : 3 800 € par mois de mars à décembre.
+- **Versement réel** : la rémunération et le PER pro saisis mois par mois dans Charges et
+  cotisations l'emportent toujours sur le mois figé.
+- **Synthèse mensuelle** : en cours d'année, elle montre les montants des mois restants et
+  rappelle ce qui a déjà été versé.
+- **Trésorerie** : les mois figés portent un cadenas. « Recalculer les mois écoulés » les
+  recalcule avec les données et le plan actuels (après une correction d'un mois passé), puis
+  les refige.
+
 ## Budget
 
 Page **Budget** (`/finances/budget`) : les dépenses du foyer, prévues et réelles, pour savoir si

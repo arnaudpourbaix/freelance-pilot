@@ -4,6 +4,7 @@ import {
   cafResources,
   cafTradeoff,
   cashFlow,
+  closedMonths,
   cashMonth,
   corporateTax,
   compareStrategies,
@@ -773,13 +774,59 @@ describe('trésorerie mois par mois', () => {
     const payments = [500, null, null, null, null, null, null, null, null, null, null, null];
     const c = cashFlow({ ...base, openingCash: 0, pay: 24_000, invoices, floor: 0, payments });
     expect(c.months[0]).toMatchObject({ pay: 500, payEntered: true });
-    // Février : 30 000 € encaissés, le reste de janvier est rattrapé.
-    expect(c.months[1]).toMatchObject({ pay: 3_500, payEntered: false });
-    expect(c.payDeferred).toBe(0);
-    // Versé en trop : avance sur les mois suivants, jamais de rémunération négative.
+    // Le reste de l'année (23 500 €) est réparti sur les 11 autres mois.
+    expect(c.months[1]).toMatchObject({ pay: 23_500 / 11, payEntered: false });
+    expect(c.base.pay).toBe(23_500 / 11);
+    expect(c.payDeferred).toBeCloseTo(0, 6);
+    // Versé en trop : les autres mois se partagent le reste, jamais de rémunération négative.
     const over = cashFlow({ ...base, pay: 12_000, floor: 0, payments: [3_000, ...Array(11).fill(null)] });
-    // 3 000 € couvrent janvier à mars ; avril reprend à 1 000 €.
-    expect(over.months.slice(0, 4).map((m) => m.pay)).toEqual([3_000, 0, 0, 1_000]);
+    expect(over.months.slice(0, 3).map((m) => m.pay)).toEqual([3_000, 9_000 / 11, 9_000 / 11]);
+    const beyond = cashFlow({ ...base, pay: 12_000, floor: 0, payments: [13_000, ...Array(11).fill(null)] });
+    expect(beyond.months.slice(1).every((m) => m.pay === 0)).toBe(true);
+    expect(beyond.payDeferred).toBe(-1_000);
+  });
+
+  it('garde les mois écoulés figés et répartit le reste de l’année sur les autres', () => {
+    // Plan de départ : 60 000 € de rémunération, 6 000 € de PER pro, 24 000 € de cotisations.
+    const plan = { ...base, openingCash: 100_000, floor: 0, pay: 60_000, companyPer: 6_000, contributions: 24_000 };
+    const before = cashFlow(plan);
+    const frozen = {
+      month: 2,
+      pay: before.months.slice(0, 2).map((m) => m.pay),
+      companyPer: before.months.slice(0, 2).map((m) => m.companyPer),
+      contributions: before.months.slice(0, 2).map((m) => m.contributions),
+      perPersonal: [0, 0],
+    };
+    // Réoptimisation en mars : 12 000 € de plus laissés dans l'EURL, PER pro porté à 9 000 €.
+    const after = cashFlow({ ...plan, pay: 48_000, companyPer: 9_000, contributions: 19_200, frozen });
+    // Janvier et février ne bougent pas.
+    expect(after.months.slice(0, 2).map((m) => [m.pay, m.companyPer, m.contributions])).toEqual([
+      [5_000, 500, 2_000],
+      [5_000, 500, 2_000],
+    ]);
+    expect(after.months.slice(0, 2).map((m) => m.balance)).toEqual(before.months.slice(0, 2).map((m) => m.balance));
+    expect(after.months[0].frozen).toBe(true);
+    expect(after.months[2].frozen).toBe(false);
+    // Mars à décembre : le total moins ce qui est passé, sur 10 mois.
+    expect(after.base).toEqual({ pay: 3_800, companyPer: 800, contributions: 1_520 });
+    expect(after.months[2]).toMatchObject({ pay: 3_800, companyPer: 800, contributions: 1_520 });
+    expect(after.months.reduce((t, m) => t + m.pay, 0)).toBeCloseTo(48_000, 6);
+    expect(after.months.reduce((t, m) => t + m.companyPer, 0)).toBeCloseTo(9_000, 6);
+    // Un versement réel saisi l'emporte sur le mois figé.
+    const paid = cashFlow({ ...plan, pay: 48_000, frozen, payments: [4_000, ...Array(11).fill(null)] });
+    expect(paid.months[0]).toMatchObject({ pay: 4_000, payEntered: true });
+    expect(paid.base.pay).toBe(3_900);
+    // Le PER pro saisi aussi.
+    const per = cashFlow({ ...plan, companyPerPayments: [0, 0, ...Array(10).fill(null)] });
+    expect(per.months.slice(0, 3).map((m) => m.companyPer)).toEqual([0, 0, 600]);
+    expect(per.months[0].companyPerEntered).toBe(true);
+  });
+
+  it('compte les mois clos d’une année', () => {
+    const now = new Date(Date.UTC(2027, 2, 15));
+    expect(closedMonths(2027, now)).toBe(2);
+    expect(closedMonths(2026, now)).toBe(12);
+    expect(closedMonths(2028, now)).toBe(0);
   });
 
   it('garde de quoi payer les mois suivants avant de rattraper (régularisation URSSAF)', () => {

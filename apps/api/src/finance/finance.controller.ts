@@ -213,6 +213,13 @@ class HouseholdBody {
   @ArrayMinSize(12)
   @ArrayMaxSize(12)
   payments?: (number | null)[] | null;
+
+  /** PER pro payé par l'EURL chaque mois (null : calculé) ; vérifié par le service. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
+  companyPerPayments?: (number | null)[] | null;
 }
 
 const euroField = () => (target: object, key: string) => {
@@ -404,5 +411,15 @@ export class FinanceController {
     @Param('year', ParseIntPipe) year: number,
   ) {
     return this.finance.removeHousehold(userId, year);
+  }
+
+  /** Recalcule les mois écoulés figés de l'année avec les données actuelles, puis les refige. */
+  @Post('households/:year/refreeze')
+  @HttpCode(204)
+  refreeze(
+    @UserId() userId: number,
+    @Param('year', ParseIntPipe) year: number,
+  ) {
+    return this.finance.refreeze(userId, year);
   }
 }

@@ -417,19 +417,66 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
 
 function PayCard({ household, year, open }: { household?: Household; year: number; open: number }) {
   const { setHousehold } = useFinanceMutations()
-  const [payments, setPayments] = useState<(number | null)[]>(
-    () => household?.payments ?? Array<number | null>(12).fill(null),
+  const empty = () => Array<number | null>(12).fill(null)
+  const [payments, setPayments] = useState<(number | null)[]>(() => household?.payments ?? empty())
+  const [perPayments, setPerPayments] = useState<(number | null)[]>(
+    () => household?.companyPerPayments ?? empty(),
   )
   const [dirty, setDirty] = useState(false)
   const set = (i: number, v: number | null) => {
     setPayments(payments.map((p, k) => (k === i ? v : p)))
     setDirty(true)
   }
+  const setPer = (i: number, v: number | null) => {
+    setPerPayments(perPayments.map((p, k) => (k === i ? v : p)))
+    setDirty(true)
+  }
   const entered = payments.filter((p): p is number => p !== null)
+  const perEntered = perPayments.filter((p): p is number => p !== null)
+  // PER pro : ligne affichée s'il y en a un dans le plan ou déjà saisi.
+  const showPer = !!household && (household.perCompany > 0 || perEntered.length > 0)
+  const saved = (list: (number | null)[], n: number) =>
+    n ? list.map((p, i) => (i + 1 < open || p === null ? null : round2(p))) : null
+  const row = (
+    label: string,
+    list: (number | null)[],
+    change: (i: number, v: number | null) => void,
+    total: number,
+  ) => (
+    <Table.Tr>
+      <Table.Td fw={600} style={{ whiteSpace: 'nowrap' }}>
+        {label}
+      </Table.Td>
+      {list.map((p, m) => (
+        <Table.Td key={m}>
+          <NumberInput
+            aria-label={`${label}, ${MONTHS[m].toLowerCase()}`}
+            size="xs"
+            hideControls
+            disabled={m + 1 < open}
+            placeholder="calculé"
+            value={p ?? ''}
+            onChange={(v) => change(m, v === '' ? null : Math.max(0, num(v)))}
+            min={0}
+            allowNegative={false}
+            decimalScale={2}
+            decimalSeparator=","
+            thousandSeparator=" "
+            w="100%"
+            miw={72}
+            styles={{ input: { textAlign: 'right' } }}
+          />
+        </Table.Td>
+      ))}
+      <Table.Td ta="right" fw={700} style={{ whiteSpace: 'nowrap' }}>
+        {euros(total)}
+      </Table.Td>
+    </Table.Tr>
+  )
   return (
     <Card withBorder>
       <Title order={4} mb="xs">
-        Rémunération versée
+        Rémunération et PER pro versés
       </Title>
       {!household ? (
         <Text size="sm" c="dimmed">
@@ -438,15 +485,16 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
       ) : (
         <Stack gap="xs">
           <Notes size="sm">
-            <Note>Virements réels de l’EURL vers ton compte personnel.</Note>
+            <Note>Virements réels de l’EURL vers ton compte personnel, et vers ton PER pro.</Note>
             <Note term="Mois rempli">remplace le calcul de la Trésorerie (en bleu) ; mets 0 pour un mois sans versement.</Note>
-            <Note term="Mois vide">reste calculé (réserve, minimum, rattrapage).</Note>
-            <Note term="Reste dû">ce qui manque sur la rémunération {year} est versé l’année suivante.</Note>
+            <Note term="Mois vide">reste calculé : le total de l’année, moins les mois remplis et les mois écoulés figés, réparti sur les autres (puis réserve, minimum).</Note>
+            <Note term="Reste dû">si tous les mois sont remplis, ce qui manque sur la rémunération {year} est versé l’année suivante.</Note>
           </Notes>
           <Table.ScrollContainer minWidth={1100}>
             <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
               <Table.Thead>
                 <Table.Tr>
+                  <Table.Th />
                   {SHORT.map((m, i) => (
                     <Table.Th key={m} ta="right" c={i + 1 < open ? 'dimmed' : undefined}>
                       {m}
@@ -456,32 +504,8 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                <Table.Tr>
-                  {payments.map((p, m) => (
-                    <Table.Td key={m}>
-                      <NumberInput
-                        aria-label={`Rémunération versée, ${MONTHS[m].toLowerCase()}`}
-                        size="xs"
-                        hideControls
-                        disabled={m + 1 < open}
-                        placeholder="calculé"
-                        value={p ?? ''}
-                        onChange={(v) => set(m, v === '' ? null : Math.max(0, num(v)))}
-                        min={0}
-                        allowNegative={false}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator=" "
-                        w="100%"
-                        miw={72}
-                        styles={{ input: { textAlign: 'right' } }}
-                      />
-                    </Table.Td>
-                  ))}
-                  <Table.Td ta="right" fw={700} style={{ whiteSpace: 'nowrap' }}>
-                    {euros(sum(entered))}
-                  </Table.Td>
-                </Table.Tr>
+                {row('Rémunération', payments, set, sum(entered))}
+                {showPer && row('PER pro', perPayments, setPer, sum(perEntered))}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
@@ -490,7 +514,8 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
               <Button
                 variant="default"
                 onClick={() => {
-                  setPayments(household.payments ?? Array<number | null>(12).fill(null))
+                  setPayments(household.payments ?? empty())
+                  setPerPayments(household.companyPerPayments ?? empty())
                   setDirty(false)
                 }}
               >
@@ -504,9 +529,8 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
                 setHousehold.mutate(
                   {
                     ...household,
-                    payments: entered.length
-                      ? payments.map((p, i) => (i + 1 < open || p === null ? null : round2(p)))
-                      : null,
+                    payments: saved(payments, entered.length),
+                    companyPerPayments: saved(perPayments, perEntered.length),
                   },
                   { onSuccess: () => setDirty(false) },
                 )
@@ -552,7 +576,7 @@ export function ChargesPage() {
           {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} open={open} />}
           {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
           <PayCard
-            key={`${year}-${open}-${JSON.stringify(household?.payments ?? null)}-${!!household}`}
+            key={`${year}-${open}-${JSON.stringify([household?.payments ?? null, household?.companyPerPayments ?? null])}-${!!household}`}
             household={household}
             year={year}
             open={open}

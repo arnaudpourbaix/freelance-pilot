@@ -129,6 +129,10 @@ export type CashMonth = {
   previousPay: number;
   /** Rémunération saisie (versement réel), pas calculée. */
   payEntered: boolean;
+  /** Mois écoulé figé : ses montants ne changent plus (sauf versement réel saisi). */
+  frozen: boolean;
+  /** PER pro saisi (versement réel), pas calculé. */
+  companyPerEntered: boolean;
   /** Compte ouvert ce mois-là (faux avant le mois d'ouverture de la première année). */
   active: boolean;
   companyPer: number;
@@ -142,6 +146,51 @@ export type CashMonth = {
   /** Solde du compte en fin de mois. */
   balance: number;
 };
+
+/**
+ * Mois écoulés figés d'une année : valeurs calculées des mois 1 à month au moment où ils se
+ * sont clos (rémunération, PER pro, cotisations lissées hors régularisation, PER perso).
+ */
+export type FrozenMonths = {
+  month: number;
+  pay: number[];
+  companyPer: number[];
+  contributions: number[];
+  perPersonal: number[];
+};
+
+/** Mois figés lus d'un champ JSON ; null s'il est absent ou mal formé. */
+export function frozenMonths(v: unknown): FrozenMonths | null {
+  if (!v || typeof v !== 'object') return null;
+  const f = v as Partial<FrozenMonths>;
+  const ok = (a: unknown) => Array.isArray(a) && a.every((x) => typeof x === 'number');
+  if (typeof f.month !== 'number' || !ok(f.pay) || !ok(f.companyPer) || !ok(f.contributions) || !ok(f.perPersonal))
+    return null;
+  return f as FrozenMonths;
+}
+
+/** Mois clos d'une année à une date : ceux avant le mois en cours (0 à 12). */
+export function closedMonths(year: number, now: Date) {
+  // Fuseau local du serveur, comme la date du jour (today).
+  const y = now.getFullYear();
+  return year < y ? 12 : year > y ? 0 : now.getMonth();
+}
+
+/**
+ * Répartit un total annuel sur les mois non fixés : chaque mois fixé (saisi ou figé) garde
+ * son montant, les autres se partagent le reste à parts égales. Reste négatif : 0 chacun,
+ * l'excédent est rendu dans over (et tout le reste quand aucun mois n'est libre).
+ */
+export function spread(total: number, fixed: (number | null)[], active: boolean[]) {
+  const free = fixed.filter((f, i) => f === null && active[i]).length;
+  const rest = total - fixed.reduce<number>((t, f, i) => t + (active[i] && f !== null ? f : 0), 0);
+  const base = free > 0 ? Math.max(0, rest) / free : 0;
+  return {
+    base,
+    over: free > 0 ? Math.min(0, rest) : rest,
+    values: fixed.map((f, i) => (!active[i] ? 0 : f ?? base)),
+  };
+}
 
 /** Mois d'encaissement du travail d'un mois : facture au 1er du mois suivant, plus un mois par tranche de 30 jours de délai. */
 export function cashMonth(year: number, month: number, paymentDays: number) {
@@ -209,6 +258,13 @@ export function cashFlow(o: {
    * du mois ; null : mois calculé (réserve, minimum, rattrapage).
    */
   payments?: (number | null)[] | null;
+  /** PER pro réellement payé, de janvier à décembre : un montant remplace le calcul du mois. */
+  companyPerPayments?: (number | null)[] | null;
+  /**
+   * Mois écoulés figés : leurs montants restent ceux du moment où ils se sont clos. Les
+   * totaux de l'année moins ces mois (et les versements saisis) sont répartis sur les autres.
+   */
+  frozen?: FrozenMonths | null;
 }) {
   const start = Math.min(12, Math.max(1, o.startMonth ?? 1));
   const open = 13 - start;
@@ -217,15 +273,25 @@ export function cashFlow(o: {
   const catchUpFrom = Math.max(7, start);
   const catchUpTo = Math.max(9, start);
   const catchUp = debits ? 0 : (o.contributionsCatchUp ?? 0) / (catchUpTo - catchUpFrom + 1);
+  const actives = Array.from({ length: 12 }, (_, i) => i + 1 >= start);
+  const fz = o.frozen ?? null;
+  const frozenAt = (i: number, a: number[] | undefined) => (fz && i < fz.month ? (a?.[i] ?? null) : null);
+  // Mois fixés : versement saisi, sinon mois écoulé figé ; les autres se partagent le reste.
+  const fixedPay = actives.map((_, i) => o.payments?.[i] ?? frozenAt(i, fz?.pay));
+  const fixedPer = actives.map((_, i) => o.companyPerPayments?.[i] ?? frozenAt(i, fz?.companyPer));
+  const fixedContributions = actives.map((_, i) => frozenAt(i, fz?.contributions));
+  const pays = spread(o.pay, fixedPay, actives);
+  const pers = spread(o.companyPer, fixedPer, actives);
+  const contributionsBase = spread(o.contributions, fixedContributions, actives);
   const months = Array.from({ length: 12 }, (_, i) => {
-    const active = i + 1 >= start;
+    const active = actives[i];
     return {
       month: i + 1,
       active,
       receipts: 0,
       charges: 0,
-      pay: active ? o.pay / open : 0,
-      companyPer: active ? o.companyPer / open : 0,
+      pay: pays.values[i],
+      companyPer: pers.values[i],
       companyLifeInsurance: active ? (o.companyLifeInsurance ?? 0) / open : 0,
       contributions: debits
         ? // Prélevé avant l'ouverture du compte : à l'ouverture.
@@ -234,7 +300,7 @@ export function cashFlow(o: {
           : active
             ? debits[i]
             : 0
-        : (active ? o.contributions / open : 0) + (i + 1 >= catchUpFrom && i + 1 <= catchUpTo ? catchUp : 0),
+        : contributionsBase.values[i] + (i + 1 >= catchUpFrom && i + 1 <= catchUpTo ? catchUp : 0),
       corporateTax: 0,
     };
   });
@@ -262,12 +328,14 @@ export function cashFlow(o: {
   let balance = o.openingCash;
   /** Rémunération reportée, à rattraper les mois suivants ; d'abord le reste de N − 1. */
   let previousLeft = Math.max(0, o.previousPay ?? 0);
-  let deferred = previousLeft;
+  // Mois fixés au-delà du total de l'année : versé en avance (négatif) ; tous les mois fixés
+  // en dessous : reste à verser l'année suivante.
+  let deferred = previousLeft + pays.over;
   const floor = o.floor ?? null;
   const minPay = Math.max(0, o.minPay ?? 0);
   const others = months.map((m) => m.receipts - m.charges - m.companyPer - m.companyLifeInsurance - m.contributions - m.corporateTax);
-  // Rémunération prévue de chaque mois : saisie, sinon lissée.
-  const planned = months.map((m, i) => o.payments?.[i] ?? m.pay);
+  // Rémunération prévue de chaque mois : saisie ou figée, sinon répartie.
+  const planned = months.map((m) => m.pay);
   const result: CashMonth[] = months.map((m, i) => {
     const other = others[i];
     const due = m.pay + deferred;
@@ -283,13 +351,13 @@ export function cashFlow(o: {
     for (let j = i + 1; j < 12; j++) {
       cum += others[j] - planned[j];
       need = Math.max(need, -cum);
-      cumMin += others[j] - (o.payments?.[j] ?? Math.min(planned[j], minPay));
+      cumMin += others[j] - (fixedPay[j] ?? Math.min(planned[j], minPay));
       needMin = Math.max(needMin, -cumMin);
     }
-    const paid = o.payments?.[i];
-    const entered = paid != null;
+    const paid = fixedPay[i];
+    const entered = o.payments?.[i] != null;
     let pay: number;
-    if (entered) pay = paid;
+    if (paid !== null && m.active) pay = paid;
     else if (floor === null) pay = Math.max(0, due);
     else {
       // Le mois d'abord, sans passer sous le seuil ; au moins minPay en puisant dans la
@@ -308,7 +376,16 @@ export function cashFlow(o: {
     previousLeft -= previousPay;
     const flow = other - pay;
     balance += flow;
-    return { ...m, pay, payEntered: entered, previousPay, flow, balance };
+    return {
+      ...m,
+      pay,
+      payEntered: entered,
+      frozen: !!fz && i < fz.month && m.active,
+      companyPerEntered: o.companyPerPayments?.[i] != null,
+      previousPay,
+      flow,
+      balance,
+    };
   });
   const lowest = result.filter((m) => m.active).reduce((a, b) => (b.balance < a.balance ? b : a));
   return {
@@ -322,6 +399,13 @@ export function cashFlow(o: {
     previousPayLeft: previousLeft,
     /** IS de l'exercice restant à payer au solde, le 15 mai suivant. */
     corporateTaxDue: o.corporateTax - installments,
+    /**
+     * Montant d'un mois non fixé (ni saisi ni figé) : le total de l'année moins les mois fixés,
+     * réparti sur les autres. Cotisations hors régularisation de N − 1 et hors prélèvements.
+     */
+    base: { pay: pays.base, companyPer: pers.base, contributions: contributionsBase.base },
+    /** Cotisations de chaque mois hors régularisation de N − 1 (prélèvements saisis tels quels). */
+    contributionsBase: result.map((m, i) => (debits ? m.contributions : contributionsBase.values[i])),
   };
 }
 

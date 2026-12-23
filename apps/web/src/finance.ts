@@ -74,6 +74,22 @@ export type Household = {
   accountOpenMonth: number | null
   /** Rémunération versée chaque mois, de janvier à décembre (null : calculée) ; null : aucune. */
   payments: (number | null)[] | null
+  /** EURL : PER pro payé chaque mois, de janvier à décembre (null : calculé) ; null : aucun. */
+  companyPerPayments?: (number | null)[] | null
+  /** Mois écoulés figés (calculés par le serveur, jamais envoyés). */
+  frozen?: FrozenMonths | null
+}
+
+/**
+ * Montants des mois 1 à month, figés quand ils se sont clos : rémunération, PER pro,
+ * cotisations (hors régularisation) et PER perso. Une réoptimisation ne les change plus.
+ */
+export type FrozenMonths = {
+  month: number
+  pay: number[]
+  companyPer: number[]
+  contributions: number[]
+  perPersonal: number[]
 }
 
 export type TaxValue = {
@@ -288,6 +304,10 @@ export type CashMonth = {
   previousPay: number
   /** Rémunération saisie (versement réel), pas calculée. */
   payEntered: boolean
+  /** Mois écoulé figé : ses montants ne changent plus quand l'année est réoptimisée. */
+  frozen: boolean
+  /** PER pro saisi (versement réel), pas calculé. */
+  companyPerEntered: boolean
   /** Compte ouvert ce mois-là. */
   active: boolean
   companyPer: number
@@ -309,8 +329,13 @@ export type CashFlow =
       /** Réserve de sécurité du compte et rémunération minimale du mois (entreprise). */
       floor: number
       minPay: number
-      /** Rémunération lissée d'un mois, avant ajustement. */
+      /** Rémunération d'un mois ni saisi ni figé, avant ajustement : le reste de l'année réparti. */
       basePay: number
+      /** PER pro et cotisations (hors régularisation) d'un mois ni saisi ni figé. */
+      basePer: number
+      baseContributions: number
+      /** Mois écoulés figés : janvier à ce mois ; 0 : aucun. */
+      frozenMonth: number
       /** Première année : mois d'ouverture du compte ; null : toute l'année. */
       accountOpenMonth: number | null
       /** Rémunération de l'année non versée avant le 31 décembre à cause du seuil. */
@@ -629,6 +654,11 @@ export function useFinanceMutations() {
     }),
     removeHousehold: useMutation({
       mutationFn: (year: number) => api.delete(`/finance/households/${year}`),
+      onSuccess,
+    }),
+    /** Recalcule les mois écoulés figés avec les données actuelles, puis les refige. */
+    refreeze: useMutation({
+      mutationFn: (year: number) => api.post(`/finance/households/${year}/refreeze`, {}),
       onSuccess,
     }),
   }

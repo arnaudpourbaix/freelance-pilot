@@ -619,6 +619,13 @@ model Household {
   /// EURL : rémunération réellement versée chaque mois, de janvier à décembre (null : mois
   /// calculé par la trésorerie). Null : tous les mois calculés.
   payments       Json?
+  /// EURL : PER pro réellement payé par la société chaque mois, de janvier à décembre (null :
+  /// mois calculé). Null : tous les mois calculés.
+  companyPerPayments Json?
+  /// Mois écoulés figés : { month, pay, companyPer, contributions, perPersonal }, valeurs
+  /// calculées des mois 1 à month au moment où ils se sont clos. Une réoptimisation ne les
+  /// change plus : l'écart avec le total de l'année est réparti sur les mois restants.
+  frozen         Json?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

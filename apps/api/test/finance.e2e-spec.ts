@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
+import { FinanceService } from '../src/finance/finance.service.js';
 import { type Http, signIn } from './auth.js';
 import { companyIdOf } from './company-id.js';
 
@@ -483,6 +484,42 @@ describe('Finances (e2e)', () => {
     expect(next.openingSource).toBe('previous');
     expect(next.openingCash).toBe(last.closing);
     await http().delete('/finance/households/2031').expect(204);
+  });
+
+  it('fige les mois écoulés : une réoptimisation ne change que les mois restants', async () => {
+    type Cash = {
+      frozenMonth: number;
+      basePay: number;
+      months: { pay: number; companyPer: number; contributions: number; balance: number; frozen: boolean }[];
+    };
+    const cash = async () => (await http().get('/finance/cashflow?year=2030').expect(200)).body as Cash;
+    await http().put('/finance/households/2030').send({ ...HOUSEHOLD, openingCash: 50_000, accountOpenMonth: null, payments: null }).expect(204);
+    const before = await cash();
+    expect(before.frozenMonth).toBe(0);
+    // Nuit du 1er mars 2030 : janvier et février se closent.
+    await app.get(FinanceService).freezeAll(new Date(2030, 2, 1, 0, 15));
+    const frozen = await cash();
+    expect(frozen.frozenMonth).toBe(2);
+    expect(frozen.months.map((m) => m.frozen)).toEqual([true, true, ...Array(10).fill(false)]);
+    expect(frozen.months.map((m) => m.balance)).toEqual(before.months.map((m) => m.balance));
+    // Réoptimisation : 10 000 € laissés dans l'EURL, 3 000 € de PER pro.
+    await http()
+      .put('/finance/households/2030')
+      .send({ ...HOUSEHOLD, openingCash: 50_000, accountOpenMonth: null, payments: null, retainedProfit: 10_000, perCompany: 3_000 })
+      .expect(204);
+    const after = await cash();
+    const s = await summary(2030);
+    const pick = (c: Cash) => c.months.slice(0, 2).map((m) => [m.pay, m.companyPer, m.contributions, m.balance]);
+    expect(pick(after)).toEqual(pick(before));
+    // Le reste de l'année est réparti sur mars à décembre.
+    const paid = after.months.reduce((t, m) => t + m.pay, 0);
+    expect(after.basePay).toBeCloseTo((s.remuneration - 2 * before.months[0].pay) / 10, 0);
+    expect(paid).toBeLessThan(before.months.reduce((t, m) => t + m.pay, 0));
+    expect(after.months.reduce((t, m) => t + m.companyPer, 0)).toBeCloseTo(3_000, 0);
+    expect(after.months[0].companyPer).toBe(0);
+    // Recalculer : en 2026, aucun mois de 2030 n'est écoulé, plus rien n'est figé.
+    await http().post('/finance/households/2030/refreeze').expect(204);
+    expect((await cash()).frozenMonth).toBe(0);
   });
 
   it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {
