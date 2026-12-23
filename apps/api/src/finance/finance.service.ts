@@ -1082,18 +1082,8 @@ export class FinanceService {
 
   // ---------------------------------------------------------- Optimisation
 
-  /**
-   * Compare la situation saisie de l'année (foyer) à un scénario de leviers : PER,
-   * bénéfice laissé dans l'EURL, dons, enfants scolarisés, emploi à domicile, garde.
-   * Les allocations sont celles de N + 2, calculées sur les ressources de l'année.
-   */
-  async simulation(
-    userId: number,
-    year: number,
-    levers: Levers,
-    goals: Goals | null = null,
-    now = new Date(),
-  ) {
+  /** Données de projection de l'année : le foyer saisi, ses leviers et les paramètres. */
+  private async projectionBase(userId: number, year: number, now: Date) {
     checkYear(year);
     await this.ensureDefaults(userId);
     const [days, chargesP, socialP, taxP, household, cafP] = await Promise.all([
@@ -1161,6 +1151,35 @@ export class FinanceService {
       childcare: 0,
       childcareKids: 0,
     };
+    return {
+      year,
+      available: true as const,
+      input,
+      currentLevers,
+      revenue,
+      received,
+      cafP,
+      perCeiling,
+      perEstimate,
+      selfEmployed,
+    };
+  }
+
+  /**
+   * Compare la situation saisie de l'année (foyer) à un scénario de leviers : PER,
+   * bénéfice laissé dans l'EURL, dons, enfants scolarisés, emploi à domicile, garde.
+   * Les allocations sont celles de N + 2, calculées sur les ressources de l'année.
+   */
+  async simulation(
+    userId: number,
+    year: number,
+    levers: Levers,
+    goals: Goals | null = null,
+    now = new Date(),
+  ) {
+    const base = await this.projectionBase(userId, year, now);
+    if (!base.available) return base;
+    const { input, currentLevers, revenue, received, cafP, perCeiling, perEstimate, selfEmployed } = base;
     const round = (r: ReturnType<typeof projectYear>) => ({
       ...r,
       margin: round2(r.margin),
@@ -1234,6 +1253,32 @@ export class FinanceService {
     };
   }
 
+  /**
+   * Le plan du foyer (PER, bénéfice laissé dans l'EURL) face à la meilleure stratégie pour
+   * les objectifs enregistrés de la page Optimisation. null : pas d'objectif, données de
+   * l'année incomplètes ou aucune stratégie tenable.
+   */
+  async optimizationCheck(userId: number, year: number, now = new Date()) {
+    const row = await this.prisma.financeGoals.findUnique({ where: { userId } });
+    if (!row) return null;
+    const base = await this.projectionBase(userId, year, now);
+    if (!base.available) return null;
+    const goals = storedGoals(row.value, base.selfEmployed === null);
+    if (!goals.per && !goals.caf && !goals.reserveMonths && !goals.needMonthly) return null;
+    const c = compareStrategies(base.input, base.currentLevers, goals);
+    const best = c.strategies.find((x) => x.key === c.best);
+    if (!best) return null;
+    const per = (l: Levers) => l.perCompany + l.perSelf + l.perPartner;
+    return {
+      /** Le plan du foyer garde le revenu nécessaire et la réserve. */
+      plannedOk: c.planned.enough && c.planned.reserveOk,
+      /** Valeur finale gagnée en passant à la meilleure stratégie. */
+      gain: round2(best.value.total - c.planned.value.total),
+      planned: { retainedProfit: base.currentLevers.retainedProfit, per: per(base.currentLevers) },
+      best: { retainedProfit: best.levers.retainedProfit, per: per(best.levers) },
+    };
+  }
+
   // ---------------------------------------------------------------- Alertes
 
   /**
@@ -1303,8 +1348,60 @@ export class FinanceService {
         dedupeKey: `${exceeded ? 'CAF_CEILING_EXCEEDED' : 'CAF_CEILING_NEAR'}:${userId}:${year}`,
       });
     }
+    const check = await this.optimizationCheck(userId, year, now);
+    if (check && (check.gain >= OPTIMIZATION_GAIN || (!check.plannedOk && check.gain > 0.5))) {
+      const changes = [
+        check.best.retainedProfit !== check.planned.retainedProfit &&
+          `bénéfice laissé dans l'EURL ${euros(check.best.retainedProfit)} au lieu de ${euros(check.planned.retainedProfit)}`,
+        check.best.per !== check.planned.per &&
+          `PER ${euros(check.best.per)} au lieu de ${euros(check.planned.per)}`,
+      ].filter(Boolean);
+      const why = check.plannedOk
+        ? `${euros(check.gain)} de plus en valeur finale`
+        : 'le plan du foyer ne garde plus le revenu nécessaire ou la réserve';
+      // La clé suit la proposition à 1 000 € près : lue, l'alerte revient si elle change encore.
+      const k = (v: number) => Math.round(v / 1000);
+      alerts.push({
+        type: NotificationType.OPTIMIZATION_OUTDATED,
+        message: `Optimisation ${year} à revoir : ${why}${changes.length ? ` (${changes.join(', ')})` : ''}`,
+        dedupeKey: `OPTIMIZATION_OUTDATED:${userId}:${year}:${k(check.best.retainedProfit)}:${k(check.best.per)}`,
+      });
+    }
     return alerts;
   }
+}
+
+/**
+ * Écart de valeur finale à partir duquel la meilleure stratégie vaut une alerte : en deçà,
+ * changer le plan du foyer ne rapporte pas assez (les estimations ne sont pas si précises).
+ */
+const OPTIMIZATION_GAIN = 500;
+
+/** Objectifs enregistrés par la page Optimisation, tels que les envoie la page. */
+function storedGoals(value: Prisma.JsonValue, eurl: boolean): Goals {
+  const g = (value ?? {}) as Partial<{
+    per: boolean;
+    caf: boolean;
+    reserveMonths: number;
+    needOn: boolean;
+    need: number;
+    payoutRate: number;
+    retirementRate: number;
+    lockRate: number;
+    cafMargin: number;
+  }>;
+  // En entreprise individuelle, seul le PER s'applique (comme sur la page).
+  const need = eurl && g.needOn && (g.need ?? 0) > 0 ? g.need! : 0;
+  return {
+    per: !!g.per,
+    caf: eurl && !!g.caf,
+    reserveMonths: eurl ? (g.reserveMonths ?? 0) : 0,
+    needMonthly: need,
+    payoutRate: g.payoutRate,
+    retirementRate: g.retirementRate,
+    lockRate: g.lockRate,
+    cafMargin: g.cafMargin,
+  };
 }
 
 function utcDay(y: number, m: number, d: number) {

@@ -574,7 +574,19 @@ Une fois les finances utilisées, la cloche signale :
 
 - **À mettre à jour** : une valeur annuelle ou le foyer de l'année attendue n'est pas saisi ;
 - **Plafond CAF** : ressources projetées de l'année en cours à 90 % du premier plafond ou plus ;
-- **Plafond CAF dépassé** : au-dessus du premier plafond, avec le nombre de jours de trop.
+- **Plafond CAF dépassé** : au-dessus du premier plafond, avec le nombre de jours de trop ;
+- **Optimisation à revoir** : avec les objectifs enregistrés de la page Optimisation, la
+  meilleure stratégie de l'année en cours (meilleur dosage du bénéfice laissé et du PER) vaut
+  500 € de plus en valeur finale que le plan du foyer (PER et bénéfice laissé saisis), ou le
+  plan du foyer ne garde plus le revenu nécessaire ou la réserve alors qu'une stratégie le
+  peut. Le message donne le gain et les montants proposés ; elle ouvre la page Optimisation,
+  où « Optimiser » puis « Appliquer au foyer » remet le plan à jour.
+
+Le contrôle est refait chaque matin et à chaque ouverture de la cloche : un changement du
+calendrier, des missions, des charges, des paramètres ou du foyer est donc vu sans rien
+relancer. Sous 500 €, l'écart est laissé de côté : les estimations ne sont pas si précises, et
+il ne vaut pas de changer le plan à chaque jour ajouté.
 
 Elles disparaissent d'elles-mêmes quand la valeur est saisie ou que la projection repasse sous le
-seuil ; le message du plafond suit la projection.
+seuil ; le message du plafond suit la projection. Une optimisation à revoir marquée comme lue
+revient si la proposition bouge encore d'au moins 1 000 € environ.

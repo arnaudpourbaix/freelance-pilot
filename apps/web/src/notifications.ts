@@ -11,6 +11,7 @@ export type NotificationType =
   | 'FINANCE_PARAMETER_MISSING'
   | 'CAF_CEILING_NEAR'
   | 'CAF_CEILING_EXCEEDED'
+  | 'OPTIMIZATION_OUTDATED'
 
 export type AppNotification = {
   id: number

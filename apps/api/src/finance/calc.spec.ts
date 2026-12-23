@@ -365,6 +365,9 @@ describe('optimisation', () => {
     for (const x of c.strategies) expect(best.value.total).toBeGreaterThanOrEqual(x.value.total - 1);
     // Trésorerie reprise plus tard : cotisations puis impôt au taux de la reprise.
     expect(best.value.treasury).toBeCloseTo((best.projection.treasury / 1.46) * 0.89, 6);
+    // Le plan du foyer (tout versé ici) est jugé comme les stratégies.
+    expect(c.planned.value.total).toBeCloseTo(c.strategies[0].value.total, 6);
+    expect(c.planned.levers).toEqual(none);
   });
 
   it('donne le revenu net et l’épargne mensuels, la réserve venant de l’épargne ou de l’EURL', () => {

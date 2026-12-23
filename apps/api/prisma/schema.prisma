@@ -143,6 +143,7 @@ enum NotificationType {
   FINANCE_PARAMETER_MISSING // Valeur annuelle des finances (barème, plafond, taux) à saisir
   CAF_CEILING_NEAR // Revenus projetés du foyer proches du plafond CAF
   CAF_CEILING_EXCEEDED // Revenus projetés du foyer au-dessus du plafond CAF
+  OPTIMIZATION_OUTDATED // Le plan du foyer (PER, bénéfice laissé) n'est plus la meilleure stratégie de l'Optimisation
 }
 
 /// Société : entreprise où l'on travaille, ou intermédiaire (apporteur d'affaires,

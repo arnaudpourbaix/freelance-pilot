@@ -36,6 +36,7 @@ const EVOLVING: NotificationType[] = [
   NotificationType.STALE_OPPORTUNITY,
   NotificationType.CAF_CEILING_NEAR,
   NotificationType.CAF_CEILING_EXCEEDED,
+  NotificationType.OPTIMIZATION_OUTDATED,
 ];
 
 const companyRef = { select: { id: true, name: true } } as const;
@@ -176,7 +177,7 @@ export class NotificationsService {
       });
     }
 
-    // Finances : valeurs annuelles à saisir, plafond CAF.
+    // Finances : valeurs annuelles à saisir, plafond CAF, optimisation à revoir.
     const users =
       userId === undefined
         ? (
@@ -260,8 +261,9 @@ export class NotificationsService {
       STALE_OPPORTUNITY: 3,
       NO_RESPONSE: 4,
       CAF_CEILING_NEAR: 5,
-      ACTION_UPCOMING: 6,
-      FINANCE_PARAMETER_MISSING: 7,
+      OPTIMIZATION_OUTDATED: 6,
+      ACTION_UPCOMING: 7,
+      FINANCE_PARAMETER_MISSING: 8,
     };
     const due = (n: (typeof items)[number]) =>
       n.action?.dueDate?.getTime() ?? 0;

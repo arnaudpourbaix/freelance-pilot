@@ -332,6 +332,60 @@ describe('Finances (e2e)', () => {
     ).toBe(true);
   });
 
+  it('signale une optimisation à revoir, jusqu’à ce que le foyer applique la meilleure stratégie', async () => {
+    const year = new Date().getFullYear();
+    const outdated = async () =>
+      ((await http().get('/notifications').expect(200)).body as { items: Notification[] }).items.find(
+        (n) => n.type === 'OPTIMIZATION_OUTDATED',
+      );
+    // Sans objectifs enregistrés, rien à contrôler.
+    expect(await outdated()).toBeUndefined();
+
+    const goals = {
+      per: false,
+      caf: true,
+      reserveMonths: 0,
+      needOn: false,
+      need: 0,
+      payoutRate: 0.11,
+      retirementRate: 0.11,
+      lockRate: 0.1,
+      cafMargin: 1_000,
+    };
+    await http().put('/finance/goals').send(goals).expect(200);
+    // Tout versé alors que l'année dépasse le plafond CAF : le plan du foyer est dépassé.
+    const alert = await outdated();
+    expect(alert?.message).toMatch(new RegExp(`^Optimisation ${year} à revoir`));
+    expect(alert?.opportunity).toBeNull();
+
+    // Le foyer applique la meilleure stratégie : l'alerte disparaît.
+    const { body } = await http()
+      .post('/finance/simulation')
+      .send({
+        year,
+        perSelf: 0,
+        perPartner: 0,
+        retainedProfit: 0,
+        otherReductions: 0,
+        donations: 0,
+        donationsAid: 0,
+        college: 0,
+        highSchool: 0,
+        higherEducation: 0,
+        homeHelp: 0,
+        childcare: 0,
+        childcareKids: 0,
+        goals: { per: false, caf: true, reserveMonths: 0, needMonthly: 0, cafMargin: 1_000 },
+      })
+      .expect(200);
+    const best = body.comparison.strategies.find((x: { key: string }) => x.key === body.comparison.best);
+    await http()
+      .put(`/finance/households/${year}`)
+      .send({ ...HOUSEHOLD, retainedProfit: best.levers.retainedProfit })
+      .expect(204);
+    expect(await outdated()).toBeUndefined();
+  });
+
   it('simule la trésorerie de l’EURL mois par mois', async () => {
     const missions = (await http().get('/finance/missions').expect(200)).body as {
       paymentDays: number;

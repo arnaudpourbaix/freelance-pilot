@@ -28,6 +28,7 @@ import {
   IconHourglassOff,
   IconMail,
   IconMailOpened,
+  IconPigMoney,
   IconScale,
   type Icon,
 } from '@tabler/icons-react'
@@ -49,12 +50,14 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   FINANCE_PARAMETER_MISSING: { icon: IconAdjustments, color: 'blue', label: 'À mettre à jour' },
   CAF_CEILING_NEAR: { icon: IconScale, color: 'orange', label: 'Plafond CAF' },
   CAF_CEILING_EXCEEDED: { icon: IconAlertOctagon, color: 'red', label: 'Plafond CAF dépassé' },
+  OPTIMIZATION_OUTDATED: { icon: IconPigMoney, color: 'teal', label: 'Optimisation à revoir' },
 }
 
 /** Page ouverte par une notification : la piste, ou les finances. */
 function target(n: AppNotification) {
   if (n.opportunity) return `/pistes/${n.opportunity.id}`
   if (n.type === 'FINANCE_PARAMETER_MISSING') return '/finances/parametres'
+  if (n.type === 'OPTIMIZATION_OUTDATED') return '/finances/optimisation'
   return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }
 

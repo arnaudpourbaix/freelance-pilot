@@ -1072,8 +1072,10 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     const perPartner = Math.min(current.perPartner, total - perCompany);
     return { perCompany, perPartner, perSelf: total - perCompany - perPartner };
   };
-  const at = (retainedProfit: number, perTotal = perNow, pp = p) => {
-    const levers = { ...withPer, ...(perTotal === perNow ? {} : perOf(perTotal)), retainedProfit };
+  const at = (retainedProfit: number, perTotal = perNow, pp = p) =>
+    evaluate({ ...withPer, ...(perTotal === perNow ? {} : perOf(perTotal)), retainedProfit }, pp);
+  /** Une répartition jugée sur sa valeur finale, le nécessaire et la réserve. */
+  function evaluate(levers: Levers, pp = p) {
     const projection = projectYear(pp, levers);
     const value = finalValue(projection, p.socialRate, rates);
     const enough = need <= 0 || projection.available >= need - 0.5;
@@ -1094,7 +1096,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       enough,
       reserveOk: target <= 0 || reserve >= target - 0.5,
     };
-  };
+  }
   type Row = { key: StrategyKey } & ReturnType<typeof at>;
   const out: Row[] = [{ key: 'ALL_PAID', ...at(0) }];
   if (eurl) {
@@ -1170,5 +1172,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       ...perLast(p, x.levers),
     })),
     best: top,
+    /** Le plan du foyer (leviers saisis), jugé comme les stratégies : sert à voir s'il est dépassé. */
+    planned: evaluate(current),
   };
 }
