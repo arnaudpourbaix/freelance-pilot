@@ -24,7 +24,7 @@ import {
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconChevronLeft, IconChevronRight, IconPlus, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
@@ -571,6 +571,8 @@ const STATUS: Record<CheckStatus | 'LATER', { label: string; color: string }> = 
  */
 function Reconciliation({ year, categories }: { year: number; categories: string[] }) {
   const [month, setMonth] = useState(startMonth(year))
+  /** Poste dont les opérations sont dépliées. */
+  const [open, setOpen] = useState<string | null>(null)
   const plan = usePlanned(year)
   const ops = useBankYear(year, 'PRO')
   if (plan.isPending || ops.isPending)
@@ -587,7 +589,14 @@ function Reconciliation({ year, categories }: { year: number; categories: string
   const sign = (n: number) => money(Math.round(n * 100) / 100)
   return (
     <Stack>
-      <MonthNav year={year} month={month} setMonth={setMonth} />
+      <MonthNav
+        year={year}
+        month={month}
+        setMonth={(m) => {
+          setMonth(m)
+          setOpen(null)
+        }}
+      />
       {!plan.planned && (
         <Alert color="orange" p="xs">
           <Text size="sm">
@@ -630,31 +639,52 @@ function Reconciliation({ year, categories }: { year: number; categories: string
                 {rows.map((r) => {
                   const status = later && (r.status === 'MISSING' || r.status === 'GAP') ? 'LATER' : r.status
                   const gap = r.planned === null ? null : r.actual - r.planned
+                  const expanded = open === r.target && r.count > 0
                   return (
-                    <Table.Tr key={r.target}>
-                      <Table.Td>
-                        <Text size="sm">{r.target}</Text>
-                        {r.count > 0 && (
-                          <Text size="xs" c="dimmed">
-                            {r.count} opération{r.count > 1 ? 's' : ''}
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                        {r.planned === null ? '—' : sign(r.planned)}
-                      </Table.Td>
-                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                        {sign(r.actual)}
-                      </Table.Td>
-                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                        {gap === null || Math.abs(gap) < 0.005 ? '—' : `${gap > 0 ? '+' : '−'} ${sign(Math.abs(gap))}`}
-                      </Table.Td>
-                      <Table.Td>
-                        <Badge color={STATUS[status].color} variant="light" style={{ textTransform: 'none' }}>
-                          {STATUS[status].label}
-                        </Badge>
-                      </Table.Td>
-                    </Table.Tr>
+                    <Fragment key={r.target}>
+                      <Table.Tr>
+                        <Table.Td>
+                          <Text size="sm">{r.target}</Text>
+                          {r.count > 0 && (
+                            <Anchor
+                              component="button"
+                              type="button"
+                              size="xs"
+                              onClick={() => setOpen(expanded ? null : r.target)}
+                              aria-expanded={expanded}
+                            >
+                              {expanded ? 'Masquer' : 'Voir'} {r.count > 1 ? `les ${r.count} opérations` : 'l’opération'}
+                            </Anchor>
+                          )}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {r.planned === null ? '—' : sign(r.planned)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {sign(r.actual)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {gap === null || Math.abs(gap) < 0.005 ? '—' : `${gap > 0 ? '+' : '−'} ${sign(Math.abs(gap))}`}
+                        </Table.Td>
+                        <Table.Td>
+                          <Badge color={STATUS[status].color} variant="light" style={{ textTransform: 'none' }}>
+                            {STATUS[status].label}
+                          </Badge>
+                        </Table.Td>
+                      </Table.Tr>
+                      {expanded && (
+                        <Table.Tr>
+                          <Table.Td colSpan={5} py={0} bg="var(--mantine-color-default-hover)">
+                            <TransactionList
+                              transactions={r.transactions}
+                              categories={categories}
+                              firstDivider={false}
+                              account="PRO"
+                            />
+                          </Table.Td>
+                        </Table.Tr>
+                      )}
+                    </Fragment>
                   )
                 })}
               </Table.Tbody>

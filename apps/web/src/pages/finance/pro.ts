@@ -121,6 +121,8 @@ export type CheckRow = {
   /** Réel du mois, dans le sens du poste : encaissé pour les factures, payé pour le reste. */
   actual: number
   count: number
+  /** Opérations du mois rattachées au poste. */
+  transactions: BankTransaction[]
   status: CheckStatus
 }
 
@@ -137,12 +139,13 @@ export function monthCheck(
 ): { rows: CheckRow[]; unmatched: BankTransaction[] } {
   const ofMonth = transactions.filter((t) => Number(t.date.slice(5, 7)) === month)
   const unmatched = ofMonth.filter((t) => t.category === null)
-  const actual = new Map<string, { sum: number; count: number }>()
+  const actual = new Map<string, { sum: number; count: number; transactions: BankTransaction[] }>()
   for (const t of ofMonth) {
     if (t.category === null) continue
-    const a = actual.get(t.category) ?? { sum: 0, count: 0 }
+    const a = actual.get(t.category) ?? { sum: 0, count: 0, transactions: [] }
     a.sum += t.amount
     a.count++
+    a.transactions.push(t)
     actual.set(t.category, a)
   }
   const targets = [...new Set([...planned.keys(), ...actual.keys()])]
@@ -159,7 +162,7 @@ export function monthCheck(
     else if (!a) status = 'MISSING'
     else if (plan === 0) status = 'UNPLANNED'
     else status = Math.abs(real - plan) <= Math.max(1, Math.abs(plan) * 0.02) ? 'OK' : 'GAP'
-    rows.push({ target, planned: plan, actual: real, count: a?.count ?? 0, status })
+    rows.push({ target, planned: plan, actual: real, count: a?.count ?? 0, transactions: a?.transactions ?? [], status })
   }
   return { rows, unmatched }
 }
