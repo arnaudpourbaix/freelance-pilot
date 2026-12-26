@@ -672,8 +672,12 @@ model BudgetActual {
 
 /// Opération du compte du foyer, importée d'un relevé bancaire (OFX) ou saisie à la main
 /// (dépense en espèces). Son montant classé dans une catégorie fait le réel du budget.
+/// Compte PRO (EURL, relevé CSV Swan) : la « catégorie » est le poste prévu auquel
+/// l'opération correspond (une charge, la rémunération, les cotisations…).
 model BankTransaction {
   id       Int      @id @default(autoincrement())
+  /// PERSO : compte du foyer ; PRO : compte de l'EURL.
+  account  String   @default("PERSO")
   /// Identifiant de l'opération dans le relevé (FITID) : un réimport ne la duplique pas.
   /// Null : saisie à la main.
   fitid    String?
@@ -696,21 +700,23 @@ model BankTransaction {
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, fitid])
-  @@index([userId, date])
+  @@unique([userId, account, fitid])
+  @@index([userId, account, date])
   @@index([userId, merchant])
 }
 
 /// Règle de classement mémorisée : les opérations de ce commerce vont dans cette catégorie.
 model CategoryRule {
   id       Int    @id @default(autoincrement())
+  /// PERSO : compte du foyer ; PRO : compte de l'EURL (category : poste prévu).
+  account  String @default("PERSO")
   merchant String
   category String
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, merchant])
+  @@unique([userId, account, merchant])
 }
 
 /// Pages des finances partagées avec une autre personne (lecture, ou lecture et modification).

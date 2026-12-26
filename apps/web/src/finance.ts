@@ -776,27 +776,42 @@ export type CashInput = { date: Day; amount: number; label: string; category: st
 
 const BANK = [...KEY, 'bank']
 
-export const useBankMonth = (year: number, month: number) =>
+/** PERSO : compte du foyer (relevé OFX) ; PRO : compte de l'EURL (export CSV Swan). */
+export type Account = 'PERSO' | 'PRO'
+/** Paramètre d'URL du compte ; rien pour celui du foyer. */
+const acc = (account: Account, sep: '?' | '&') => (account === 'PRO' ? `${sep}account=PRO` : '')
+
+/** Opérations d'une année, pour rapprocher celles du compte pro des postes prévus. */
+export type BankYear = { year: number; transactions: BankTransaction[]; firstDay: Day | null; lastDay: Day | null }
+
+export const useBankMonth = (year: number, month: number, account: Account = 'PERSO') =>
   useQuery({
-    queryKey: [...BANK, 'month', year, month],
-    queryFn: () => api.get<BankMonth>(`/finance/bank/transactions?year=${year}&month=${month}`),
+    queryKey: [...BANK, account, 'month', year, month],
+    queryFn: () => api.get<BankMonth>(`/finance/bank/transactions?year=${year}&month=${month}${acc(account, '&')}`),
   })
 
-export const useToClassify = (year: number) =>
+export const useBankYear = (year: number, account: Account = 'PERSO', enabled = true) =>
   useQuery({
-    queryKey: [...BANK, 'to-classify', year],
-    queryFn: () => api.get<ToClassify>(`/finance/bank/to-classify?year=${year}`),
+    queryKey: [...BANK, account, 'year', year],
+    queryFn: () => api.get<BankYear>(`/finance/bank/year?year=${year}${acc(account, '&')}`),
+    enabled,
   })
 
-export const useCategoryRules = (enabled = true) =>
+export const useToClassify = (year: number, account: Account = 'PERSO') =>
   useQuery({
-    queryKey: [...BANK, 'rules'],
-    queryFn: () => api.get<CategoryRule[]>('/finance/bank/rules'),
+    queryKey: [...BANK, account, 'to-classify', year],
+    queryFn: () => api.get<ToClassify>(`/finance/bank/to-classify?year=${year}${acc(account, '&')}`),
+  })
+
+export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
+  useQuery({
+    queryKey: [...BANK, account, 'rules'],
+    queryFn: () => api.get<CategoryRule[]>(`/finance/bank/rules${acc(account, '?')}`),
     enabled,
   })
 
 /** Modifications des opérations : opérations et budget sont rafraîchis. */
-export function useBankMutations() {
+export function useBankMutations(account: Account = 'PERSO') {
   const qc = useQueryClient()
   const onSuccess = () => {
     void qc.invalidateQueries({ queryKey: BANK })
@@ -804,7 +819,7 @@ export function useBankMutations() {
   }
   return {
     importStatement: useMutation({
-      mutationFn: (content: string) => api.post<ImportResult>('/finance/bank/import', { content }),
+      mutationFn: (content: string) => api.post<ImportResult>(`/finance/bank/import${acc(account, '?')}`, { content }),
       onSuccess,
     }),
     classify: useMutation({
@@ -814,7 +829,7 @@ export function useBankMutations() {
     }),
     classifyMerchant: useMutation({
       mutationFn: (body: { merchant: string; category: string; remember: boolean; year?: number }) =>
-        api.post<{ updated: number }>('/finance/bank/merchants/classify', body),
+        api.post<{ updated: number }>(`/finance/bank/merchants/classify${acc(account, '?')}`, body),
       onSuccess,
     }),
     addCash: useMutation({

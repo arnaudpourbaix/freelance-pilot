@@ -473,6 +473,41 @@ Sur chaque commerce à classer, **Rechercher** cherche son nom sur le web pour l
 (pas pour les virements, retraits, chèques et frais bancaires), et **Je ne sais pas** classe ses
 opérations de l'année en « Inconnu » : elles comptent comme une dépense, sans règle.
 
+### Compte pro
+
+En haut de la page, **Compte du foyer / Compte pro** (choix gardé dans le navigateur). Le compte
+pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépenses : il sert à
+**vérifier chaque opération face à ce qui était prévu**.
+
+- **Import** : export **CSV** de Swan (colonnes Date, Name, Type, Amount). Swan n'exporte pas
+  d'identifiant : chaque opération reçoit une empreinte (date, montant, libellé, rang parmi les
+  opérations identiques du même jour), si bien qu'un réimport qui chevauche n'ajoute que les
+  nouvelles. Les longs numéros sont masqués. Un export ne doit jamais être mis dans le dépôt
+  (`*transaction_export*.csv` est ignoré par git).
+- **Fournisseur** : reconnu dans le libellé Swan (`HOSTINGER`, `ABEILLE VIE`, `SWISSLIFE AR`,
+  `URSSAF`, `TVA`…). C'est la clé des règles, propres au compte pro.
+- **Poste prévu** : chaque opération est rattachée à une **charge** (page Charges et
+  cotisations, par son libellé), à un poste de la **Trésorerie** (Encaissements clients,
+  Rémunération, PER pro, Assurance vie (EURL), Cotisations URSSAF, Impôt sur les sociétés), ou à
+  TVA ou Mouvement interne (capital, apports, virements entre comptes : sans montant prévu).
+  Sinon, elle est **sans correspondance**.
+- **Rattachement automatique** : la règle du fournisseur, sinon URSSAF → cotisations, TVA → TVA,
+  IS → impôt sur les sociétés, virement au nom du gérant → rémunération, rentrée → encaissement
+  client (sauf capital, apport, ou « Transfer from » à son nom : mouvement interne). Rattacher
+  avec « Mémoriser pour les prochaines » crée la règle : les mois suivants se rapprochent seuls.
+- **Ajouter aux charges** : une opération sans correspondance crée sa charge dans le tableau des
+  charges de son année (chaque mois à partir de son mois, reprise les années suivantes, ou ce
+  mois seulement), et son fournisseur y est rattaché.
+- **Rapprochement** : pour chaque mois, chaque poste avec son prévu, son réel et l'écart.
+  L'état vaut **Conforme** (à 1 € ou 2 % près), **Écart**, **Pas d'opération** (prévu sans
+  opération), **Non prévu** (opération sans prévu ce mois-là), **Sans prévu** (TVA, mouvements
+  internes) ou **À venir** (mois après le dernier relevé). En dessous, les opérations sans
+  correspondance du mois. Les charges sont réparties comme dans la Trésorerie ; les factures,
+  prévues hors taxes, sont comparées TTC (TVA à 20 %).
+
+Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
+les rattacher à nouveau (changer la règle).
+
 ## Paramètres annuels
 
 Chaque valeur est enregistrée **par année**, et une année ne prend **que ses propres valeurs** :

@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
+import { SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { cents } from './budget.js';
 
 /** Qui a classé une opération. */
@@ -13,6 +14,13 @@ export type ClassifiedBy = (typeof CLASSIFIED_BY)[number];
 export const CASH = 'ESPECES';
 
 export type CashInput = { date: string; amount: number; label: string; category: string };
+
+/** PERSO : compte du foyer (relevé OFX) ; PRO : compte de l'EURL (export CSV Swan). */
+export const ACCOUNTS = ['PERSO', 'PRO'] as const;
+export type Account = (typeof ACCOUNTS)[number];
+
+/** Opération lue d'un relevé, prête à enregistrer (sans le classement). */
+type Parsed = { fitid: string; posted: string; date: string; amount: number; label: string; memo: string; merchant: string };
 
 /** Opérations qu'une règle peut classer : toutes sauf celles classées à la main. */
 const notManual: Prisma.BankTransactionWhereInput = {
@@ -48,43 +56,49 @@ const view = (t: {
 /**
  * Opérations du compte du foyer, importées d'un relevé OFX, et leur classement par catégorie.
  * Un commerce inconnu reste « à classer » ; le classer peut créer une règle pour les suivantes.
+ * Compte pro (export CSV Swan) : même fonctionnement, la catégorie étant le poste prévu
+ * (charge, rémunération, cotisations…) auquel l'opération correspond.
  */
 @Injectable()
 export class BankService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Importe un relevé : les opérations déjà connues (même identifiant) sont ignorées. */
-  async import(userId: number, content: string) {
-    let parsed;
+  /**
+   * Importe un relevé : OFX pour le compte du foyer, CSV Swan pour le compte pro. Les opérations
+   * déjà connues (même identifiant) sont ignorées.
+   */
+  async import(userId: number, content: string, account: Account = 'PERSO') {
+    let parsed: Parsed[];
     try {
-      parsed = parseOfx(content);
+      parsed = account === 'PRO' ? this.parsePro(content) : this.parsePerso(content);
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
     if (!parsed.length) throw new BadRequestException('Aucune opération dans ce relevé');
     const unique = [...new Map(parsed.map((o) => [o.fitid, o])).values()];
-    const [rules, known] = await Promise.all([
-      this.prisma.categoryRule.findMany({ where: { userId } }),
+    const [rules, known, owner] = await Promise.all([
+      this.prisma.categoryRule.findMany({ where: { userId, account } }),
       this.prisma.bankTransaction.findMany({
-        where: { userId, fitid: { in: unique.map((o) => o.fitid) } },
+        where: { userId, account, fitid: { in: unique.map((o) => o.fitid) } },
         select: { fitid: true },
       }),
+      account === 'PRO' ? this.owner(userId) : null,
     ]);
     const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
     const seen = new Set(known.map((k) => k.fitid));
     const fresh = unique.filter((o) => !seen.has(o.fitid));
     const data = fresh.map((o) => {
-      const merchant = merchantOf(o.name, o.memo);
-      const rule = ruleOf.get(merchant);
-      const byDefault = rule ? null : defaultCategory(merchant, o.amount);
+      const rule = ruleOf.get(o.merchant);
+      const byDefault = rule ? null : this.byDefault(account, o, owner);
       return {
         userId,
+        account,
         fitid: o.fitid,
-        date: parseDay(purchaseDay(o.posted, o.memo)),
+        date: parseDay(o.date),
         amount: Math.round(o.amount * 100) / 100,
-        label: o.name.trim().replace(/\s+/g, ' ').slice(0, 200),
-        memo: maskMemo(o.memo).trim().replace(/\s+/g, ' ').slice(0, 500),
-        merchant,
+        label: o.label,
+        memo: o.memo,
+        merchant: o.merchant,
         category: rule ?? byDefault,
         classifiedBy: rule ? 'RULE' : byDefault ? 'DEFAULT' : null,
       };
@@ -94,31 +108,73 @@ export class BankService {
     return {
       added: count,
       known: parsed.length - count,
-      toClassify: await this.prisma.bankTransaction.count({ where: { userId, category: null } }),
+      toClassify: await this.prisma.bankTransaction.count({ where: { userId, account, category: null } }),
       from: days[0] ?? null,
       to: days.at(-1) ?? null,
     };
   }
 
+  private parsePerso(content: string): Parsed[] {
+    return parseOfx(content).map((o) => ({
+      fitid: o.fitid,
+      posted: o.posted,
+      date: purchaseDay(o.posted, o.memo),
+      amount: o.amount,
+      label: o.name.trim().replace(/\s+/g, ' ').slice(0, 200),
+      memo: maskMemo(o.memo).trim().replace(/\s+/g, ' ').slice(0, 500),
+      merchant: merchantOf(o.name, o.memo),
+    }));
+  }
+
+  /** Swan : le libellé court est le type d'opération, le détail le libellé de la banque. */
+  private parsePro(content: string): Parsed[] {
+    return parseSwanCsv(content).map((o) => ({
+      fitid: o.fitid,
+      posted: o.posted,
+      date: o.posted,
+      amount: o.amount,
+      label: SWAN_TYPES[o.type] ?? (o.type || 'Opération'),
+      memo: maskMemo(o.name).trim().replace(/\s+/g, ' ').slice(0, 500),
+      merchant: swanMerchant(o.name),
+    }));
+  }
+
+  /** Classement de départ : catégorie du budget, ou poste prévu du compte pro. */
+  private byDefault(
+    account: Account,
+    o: { merchant: string; amount: number; label: string; memo: string },
+    owner: string | null,
+  ) {
+    return account === 'PRO'
+      ? defaultProTarget({ merchant: o.merchant, name: o.memo, type: swanType(o.label), amount: o.amount }, owner)
+      : defaultCategory(o.merchant, o.amount);
+  }
+
+  /** Nom du gérant, pour reconnaître sa rémunération sur le compte pro. */
+  private async owner(userId: number) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    return u?.name ?? null;
+  }
+
   /** Opérations d'un mois, les plus récentes d'abord, avec l'état du classement. */
-  async list(userId: number, year: number, month: number) {
+  async list(userId: number, year: number, month: number, account: Account = 'PERSO') {
     const from = new Date(Date.UTC(year, month - 1, 1));
     const to = new Date(Date.UTC(year, month, 1));
     const [rows, toClassify, bounds] = await Promise.all([
       this.prisma.bankTransaction.findMany({
-        where: { userId, date: { gte: from, lt: to } },
+        where: { userId, account, date: { gte: from, lt: to } },
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
       }),
-      this.prisma.bankTransaction.count({ where: { userId, category: null, date: yearRange(year) } }),
-      this.bounds(userId),
+      this.prisma.bankTransaction.count({ where: { userId, account, category: null, date: yearRange(year) } }),
+      this.bounds(userId, account),
     ]);
     return { year, month, transactions: rows.map(view), toClassify, ...bounds };
   }
 
   /** Première et dernière opération importée (les espèces ne comptent pas). */
-  async bounds(userId: number) {
+  async bounds(userId: number, account: Account = 'PERSO') {
     const b = await this.prisma.bankTransaction.aggregate({
-      where: { userId, fitid: { not: null } },
+      where: { userId, account, fitid: { not: null } },
       _min: { date: true },
       _max: { date: true },
     });
@@ -132,13 +188,13 @@ export class BankService {
    * Opérations à classer de l'année, regroupées par commerce (le plus d'opérations d'abord), et
    * combien il en reste à classer les autres années.
    */
-  async toClassify(userId: number, year: number) {
+  async toClassify(userId: number, year: number, account: Account = 'PERSO') {
     const [rows, all] = await Promise.all([
       this.prisma.bankTransaction.findMany({
-        where: { userId, category: null, date: yearRange(year) },
+        where: { userId, account, category: null, date: yearRange(year) },
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
       }),
-      this.prisma.bankTransaction.findMany({ where: { userId, category: null }, select: { date: true } }),
+      this.prisma.bankTransaction.findMany({ where: { userId, account, category: null }, select: { date: true } }),
     ]);
     const others = new Map<number, number>();
     for (const { date } of all) {
@@ -151,6 +207,18 @@ export class BankService {
     };
   }
 
+  /** Opérations d'une année, pour rapprocher celles du compte pro des postes prévus. */
+  async year(userId: number, year: number, account: Account = 'PERSO') {
+    const [rows, bounds] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { userId, account, date: yearRange(year) },
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      }),
+      this.bounds(userId, account),
+    ]);
+    return { year, transactions: rows.map(view), ...bounds };
+  }
+
   /**
    * Classe une opération. remember : crée (ou change) la règle de son commerce, qui reclasse
    * aussi ses autres opérations sauf celles classées à la main. Sinon, seule cette opération
@@ -161,7 +229,7 @@ export class BankService {
     if (!t) throw new NotFoundException('Opération introuvable');
     if (category !== null && remember && t.fitid !== null) {
       await this.prisma.bankTransaction.update({ where: { id }, data: { classifiedBy: null } });
-      return this.applyRule(userId, t.merchant, category);
+      return this.applyRule(userId, t.account as Account, t.merchant, category);
     }
     await this.prisma.bankTransaction.update({
       where: { id },
@@ -174,25 +242,32 @@ export class BankService {
    * Classe les opérations à classer d'un commerce, avec ou sans règle pour les suivantes. Sans
    * règle et avec year : seulement celles de l'année (les opérations affichées).
    */
-  async classifyMerchant(userId: number, merchant: string, category: string, remember: boolean, year?: number) {
-    if (remember) return this.applyRule(userId, merchant, category);
+  async classifyMerchant(
+    userId: number,
+    merchant: string,
+    category: string,
+    remember: boolean,
+    year?: number,
+    account: Account = 'PERSO',
+  ) {
+    if (remember) return this.applyRule(userId, account, merchant, category);
     const { count } = await this.prisma.bankTransaction.updateMany({
-      where: { userId, merchant, category: null, ...(year ? { date: yearRange(year) } : {}) },
+      where: { userId, account, merchant, category: null, ...(year ? { date: yearRange(year) } : {}) },
       data: { category, classifiedBy: 'MANUAL' },
     });
     return { updated: count };
   }
 
   /** Crée ou change la règle d'un commerce et l'applique à ses opérations non classées à la main. */
-  private async applyRule(userId: number, merchant: string, category: string) {
+  private async applyRule(userId: number, account: Account, merchant: string, category: string) {
     const [, { count }] = await this.prisma.$transaction([
       this.prisma.categoryRule.upsert({
-        where: { userId_merchant: { userId, merchant } },
-        create: { userId, merchant, category },
+        where: { userId_account_merchant: { userId, account, merchant } },
+        create: { userId, account, merchant, category },
         update: { category },
       }),
       this.prisma.bankTransaction.updateMany({
-        where: { userId, merchant, fitid: { not: null }, ...notManual },
+        where: { userId, account, merchant, fitid: { not: null }, ...notManual },
         data: { category, classifiedBy: 'RULE' },
       }),
     ]);
@@ -228,12 +303,12 @@ export class BankService {
   }
 
   /** Règles de classement, avec le nombre d'opérations qu'elles classent. */
-  async rules(userId: number) {
+  async rules(userId: number, account: Account = 'PERSO') {
     const [rules, counts] = await Promise.all([
-      this.prisma.categoryRule.findMany({ where: { userId }, orderBy: { merchant: 'asc' } }),
+      this.prisma.categoryRule.findMany({ where: { userId, account }, orderBy: { merchant: 'asc' } }),
       this.prisma.bankTransaction.groupBy({
         by: ['merchant'],
-        where: { userId, classifiedBy: 'RULE' },
+        where: { userId, account, classifiedBy: 'RULE' },
         _count: { _all: true },
       }),
     ]);
@@ -249,7 +324,7 @@ export class BankService {
   async updateRule(userId: number, id: number, category: string) {
     const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
     if (!rule) throw new NotFoundException('Règle introuvable');
-    return this.applyRule(userId, rule.merchant, category);
+    return this.applyRule(userId, rule.account as Account, rule.merchant, category);
   }
 
   /**
@@ -259,14 +334,18 @@ export class BankService {
   async removeRule(userId: number, id: number) {
     const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
     if (!rule) throw new NotFoundException('Règle introuvable');
-    const ops = await this.prisma.bankTransaction.findMany({
-      where: { userId, merchant: rule.merchant, classifiedBy: 'RULE' },
-      select: { id: true, amount: true },
-    });
-    // Le classement de départ ne dépend que du commerce et du signe : quelques groupes.
+    const account = rule.account as Account;
+    const [ops, owner] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { userId, account, merchant: rule.merchant, classifiedBy: 'RULE' },
+        select: { id: true, amount: true, label: true, memo: true },
+      }),
+      account === 'PRO' ? this.owner(userId) : null,
+    ]);
+    // Le classement de départ dépend surtout du commerce et du signe : quelques groupes.
     const byCategory = new Map<string | null, number[]>();
     for (const o of ops) {
-      const c = defaultCategory(rule.merchant, o.amount);
+      const c = this.byDefault(account, { merchant: rule.merchant, ...o }, owner);
       byCategory.set(c, [...(byCategory.get(c) ?? []), o.id]);
     }
     await this.prisma.$transaction([

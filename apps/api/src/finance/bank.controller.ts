@@ -14,6 +14,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -26,7 +27,7 @@ import {
 } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
 import { Shared } from '../auth/sharing.js';
-import { BankService } from './bank.service.js';
+import { ACCOUNTS, BankService, type Account } from './bank.service.js';
 
 /** Texte nettoyé (espaces en trop retirés). */
 const Trim = () =>
@@ -34,7 +35,15 @@ const Trim = () =>
     typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
   );
 
-const CATEGORY = { message: 'Catégorie trop longue (40 caractères au plus)' };
+/** 80 : un poste du compte pro peut être une charge, au libellé de 80 caractères au plus. */
+const CATEGORY = { message: 'Catégorie trop longue (80 caractères au plus)' };
+
+/** Compte des opérations : celui du foyer par défaut. */
+class AccountQuery {
+  @IsOptional()
+  @IsIn(ACCOUNTS, { message: 'Compte inconnu' })
+  account: Account = 'PERSO';
+}
 
 class ImportBody {
   @IsString()
@@ -43,7 +52,7 @@ class ImportBody {
   content!: string;
 }
 
-class MonthQuery {
+class MonthQuery extends AccountQuery {
   @Type(() => Number)
   @IsInt()
   @Min(2000)
@@ -57,7 +66,7 @@ class MonthQuery {
   month!: number;
 }
 
-class YearQuery {
+class YearQuery extends AccountQuery {
   @Type(() => Number)
   @IsInt()
   @Min(2000)
@@ -71,7 +80,7 @@ class ClassifyBody {
   @Trim()
   @IsString()
   @IsNotEmpty({ message: 'Choisis une catégorie' })
-  @MaxLength(40, CATEGORY)
+  @MaxLength(80, CATEGORY)
   category: string | null = null;
 
   /** Mémoriser pour les prochaines opérations du même commerce. */
@@ -88,7 +97,7 @@ class MerchantBody {
   @Trim()
   @IsString()
   @IsNotEmpty({ message: 'Choisis une catégorie' })
-  @MaxLength(40, CATEGORY)
+  @MaxLength(80, CATEGORY)
   category!: string;
 
   @IsBoolean()
@@ -106,7 +115,7 @@ class RuleBody {
   @Trim()
   @IsString()
   @IsNotEmpty({ message: 'Choisis une catégorie' })
-  @MaxLength(40, CATEGORY)
+  @MaxLength(80, CATEGORY)
   category!: string;
 }
 
@@ -128,7 +137,7 @@ class CashBody {
   @Trim()
   @IsString()
   @IsNotEmpty({ message: 'Choisis une catégorie' })
-  @MaxLength(40, CATEGORY)
+  @MaxLength(80, CATEGORY)
   category!: string;
 }
 
@@ -140,20 +149,25 @@ export class BankController {
 
   @Post('import')
   @HttpCode(200)
-  import(@UserId() userId: number, @Body() body: ImportBody) {
-    return this.bank.import(userId, body.content);
+  import(@UserId() userId: number, @Body() body: ImportBody, @Query() q: AccountQuery) {
+    return this.bank.import(userId, body.content, q.account);
   }
 
   @Shared('budget', 'operations')
   @Get('transactions')
   list(@UserId() userId: number, @Query() q: MonthQuery) {
-    return this.bank.list(userId, q.year, q.month);
+    return this.bank.list(userId, q.year, q.month, q.account);
+  }
+
+  @Get('year')
+  year(@UserId() userId: number, @Query() q: YearQuery) {
+    return this.bank.year(userId, q.year, q.account);
   }
 
   @Shared('budget', 'operations')
   @Get('to-classify')
   toClassify(@UserId() userId: number, @Query() q: YearQuery) {
-    return this.bank.toClassify(userId, q.year);
+    return this.bank.toClassify(userId, q.year, q.account);
   }
 
   @Patch('transactions/:id')
@@ -173,8 +187,8 @@ export class BankController {
 
   @Post('merchants/classify')
   @HttpCode(200)
-  classifyMerchant(@UserId() userId: number, @Body() body: MerchantBody) {
-    return this.bank.classifyMerchant(userId, body.merchant, body.category, body.remember, body.year);
+  classifyMerchant(@UserId() userId: number, @Body() body: MerchantBody, @Query() q: AccountQuery) {
+    return this.bank.classifyMerchant(userId, body.merchant, body.category, body.remember, body.year, q.account);
   }
 
   @Post('cash')
@@ -184,8 +198,8 @@ export class BankController {
 
   @Shared('budget', 'operations')
   @Get('rules')
-  rules(@UserId() userId: number) {
-    return this.bank.rules(userId);
+  rules(@UserId() userId: number, @Query() q: AccountQuery) {
+    return this.bank.rules(userId, q.account);
   }
 
   @Put('rules/:id')

@@ -17,3 +17,4 @@ apps/extension/extension.zip
 
 # Relevés bancaires : jamais dans le dépôt.
 *.ofx
+*transaction_export*.csv

@@ -15,6 +15,8 @@ import {
   Select,
   SimpleGrid,
   Stack,
+  Table,
+  Badge,
   Text,
   TextInput,
   Title,
@@ -29,14 +31,29 @@ import {
   MONTHS,
   useBankMonth,
   useBankMutations,
+  useBankYear,
   useCategoryRules,
   useToClassify,
+  type Account,
   type BankTransaction,
   type MerchantGroup,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, ClassifyModal, TransactionList } from './bank.tsx'
-import { OUTSIDE, TO_CLASSIFY, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
+import {
+  NO_MATCH,
+  PRO_TARGETS,
+  VAT_RATE,
+  chargeSource,
+  monthCheck,
+  unclassified,
+  usePlanned,
+  useProTargets,
+  type ChargeSource,
+  type CheckStatus,
+} from './pro.ts'
+import { AddChargeModal } from './proCharge.tsx'
+import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 
@@ -51,8 +68,8 @@ const fold = (t: string) =>
     .toLowerCase()
     .trim()
 
-function ImportButton({ onImported }: { onImported: (toClassify: number) => void }) {
-  const { importStatement } = useBankMutations()
+function ImportButton({ account, onImported }: { account: Account; onImported: (toClassify: number) => void }) {
+  const { importStatement } = useBankMutations(account)
   const [reading, setReading] = useState(false)
   const onFile = async (file: File | null) => {
     if (!file) return
@@ -68,7 +85,11 @@ function ImportButton({ onImported }: { onImported: (toClassify: number) => void
         message: [
           r.from && r.to ? `Relevé du ${frenchDay(r.from)} au ${frenchDay(r.to)}.` : '',
           r.known ? `${r.known} déjà importée${r.known > 1 ? 's' : ''}, ignorée${r.known > 1 ? 's' : ''}.` : '',
-          r.toClassify ? `${r.toClassify} à classer.` : 'Tout est classé.',
+          r.toClassify
+            ? `${r.toClassify} ${account === 'PRO' ? 'sans correspondance' : 'à classer'}.`
+            : account === 'PRO'
+              ? 'Tout correspond à un poste prévu.'
+              : 'Tout est classé.',
         ]
           .filter(Boolean)
           .join(' '),
@@ -81,10 +102,13 @@ function ImportButton({ onImported }: { onImported: (toClassify: number) => void
     }
   }
   return (
-    <FileButton onChange={(f) => void onFile(f)} accept=".ofx,.OFX,application/x-ofx">
+    <FileButton
+      onChange={(f) => void onFile(f)}
+      accept={account === 'PRO' ? '.csv,.CSV,text/csv' : '.ofx,.OFX,application/x-ofx'}
+    >
       {(props) => (
         <Button {...props} leftSection={<IconUpload size={16} />} loading={reading}>
-          Importer un relevé
+          {account === 'PRO' ? 'Importer un export Swan' : 'Importer un relevé'}
         </Button>
       )}
     </FileButton>
@@ -93,16 +117,39 @@ function ImportButton({ onImported }: { onImported: (toClassify: number) => void
 
 // ---------------------------------------------------------------- Mois
 
-function MonthOperations({ year, categories }: { year: number; categories: string[] }) {
+/** Mois affiché au départ : le mois en cours pour l'année en cours, sinon décembre. */
+const startMonth = (year: number) => {
   const now = today()
-  const [month, setMonth] = useState(Number(now.slice(0, 4)) === year ? Number(now.slice(5, 7)) : 12)
+  return Number(now.slice(0, 4)) === year ? Number(now.slice(5, 7)) : 12
+}
+
+function MonthNav({ year, month, setMonth }: { year: number; month: number; setMonth: (m: number) => void }) {
+  return (
+    <Group justify="space-between" wrap="nowrap">
+      <ActionIcon variant="default" size="lg" aria-label="Mois précédent" disabled={month === 1} onClick={() => setMonth(month - 1)}>
+        <IconChevronLeft size={18} />
+      </ActionIcon>
+      <Title order={3} ta="center">
+        {MONTHS[month - 1]} {year}
+      </Title>
+      <ActionIcon variant="default" size="lg" aria-label="Mois suivant" disabled={month === 12} onClick={() => setMonth(month + 1)}>
+        <IconChevronRight size={18} />
+      </ActionIcon>
+    </Group>
+  )
+}
+
+function MonthOperations({ year, categories, account }: { year: number; categories: string[]; account: Account }) {
+  const now = today()
+  const [month, setMonth] = useState(startMonth(year))
   const [chosen, setChosen] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [cash, setCash] = useState(false)
   const canWrite = useCanWrite('operations')
-  const { data, isPending, isError, error } = useBankMonth(year, month)
+  const pro = account === 'PRO'
+  const { data, isPending, isError, error } = useBankMonth(year, month, account)
   const txs = data?.transactions ?? []
-  const nameOf = (t: BankTransaction) => t.category ?? TO_CLASSIFY
+  const nameOf = (t: BankTransaction) => t.category ?? unclassified(account)
   const used = [...new Set(txs.map(nameOf))].sort((a, b) => a.localeCompare(b, 'fr'))
   const shown = txs.filter(
     (t) =>
@@ -112,31 +159,11 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
   const spent = -txs.filter((t) => t.category !== OUTSIDE).reduce((s, t) => s + t.amount, 0)
   const outsideIn = txs.filter((t) => t.category === OUTSIDE && t.amount > 0).reduce((s, t) => s + t.amount, 0)
   const outsideOut = -txs.filter((t) => t.category === OUTSIDE && t.amount < 0).reduce((s, t) => s + t.amount, 0)
+  const credits = txs.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
+  const debits = -txs.filter((t) => t.amount < 0).reduce((s, t) => s + t.amount, 0)
   return (
     <Stack>
-      <Group justify="space-between" wrap="nowrap">
-        <ActionIcon
-          variant="default"
-          size="lg"
-          aria-label="Mois précédent"
-          disabled={month === 1}
-          onClick={() => setMonth(month - 1)}
-        >
-          <IconChevronLeft size={18} />
-        </ActionIcon>
-        <Title order={3} ta="center">
-          {MONTHS[month - 1]} {year}
-        </Title>
-        <ActionIcon
-          variant="default"
-          size="lg"
-          aria-label="Mois suivant"
-          disabled={month === 12}
-          onClick={() => setMonth(month + 1)}
-        >
-          <IconChevronRight size={18} />
-        </ActionIcon>
-      </Group>
+      <MonthNav year={year} month={month} setMonth={setMonth} />
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -146,46 +173,78 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
       ) : (
         <>
           <Card withBorder>
-            <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="sm">
-              <div>
-                <Text size="xs" c="dimmed">
-                  Dépenses du budget
-                </Text>
-                <Text fw={700} size="lg">
-                  {money(Math.round(spent * 100) / 100)}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  remboursements déduits
-                </Text>
-              </div>
-              <div>
-                <Text size="xs" c="dimmed">
-                  Hors budget
-                </Text>
-                <Text fw={700} size="lg">
-                  + {money(Math.round(outsideIn * 100) / 100)}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  sorties − {money(Math.round(outsideOut * 100) / 100)}
-                </Text>
-              </div>
-              <div>
-                <Text size="xs" c="dimmed">
-                  Opérations
-                </Text>
-                <Text fw={700} size="lg">
-                  {txs.length}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  dont {txs.filter((t) => t.category === null).length} à classer
-                </Text>
-              </div>
-            </SimpleGrid>
+            {pro ? (
+              <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="sm">
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Entrées
+                  </Text>
+                  <Text fw={700} size="lg" c="teal">
+                    + {money(Math.round(credits * 100) / 100)}
+                  </Text>
+                </div>
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Sorties
+                  </Text>
+                  <Text fw={700} size="lg">
+                    − {money(Math.round(debits * 100) / 100)}
+                  </Text>
+                </div>
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Opérations
+                  </Text>
+                  <Text fw={700} size="lg">
+                    {txs.length}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    dont {txs.filter((t) => t.category === null).length} sans correspondance
+                  </Text>
+                </div>
+              </SimpleGrid>
+            ) : (
+              <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="sm">
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Dépenses du budget
+                  </Text>
+                  <Text fw={700} size="lg">
+                    {money(Math.round(spent * 100) / 100)}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    remboursements déduits
+                  </Text>
+                </div>
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Hors budget
+                  </Text>
+                  <Text fw={700} size="lg">
+                    + {money(Math.round(outsideIn * 100) / 100)}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    sorties − {money(Math.round(outsideOut * 100) / 100)}
+                  </Text>
+                </div>
+                <div>
+                  <Text size="xs" c="dimmed">
+                    Opérations
+                  </Text>
+                  <Text fw={700} size="lg">
+                    {txs.length}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    dont {txs.filter((t) => t.category === null).length} à classer
+                  </Text>
+                </div>
+              </SimpleGrid>
+            )}
           </Card>
           <Group gap="xs" align="flex-end" wrap="wrap">
             <MultiSelect
-              aria-label="Catégories"
-              placeholder={chosen.length ? undefined : 'Toutes les catégories'}
+              aria-label={pro ? 'Postes' : 'Catégories'}
+              placeholder={chosen.length ? undefined : pro ? 'Tous les postes' : 'Toutes les catégories'}
               data={used}
               value={chosen}
               onChange={setChosen}
@@ -206,7 +265,7 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
               }
               style={{ flex: '1 1 220px' }}
             />
-            {canWrite && (
+            {canWrite && !pro && (
               <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setCash(true)}>
                 Dépense en espèces
               </Button>
@@ -218,7 +277,7 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
             </Text>
           ) : (
             <Card withBorder py={0}>
-              <TransactionList transactions={shown} categories={categories} firstDivider={false} />
+              <TransactionList transactions={shown} categories={categories} firstDivider={false} account={account} />
             </Card>
           )}
           <CashModal
@@ -242,15 +301,20 @@ function MonthOperations({ year, categories }: { year: number; categories: strin
 function MerchantCard({
   group,
   onClassify,
+  onAddCharge,
   categories,
+  account,
 }: {
   group: MerchantGroup
   onClassify: () => void
+  onAddCharge: () => void
   categories: string[]
+  account: Account
 }) {
   const [open, setOpen] = useState(false)
   const canWrite = useCanWrite('operations')
-  const { classifyMerchant } = useBankMutations()
+  const pro = account === 'PRO'
+  const { classifyMerchant } = useBankMutations(account)
   const search = searchUrl(group.merchant)
   // Je ne sais pas : ses opérations affichées (de l'année) passent en Inconnu, sans règle.
   const unknown = () =>
@@ -277,7 +341,7 @@ function MerchantCard({
         </div>
         {canWrite && (
           <Button size="xs" onClick={onClassify} style={{ flexShrink: 0 }}>
-            Classer
+            {pro ? 'Rattacher' : 'Classer'}
           </Button>
         )}
       </Group>
@@ -296,7 +360,12 @@ function MerchantCard({
               Rechercher
             </Button>
           )}
-          {canWrite && (
+          {canWrite && pro && (
+            <Button size="compact-xs" variant="subtle" leftSection={<IconPlus size={14} />} onClick={onAddCharge}>
+              Ajouter aux charges
+            </Button>
+          )}
+          {canWrite && !pro && (
             <Button
               size="compact-xs"
               variant="subtle"
@@ -310,16 +379,18 @@ function MerchantCard({
         </Group>
       )}
       <Collapse expanded={open}>
-        <TransactionList transactions={group.transactions} categories={categories} />
+        <TransactionList transactions={group.transactions} categories={categories} account={account} />
       </Collapse>
     </Card>
   )
 }
 
-function ToClassify({ year, categories }: { year: number; categories: string[] }) {
-  const { data, isPending, isError, error } = useToClassify(year)
+function ToClassify({ year, categories, account }: { year: number; categories: string[]; account: Account }) {
+  const { data, isPending, isError, error } = useToClassify(year, account)
   const [, setYear] = useYear()
   const [group, setGroup] = useState<MerchantGroup | null>(null)
+  const [charge, setCharge] = useState<ChargeSource | null>(null)
+  const pro = account === 'PRO'
   if (isPending)
     return (
       <Center p="xl">
@@ -332,7 +403,7 @@ function ToClassify({ year, categories }: { year: number; categories: string[] }
   const others = otherYears.length > 0 && (
     <Alert color="orange" p="xs">
       <Text size="sm">
-        Aussi à classer :{' '}
+        Aussi {pro ? 'sans correspondance' : 'à classer'} :{' '}
         {otherYears.map((o, i) => (
           <span key={o.year}>
             {i > 0 && ', '}
@@ -349,7 +420,7 @@ function ToClassify({ year, categories }: { year: number; categories: string[] }
     return (
       <Stack gap="xs">
         <Text c="dimmed" size="sm">
-          Tout est classé en {year}.
+          {pro ? `Toutes les opérations de ${year} correspondent à un poste prévu.` : `Tout est classé en ${year}.`}
         </Text>
         {others}
       </Stack>
@@ -358,24 +429,39 @@ function ToClassify({ year, categories }: { year: number; categories: string[] }
     <Stack gap="xs">
       {others}
       <Text size="sm" c="dimmed">
-        {groups.length} commerce{groups.length > 1 ? 's' : ''} inconnu{groups.length > 1 ? 's' : ''} en {year}, les plus
-        fréquents d’abord. Classe un commerce d’un coup, ou ouvre ses opérations pour les classer une à une.
+        {pro
+          ? `${groups.length} fournisseur${groups.length > 1 ? 's' : ''} sans correspondance en ${year}, les plus fréquents d’abord. Rattache chacun à un poste prévu, ou ajoute-le aux charges s’il n’était pas prévu.`
+          : `${groups.length} commerce${groups.length > 1 ? 's' : ''} inconnu${groups.length > 1 ? 's' : ''} en ${year}, les plus fréquents d’abord. Classe un commerce d’un coup, ou ouvre ses opérations pour les classer une à une.`}
       </Text>
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xs">
         {groups.map((g) => (
-          <MerchantCard key={g.merchant} group={g} onClassify={() => setGroup(g)} categories={categories} />
+          <MerchantCard
+            key={g.merchant}
+            group={g}
+            onClassify={() => setGroup(g)}
+            onAddCharge={() => setCharge(chargeSource({ group: g }))}
+            categories={categories}
+            account={account}
+          />
         ))}
       </SimpleGrid>
-      <ClassifyModal target={group ? { group } : null} onClose={() => setGroup(null)} categories={categories} />
+      <ClassifyModal
+        target={group ? { group } : null}
+        onClose={() => setGroup(null)}
+        categories={categories}
+        account={account}
+      />
+      <AddChargeModal source={charge} onClose={() => setCharge(null)} />
     </Stack>
   )
 }
 
 // ---------------------------------------------------------------- Règles
 
-function Rules({ categories }: { categories: string[] }) {
-  const { data, isPending, isError, error } = useCategoryRules()
-  const { updateRule, removeRule } = useBankMutations()
+function Rules({ categories, account }: { categories: string[]; account: Account }) {
+  const pro = account === 'PRO'
+  const { data, isPending, isError, error } = useCategoryRules(true, account)
+  const { updateRule, removeRule } = useBankMutations(account)
   const canWrite = useCanWrite('operations')
   const [search, setSearch] = useState('')
   const onError = (err: Error) => notifications.show({ color: 'red', message: err.message })
@@ -389,7 +475,8 @@ function Rules({ categories }: { categories: string[] }) {
   if (!data.length)
     return (
       <Text c="dimmed" size="sm">
-        Aucune règle : elles se créent en classant une opération avec « Mémoriser pour les prochaines ».
+        Aucune règle : elles se créent en {pro ? 'rattachant' : 'classant'} une opération avec « Mémoriser pour les
+        prochaines ».
       </Text>
     )
   const shown = data.filter((r) => fold(`${r.merchant} ${r.category}`).includes(fold(search)))
@@ -397,7 +484,7 @@ function Rules({ categories }: { categories: string[] }) {
     <Stack gap="xs">
       <TextInput
         aria-label="Rechercher une règle"
-        placeholder="Rechercher un commerce ou une catégorie"
+        placeholder={pro ? 'Rechercher un fournisseur ou un poste' : 'Rechercher un commerce ou une catégorie'}
         leftSection={<IconSearch size={16} />}
         value={search}
         onChange={(e) => setSearch(e.currentTarget.value)}
@@ -418,12 +505,13 @@ function Rules({ categories }: { categories: string[] }) {
                 {r.merchant}
               </Text>
               <Text size="xs" c="dimmed">
-                {r.count} opération{r.count > 1 ? 's' : ''} classée{r.count > 1 ? 's' : ''} par la règle
+                {r.count} opération{r.count > 1 ? 's' : ''} {pro ? 'rattachée' : 'classée'}
+                {r.count > 1 ? 's' : ''} par la règle
               </Text>
             </div>
             <Group gap="xs" wrap="nowrap">
               <Select
-                aria-label={`Catégorie de ${r.merchant}`}
+                aria-label={`${pro ? 'Poste' : 'Catégorie'} de ${r.merchant}`}
                 data={[...new Set([...categories, r.category])]}
                 value={r.category}
                 onChange={(c) => c && c !== r.category && updateRule.mutate({ id: r.id, category: c }, { onError })}
@@ -443,8 +531,9 @@ function Rules({ categories }: { categories: string[] }) {
                       title: `Supprimer la règle de ${r.merchant} ?`,
                       children: (
                         <Text size="sm">
-                          Ses opérations reprennent le classement automatique, ou redeviennent à classer. Celles
-                          classées à la main ne changent pas.
+                          {pro
+                            ? 'Ses opérations reprennent le rattachement automatique, ou redeviennent sans correspondance. Celles rattachées à la main ne changent pas.'
+                            : 'Ses opérations reprennent le classement automatique, ou redeviennent à classer. Celles classées à la main ne changent pas.'}
                         </Text>
                       ),
                       labels: { confirm: 'Supprimer', cancel: 'Annuler' },
@@ -464,62 +553,256 @@ function Rules({ categories }: { categories: string[] }) {
   )
 }
 
+// ---------------------------------------------------------------- Rapprochement (compte pro)
+
+const STATUS: Record<CheckStatus | 'LATER', { label: string; color: string }> = {
+  OK: { label: 'Conforme', color: 'teal' },
+  GAP: { label: 'Écart', color: 'orange' },
+  MISSING: { label: 'Pas d’opération', color: 'red' },
+  UNPLANNED: { label: 'Non prévu', color: 'orange' },
+  INFO: { label: 'Sans prévu', color: 'gray' },
+  LATER: { label: 'À venir', color: 'gray' },
+}
+
+/**
+ * Chaque poste prévu du mois (trésorerie et charges) face aux opérations du compte pro qui lui
+ * sont rattachées, et les opérations qui ne correspondent à rien.
+ */
+function Reconciliation({ year, categories }: { year: number; categories: string[] }) {
+  const [month, setMonth] = useState(startMonth(year))
+  const plan = usePlanned(year)
+  const ops = useBankYear(year, 'PRO')
+  if (plan.isPending || ops.isPending)
+    return (
+      <Center p="xl">
+        <Loader />
+      </Center>
+    )
+  if (ops.isError) return <Alert color="red">{ops.error.message}</Alert>
+  const { transactions, lastDay } = ops.data
+  const { rows, unmatched } = monthCheck(plan.planned ?? new Map(), transactions, month)
+  // Mois que le dernier relevé ne couvre pas encore : rien n'y manque.
+  const later = !lastDay || `${year}-${String(month).padStart(2, '0')}` > lastDay.slice(0, 7)
+  const sign = (n: number) => money(Math.round(n * 100) / 100)
+  return (
+    <Stack>
+      <MonthNav year={year} month={month} setMonth={setMonth} />
+      {!plan.planned && (
+        <Alert color="orange" p="xs">
+          <Text size="sm">
+            {plan.reason === 'SELF_EMPLOYED'
+              ? `${year} est une année en entreprise individuelle : pas de trésorerie de l’EURL à comparer.`
+              : 'Trésorerie pas calculable (charges ou taux de cotisations manquants) : seuls les réels s’affichent. '}
+            {plan.reason !== 'SELF_EMPLOYED' && (
+              <Anchor component={Link} to="/finances/parametres" inherit>
+                Paramètres
+              </Anchor>
+            )}
+          </Text>
+        </Alert>
+      )}
+      {later && (
+        <Text size="sm" c="dimmed">
+          {lastDay
+            ? `Le dernier relevé importé s’arrête au ${frenchDay(lastDay)} : ce mois n’est pas encore vérifiable.`
+            : 'Aucun relevé importé : importe un export CSV Swan pour vérifier les mois écoulés.'}
+        </Text>
+      )}
+      {rows.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          Rien de prévu ni d’opération ce mois-ci.
+        </Text>
+      ) : (
+        <Card withBorder p={0}>
+          <Table.ScrollContainer minWidth={520}>
+            <Table verticalSpacing={6}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Poste</Table.Th>
+                  <Table.Th ta="right">Prévu</Table.Th>
+                  <Table.Th ta="right">Réel</Table.Th>
+                  <Table.Th ta="right">Écart</Table.Th>
+                  <Table.Th>État</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {rows.map((r) => {
+                  const status = later && (r.status === 'MISSING' || r.status === 'GAP') ? 'LATER' : r.status
+                  const gap = r.planned === null ? null : r.actual - r.planned
+                  return (
+                    <Table.Tr key={r.target}>
+                      <Table.Td>
+                        <Text size="sm">{r.target}</Text>
+                        {r.count > 0 && (
+                          <Text size="xs" c="dimmed">
+                            {r.count} opération{r.count > 1 ? 's' : ''}
+                          </Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                        {r.planned === null ? '—' : sign(r.planned)}
+                      </Table.Td>
+                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                        {sign(r.actual)}
+                      </Table.Td>
+                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                        {gap === null || Math.abs(gap) < 0.005 ? '—' : `${gap > 0 ? '+' : '−'} ${sign(Math.abs(gap))}`}
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge color={STATUS[status].color} variant="light" style={{ textTransform: 'none' }}>
+                          {STATUS[status].label}
+                        </Badge>
+                      </Table.Td>
+                    </Table.Tr>
+                  )
+                })}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </Card>
+      )}
+      <Title order={4}>
+        {NO_MATCH} ({unmatched.length})
+      </Title>
+      {unmatched.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          Toutes les opérations du mois correspondent à un poste prévu.
+        </Text>
+      ) : (
+        <Card withBorder py={0}>
+          <TransactionList transactions={unmatched} categories={categories} firstDivider={false} account="PRO" />
+        </Card>
+      )}
+    </Stack>
+  )
+}
+
 // ---------------------------------------------------------------- Page
+
+const ACCOUNT_KEY = 'operations-account'
+
+/** Compte affiché, gardé dans le navigateur. */
+function useAccount(): [Account, (a: Account) => void] {
+  const [account, setAccount] = useState<Account>(() =>
+    localStorage.getItem(ACCOUNT_KEY) === 'PRO' ? 'PRO' : 'PERSO',
+  )
+  return [
+    account,
+    (a) => {
+      localStorage.setItem(ACCOUNT_KEY, a)
+      setAccount(a)
+    },
+  ]
+}
 
 export function OperationsPage() {
   const [year] = useYear()
-  const [view, setView] = useState('month')
-  const categories = useCategories(year)
-  const toClassify = useToClassify(year)
+  const [account, setAccount] = useAccount()
+  const pro = account === 'PRO'
+  const [view, setView] = useState(pro ? 'check' : 'month')
+  const personal = useCategories(year)
+  const targets = useProTargets(year)
+  const categories = pro ? targets : personal
+  const toClassify = useToClassify(year, account)
   const canWrite = useCanWrite('operations')
   const count = toClassify.data?.groups.reduce((s, g) => s + g.count, 0) ?? 0
+  const pending = pro ? 'Sans correspondance' : 'À classer'
+  const switchTo = (a: Account) => {
+    setAccount(a)
+    setView(a === 'PRO' ? 'check' : 'month')
+  }
   return (
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Opérations du compte</Title>
-        {canWrite && <ImportButton onImported={(n) => n > 0 && setView('to-classify')} />}
+        {canWrite && (
+          <ImportButton key={account} account={account} onImported={(n) => n > 0 && setView('to-classify')} />
+        )}
       </Group>
+      <SegmentedControl
+        value={account}
+        onChange={(v) => switchTo(v as Account)}
+        data={[
+          { value: 'PERSO', label: 'Compte du foyer' },
+          { value: 'PRO', label: 'Compte pro' },
+        ]}
+        style={{ alignSelf: 'flex-start' }}
+      />
       <SegmentedControl
         value={view}
         onChange={setView}
         data={[
+          ...(pro ? [{ value: 'check', label: 'Rapprochement' }] : []),
           { value: 'month', label: 'Mois' },
-          { value: 'to-classify', label: count ? `À classer (${count})` : 'À classer' },
+          { value: 'to-classify', label: count ? `${pending} (${count})` : pending },
           { value: 'rules', label: 'Règles' },
         ]}
         style={{ alignSelf: 'flex-start' }}
       />
-      {view === 'month' ? (
-        <MonthOperations key={year} year={year} categories={categories} />
+      {view === 'check' && pro ? (
+        <Reconciliation key={year} year={year} categories={categories} />
+      ) : view === 'month' ? (
+        <MonthOperations key={`${account}-${year}`} year={year} categories={categories} account={account} />
       ) : view === 'to-classify' ? (
-        <ToClassify year={year} categories={categories} />
+        <ToClassify year={year} categories={categories} account={account} />
       ) : (
-        <Rules categories={categories} />
+        <Rules categories={categories} account={account} />
       )}
-      <Notes>
-        <Note term="Relevé">
-          fichier OFX du compte commun, exporté depuis l’espace de la banque ; réimporter une période déjà importée
-          n’ajoute que les nouvelles opérations.
-        </Note>
-        <Note term="Achat par carte">daté du jour de l’achat, pas du jour où il passe sur le compte.</Note>
-        <Note term="À classer">
-          commerce inconnu ; en le classant, « Mémoriser pour les prochaines » crée une règle qui classe aussi ses
-          opérations suivantes. Une opération classée à la main ne change plus, même si la règle change.
-        </Note>
-        <Note term={UNKNOWN}>
-          « Je ne sais pas » sur un commerce à classer : ses opérations de l’année comptent comme une dépense, sans
-          rester à classer ; « Rechercher » cherche son nom sur le web pour l’identifier.
-        </Note>
-        <Note term={OUTSIDE}>
-          ce qui n’est pas une dépense : salaires et allocations, impôt prélevé à la source, épargne, virements entre
-          comptes. Ils ne comptent pas dans le{' '}
-          <Anchor component={Link} to="/finances/budget" inherit>
-            Budget
-          </Anchor>
-          .
-        </Note>
-        <Note term="Remboursement">classé dans la catégorie de la dépense, il la réduit (mutuelle en Santé…).</Note>
-      </Notes>
+      {pro ? (
+        <Notes>
+          <Note term="Relevé">
+            export CSV du compte pro, depuis l’espace Swan ; réimporter une période déjà importée n’ajoute que les
+            nouvelles opérations.
+          </Note>
+          <Note term="Poste prévu">
+            chaque opération correspond à une{' '}
+            <Anchor component={Link} to="/finances/charges" inherit>
+              charge
+            </Anchor>{' '}
+            ou à un poste de la{' '}
+            <Anchor component={Link} to="/finances/tresorerie" inherit>
+              Trésorerie
+            </Anchor>{' '}
+            (rémunération, PER pro, assurance vie, cotisations, IS). Rattacher un fournisseur avec « Mémoriser pour les
+            prochaines » rapproche aussi ses opérations des mois suivants.
+          </Note>
+          <Note term={NO_MATCH}>
+            opération que rien ne prévoyait : « Ajouter aux charges » la crée dans le tableau des charges et y rattache
+            son fournisseur.
+          </Note>
+          <Note term={PRO_TARGETS.RECEIPTS}>
+            factures prévues hors taxes, encaissées TTC : le prévu inclut la TVA à {VAT_RATE * 100} %.
+          </Note>
+          <Note term="Écart toléré">1 € ou 2 % du prévu.</Note>
+          <Note term={`${PRO_TARGETS.VAT}, ${PRO_TARGETS.INTERNAL}`}>
+            sans montant prévu : vérifiés au réel seulement (capital, apports, virements entre comptes).
+          </Note>
+        </Notes>
+      ) : (
+        <Notes>        <Note term="Relevé">
+            fichier OFX du compte commun, exporté depuis l’espace de la banque ; réimporter une période déjà importée
+            n’ajoute que les nouvelles opérations.
+          </Note>
+          <Note term="Achat par carte">daté du jour de l’achat, pas du jour où il passe sur le compte.</Note>
+          <Note term="À classer">
+            commerce inconnu ; en le classant, « Mémoriser pour les prochaines » crée une règle qui classe aussi ses
+            opérations suivantes. Une opération classée à la main ne change plus, même si la règle change.
+          </Note>
+          <Note term={UNKNOWN}>
+            « Je ne sais pas » sur un commerce à classer : ses opérations de l’année comptent comme une dépense, sans
+            rester à classer ; « Rechercher » cherche son nom sur le web pour l’identifier.
+          </Note>
+          <Note term={OUTSIDE}>
+            ce qui n’est pas une dépense : salaires et allocations, impôt prélevé à la source, épargne, virements entre
+            comptes. Ils ne comptent pas dans le{' '}
+            <Anchor component={Link} to="/finances/budget" inherit>
+              Budget
+            </Anchor>
+            .
+          </Note>
+          <Note term="Remboursement">classé dans la catégorie de la dépense, il la réduit (mutuelle en Santé…).</Note>
+        </Notes>
+      )}
     </Stack>
   )
 }

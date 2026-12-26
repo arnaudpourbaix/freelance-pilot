@@ -67,15 +67,15 @@ export class BudgetService {
         orderBy: { year: 'desc' },
       }),
       this.prisma.bankTransaction.findMany({
-        where: { userId, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+        where: { userId, account: 'PERSO', date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
         select: { date: true, amount: true, category: true },
       }),
       this.prisma.bankTransaction.aggregate({
-        where: { userId, fitid: { not: null } },
+        where: { userId, account: 'PERSO', fitid: { not: null } },
         _max: { date: true },
       }),
       this.prisma.bankTransaction.count({
-        where: { userId, category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+        where: { userId, account: 'PERSO', category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
       }),
     ]);
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {

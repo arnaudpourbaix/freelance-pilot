@@ -7,6 +7,7 @@ import {
   Group,
   Modal,
   NumberInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -16,10 +17,18 @@ import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
-import { useBankMutations, type BankTransaction, type ClassifiedBy, type MerchantGroup } from '../../finance.ts'
+import {
+  useBankMutations,
+  type Account,
+  type BankTransaction,
+  type ClassifiedBy,
+  type MerchantGroup,
+} from '../../finance.ts'
 import { today } from '../../format.ts'
 import { useCanWrite } from '../../sharing.ts'
-import { money, OUTSIDE, TO_CLASSIFY } from './categories.ts'
+import { money, OUTSIDE } from './categories.ts'
+import { PRO_TARGETS, chargeSource, unclassified, type ChargeSource } from './pro.ts'
+import { AddChargeModal } from './proCharge.tsx'
 
 /** Montant d'opération : « − 52,30 € » pour une dépense, « + 12,50 € » pour une rentrée. */
 const signed = (n: number) => `${n < 0 ? '−' : '+'} ${money(Math.abs(n))}`
@@ -30,17 +39,17 @@ const BY: Record<ClassifiedBy, string> = {
   MANUAL: 'classée à la main',
 }
 
-export function CategoryBadge({ category }: { category: string | null }) {
+export function CategoryBadge({ category, account = 'PERSO' }: { category: string | null; account?: Account }) {
   if (category === null)
     return (
       <Badge color="orange" variant="light" style={{ flexShrink: 0 }}>
-        {TO_CLASSIFY}
+        {unclassified(account)}
       </Badge>
     )
   return (
     <Badge
       color="gray"
-      variant={category === OUTSIDE ? 'outline' : 'light'}
+      variant={category === OUTSIDE || category === PRO_TARGETS.INTERNAL ? 'outline' : 'light'}
       style={{ flexShrink: 0, textTransform: 'none', maxWidth: 160 }}
     >
       {category}
@@ -49,7 +58,17 @@ export function CategoryBadge({ category }: { category: string | null }) {
 }
 
 /** Une opération : commerce, détail, montant et catégorie ; un clic pour la classer. */
-function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen?: () => void; divider: boolean }) {
+function TransactionRow({
+  t,
+  onOpen,
+  divider,
+  account,
+}: {
+  t: BankTransaction
+  onOpen?: () => void
+  divider: boolean
+  account: Account
+}) {
   return (
     <UnstyledButton
       onClick={onOpen}
@@ -61,7 +80,7 @@ function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen?: (
         width: '100%',
         borderTop: divider ? '1px solid var(--mantine-color-default-border)' : undefined,
       }}
-      aria-label={`${t.merchant}, ${signed(t.amount)}, ${t.category ?? TO_CLASSIFY}`}
+      aria-label={`${t.merchant}, ${signed(t.amount)}, ${t.category ?? unclassified(account)}`}
     >
       <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
         <div style={{ minWidth: 0 }}>
@@ -76,7 +95,7 @@ function TransactionRow({ t, onOpen, divider }: { t: BankTransaction; onOpen?: (
           <Text size="sm" fw={500} c={t.amount > 0 ? 'teal' : undefined} style={{ whiteSpace: 'nowrap' }}>
             {signed(t.amount)}
           </Text>
-          <CategoryBadge category={t.category} />
+          <CategoryBadge category={t.category} account={account} />
         </Stack>
       </Group>
     </UnstyledButton>
@@ -88,11 +107,13 @@ export function TransactionList({
   transactions,
   categories,
   firstDivider = true,
+  account = 'PERSO',
 }: {
   transactions: BankTransaction[]
   categories: string[]
   /** Trait au-dessus de la première : non quand la liste ouvre une carte. */
   firstDivider?: boolean
+  account?: Account
 }) {
   const [open, setOpen] = useState<BankTransaction | null>(null)
   // Partage en lecture seule : les opérations se consultent sans se classer.
@@ -105,9 +126,15 @@ export function TransactionList({
           t={t}
           onOpen={canWrite ? () => setOpen(t) : undefined}
           divider={firstDivider || i > 0}
+          account={account}
         />
       ))}
-      <ClassifyModal target={open ? { tx: open } : null} onClose={() => setOpen(null)} categories={categories} />
+      <ClassifyModal
+        target={open ? { tx: open } : null}
+        onClose={() => setOpen(null)}
+        categories={categories}
+        account={account}
+      />
     </div>
   )
 }
@@ -124,28 +151,59 @@ export function ClassifyModal({
   target,
   onClose,
   categories,
+  account = 'PERSO',
 }: {
   target: Target | null
   onClose: () => void
   categories: string[]
+  account?: Account
 }) {
+  const [charge, setCharge] = useState<ChargeSource | null>(null)
   return (
-    <Modal opened={target !== null} onClose={onClose} title="Classer">
-      {/* Remonté à chaque ouverture : les champs repartent de l'opération choisie. */}
-      {target && (
-        <ClassifyForm
-          key={target.tx?.id ?? target.group?.merchant}
-          target={target}
-          onClose={onClose}
-          categories={categories}
-        />
-      )}
-    </Modal>
+    <>
+      <Modal
+        opened={target !== null && charge === null}
+        onClose={onClose}
+        title={account === 'PRO' ? 'Rattacher à un poste prévu' : 'Classer'}
+      >
+        {/* Remonté à chaque ouverture : les champs repartent de l'opération choisie. */}
+        {target && (
+          <ClassifyForm
+            key={target.tx?.id ?? target.group?.merchant}
+            target={target}
+            onClose={onClose}
+            categories={categories}
+            account={account}
+            onAddCharge={setCharge}
+          />
+        )}
+      </Modal>
+      <AddChargeModal
+        source={charge}
+        onClose={() => {
+          setCharge(null)
+          onClose()
+        }}
+      />
+    </>
   )
 }
 
-function ClassifyForm({ target, onClose, categories }: { target: Target; onClose: () => void; categories: string[] }) {
-  const { classify, classifyMerchant, remove } = useBankMutations()
+function ClassifyForm({
+  target,
+  onClose,
+  categories,
+  account,
+  onAddCharge,
+}: {
+  target: Target
+  onClose: () => void
+  categories: string[]
+  account: Account
+  onAddCharge: (source: ChargeSource) => void
+}) {
+  const { classify, classifyMerchant, remove } = useBankMutations(account)
+  const pro = account === 'PRO'
   const tx = target.tx
   const merchant = tx ? tx.merchant : target.group.merchant
   const [category, setCategory] = useState(tx?.category ?? '')
@@ -197,19 +255,43 @@ function ClassifyForm({ target, onClose, categories }: { target: Target; onClose
             </>
           ) : (
             <Text size="sm">
-              {target.group.count} opération{target.group.count > 1 ? 's' : ''} à classer · {signed(target.group.total)}
+              {target.group.count} opération{target.group.count > 1 ? 's' : ''}{' '}
+              {pro ? 'sans correspondance' : 'à classer'} · {signed(target.group.total)}
             </Text>
           )}
         </div>
-        <Autocomplete
-          label="Catégorie"
-          data={categories}
-          value={category}
-          onChange={setCategory}
-          maxLength={40}
-          data-autofocus
-          required
-        />
+        {pro ? (
+          // Compte pro : un poste prévu existant, ou une nouvelle charge.
+          <Stack gap={6}>
+            <Select
+              label="Poste prévu"
+              data={[...new Set([...categories, ...(category ? [category] : [])])]}
+              value={category || null}
+              onChange={(v) => setCategory(v ?? '')}
+              searchable
+              data-autofocus
+              required
+            />
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => onAddCharge(chargeSource(target))}
+            >
+              Pas prévu : ajouter aux charges
+            </Button>
+          </Stack>
+        ) : (
+          <Autocomplete
+            label="Catégorie"
+            data={categories}
+            value={category}
+            onChange={setCategory}
+            maxLength={40}
+            data-autofocus
+            required
+          />
+        )}
         {!tx?.cash && (
           <Checkbox
             checked={remember}
@@ -217,7 +299,9 @@ function ClassifyForm({ target, onClose, categories }: { target: Target; onClose
             label="Mémoriser pour les prochaines"
             description={
               remember
-                ? `Toutes les opérations de ce commerce, passées et à venir, iront dans cette catégorie, sauf celles classées à la main.`
+                ? pro
+                  ? 'Toutes les opérations de ce fournisseur, passées et à venir, iront à ce poste, sauf celles rattachées à la main.'
+                  : `Toutes les opérations de ce commerce, passées et à venir, iront dans cette catégorie, sauf celles classées à la main.`
                 : tx
                   ? 'Seulement cette opération : aucune règle ne la changera.'
                   : 'Seulement les opérations à classer de ce commerce, sans règle pour les suivantes.'
@@ -253,7 +337,7 @@ function ClassifyForm({ target, onClose, categories }: { target: Target; onClose
                   classify.mutate({ id: tx.id, category: null, remember: false }, { onSuccess: onClose, onError })
                 }
               >
-                Remettre à classer
+                {pro ? 'Retirer le rattachement' : 'Remettre à classer'}
               </Button>
             )}
           </Group>
@@ -262,7 +346,7 @@ function ClassifyForm({ target, onClose, categories }: { target: Target; onClose
               Annuler
             </Button>
             <Button type="submit" disabled={!valid} loading={pending}>
-              Classer
+              {pro ? 'Rattacher' : 'Classer'}
             </Button>
           </Group>
         </Group>
