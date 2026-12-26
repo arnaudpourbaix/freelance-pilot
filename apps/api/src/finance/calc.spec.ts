@@ -829,6 +829,11 @@ describe('trésorerie mois par mois', () => {
     });
     expect(life.months.map((m) => m.companyLifeInsurance)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 100, 100, 100, 100]);
     expect(life.months[6].companyLifeInsuranceEntered).toBe(true);
+    // Dépense partagée à 50 % non remboursée : le compte sort le tout.
+    const shared = cashFlow({ ...plan, charges: [{ amount: 120, months: Array(12).fill(10), share: 50 }] });
+    const alone = cashFlow({ ...plan, charges: [{ amount: 120, months: Array(12).fill(10) }] });
+    expect(shared.months[0].charges).toBe(20);
+    expect(alone.months[0].charges).toBe(10);
     // Sans versement saisi : réparti sur les mois où le compte est ouvert.
     const spreadLife = cashFlow({ ...plan, startMonth: 6, companyLifeInsurance: 400 });
     expect(spreadLife.months[11].companyLifeInsurance).toBeCloseTo(400 / 7, 6);

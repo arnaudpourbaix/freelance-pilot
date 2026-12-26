@@ -213,7 +213,11 @@ export function cashFlow(o: {
   openingCash: number;
   /** Chiffre d'affaires HT par mois de travail, avec le délai de paiement du client. */
   invoices: { year: number; month: number; amount: number; paymentDays: number }[];
-  charges: { amount: number; month?: number | null; months?: number[] | null }[];
+  /**
+   * Charges de l'année. share : part prise en charge par l'EURL, en % (amount est cette part) ;
+   * l'autre part n'est pas remboursée, le compte sort donc amount ÷ share.
+   */
+  charges: { amount: number; month?: number | null; months?: number[] | null; share?: number }[];
   pay: number;
   companyPer: number;
   /** Assurance vie payée par l'EURL, lissée comme le PER ; absente : 0. */
@@ -325,9 +329,11 @@ export function cashFlow(o: {
     else if (y > o.year && inv.year === o.year) receivables += inv.amount;
   }
   for (const c of o.charges) {
-    if (c.months) c.months.forEach((a, i) => (months[Math.max(i + 1, start) - 1].charges += a));
-    else if (c.month) months[Math.max(c.month, start) - 1].charges += c.amount;
-    else for (const m of months) if (m.active) m.charges += c.amount / open;
+    // Dépense partagée : le compte paie le tout, l'EURL n'en compte que sa part en charge.
+    const whole = 100 / Math.min(100, Math.max(1, c.share ?? 100));
+    if (c.months) c.months.forEach((a, i) => (months[Math.max(i + 1, start) - 1].charges += a * whole));
+    else if (c.month) months[Math.max(c.month, start) - 1].charges += c.amount * whole;
+    else for (const m of months) if (m.active) m.charges += (c.amount * whole) / open;
   }
   const installments = isInstallments(o.corporateTaxPrevious);
   for (const m of IS_INSTALLMENT_MONTHS) months[m - 1].corporateTax += installments / 4;

@@ -181,7 +181,8 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
         </Note>
         <Note term="Part pro">
           part de la dépense prise en charge par l’EURL (box internet, mobile partagés…) : le montant saisi est cette part,
-          le compte pro est prélevé du tout. Le rapprochement attend donc le montant ÷ la part pro.
+          le compte pro est prélevé du tout (l’autre part n’est pas remboursée). La Trésorerie sort donc le montant ÷ la
+          part pro, et le rapprochement l’attend ; la synthèse, l’IS et la rémunération ne comptent que la part.
         </Note>
         <Note term="TVA">
           charge facturée avec TVA (20 %), donc prélevée TTC : le rapprochement du compte pro compare le prélèvement
