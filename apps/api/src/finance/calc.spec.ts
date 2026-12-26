@@ -820,6 +820,18 @@ describe('trésorerie mois par mois', () => {
     const per = cashFlow({ ...plan, companyPerPayments: [0, 0, ...Array(10).fill(null)] });
     expect(per.months.slice(0, 3).map((m) => m.companyPer)).toEqual([0, 0, 600]);
     expect(per.months[0].companyPerEntered).toBe(true);
+    // L'assurance vie payée par l'EURL aussi : 400 € commencés en septembre, 100 € par mois.
+    const life = cashFlow({
+      ...plan,
+      startMonth: 6,
+      companyLifeInsurance: 400,
+      companyLifeInsurancePayments: [...Array(5).fill(null), 0, 0, 0, ...Array(4).fill(null)],
+    });
+    expect(life.months.map((m) => m.companyLifeInsurance)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 100, 100, 100, 100]);
+    expect(life.months[6].companyLifeInsuranceEntered).toBe(true);
+    // Sans versement saisi : réparti sur les mois où le compte est ouvert.
+    const spreadLife = cashFlow({ ...plan, startMonth: 6, companyLifeInsurance: 400 });
+    expect(spreadLife.months[11].companyLifeInsurance).toBeCloseTo(400 / 7, 6);
   });
 
   it('compte les mois clos d’une année', () => {

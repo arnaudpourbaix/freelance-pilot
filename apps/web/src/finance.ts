@@ -76,6 +76,8 @@ export type Household = {
   payments: (number | null)[] | null
   /** EURL : PER pro payé chaque mois, de janvier à décembre (null : calculé) ; null : aucun. */
   companyPerPayments?: (number | null)[] | null
+  /** EURL : assurance vie payée chaque mois, de janvier à décembre (null : calculée) ; null : aucune. */
+  companyLifeInsurancePayments?: (number | null)[] | null
   /** Mois écoulés figés (calculés par le serveur, jamais envoyés). */
   frozen?: FrozenMonths | null
 }
@@ -313,6 +315,8 @@ export type CashMonth = {
   frozen: boolean
   /** PER pro saisi (versement réel), pas calculé. */
   companyPerEntered: boolean
+  /** Assurance vie payée par l'EURL saisie (versement réel), pas calculée. */
+  companyLifeInsuranceEntered: boolean
   /** Compte ouvert ce mois-là. */
   active: boolean
   companyPer: number

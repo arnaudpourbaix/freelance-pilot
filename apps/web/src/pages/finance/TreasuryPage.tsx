@@ -75,7 +75,9 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
   const lifeInsurance = c.months.some((m) => m.companyLifeInsurance > 0)
-  const sum = (k: Exclude<keyof CashMonth, 'active' | 'payEntered' | 'frozen' | 'companyPerEntered'>) =>
+  const sum = (
+    k: Exclude<keyof CashMonth, 'active' | 'payEntered' | 'frozen' | 'companyPerEntered' | 'companyLifeInsuranceEntered'>,
+  ) =>
     c.months.reduce((s, m) => s + m[k], 0)
   const { refreeze } = useFinanceMutations()
   const owner = !useActing()
@@ -145,7 +147,16 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       ? [
           {
             label: 'Assurance vie',
-            value: (m: CashMonth) => out(m.companyLifeInsurance),
+            value: (m: CashMonth) =>
+              m.companyLifeInsuranceEntered ? (
+                <Tooltip label="Versement réel, saisi dans Charges et cotisations">
+                  <Text span size="sm" c="blue" fw={600}>
+                    {out(m.companyLifeInsurance)}
+                  </Text>
+                </Tooltip>
+              ) : (
+                out(m.companyLifeInsurance)
+              ),
             total: out(sum('companyLifeInsurance')),
           },
         ]

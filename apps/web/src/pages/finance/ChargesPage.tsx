@@ -476,7 +476,14 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
   const [perPayments, setPerPayments] = useState<(number | null)[]>(
     () => household?.companyPerPayments ?? empty(),
   )
+  const [lifePayments, setLifePayments] = useState<(number | null)[]>(
+    () => household?.companyLifeInsurancePayments ?? empty(),
+  )
   const [dirty, setDirty] = useState(false)
+  const setLife = (i: number, v: number | null) => {
+    setLifePayments(lifePayments.map((p, k) => (k === i ? v : p)))
+    setDirty(true)
+  }
   const set = (i: number, v: number | null) => {
     setPayments(payments.map((p, k) => (k === i ? v : p)))
     setDirty(true)
@@ -489,6 +496,9 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
   const perEntered = perPayments.filter((p): p is number => p !== null)
   // PER pro : ligne affichée s'il y en a un dans le plan ou déjà saisi.
   const showPer = !!household && (household.perCompany > 0 || perEntered.length > 0)
+  const lifeEntered = lifePayments.filter((p): p is number => p !== null)
+  // Assurance vie payée par l'EURL : pareil.
+  const showLife = !!household && (household.companyLifeInsurance > 0 || lifeEntered.length > 0)
   const saved = (list: (number | null)[], n: number) =>
     n ? list.map((p, i) => (i + 1 < open || p === null ? null : round2(p))) : null
   const row = (
@@ -530,7 +540,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
   return (
     <Card withBorder>
       <Title order={4} mb="xs">
-        Rémunération et PER pro versés
+        Rémunération, PER pro et assurance vie versés
       </Title>
       {!household ? (
         <Text size="sm" c="dimmed">
@@ -539,7 +549,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
       ) : (
         <Stack gap="xs">
           <Notes size="sm">
-            <Note>Virements réels de l’EURL vers ton compte personnel, et vers ton PER pro.</Note>
+            <Note>Virements réels de l’EURL vers ton compte personnel, ton PER pro et ton assurance vie.</Note>
             <Note term="Mois rempli">remplace le calcul de la Trésorerie (en bleu) ; mets 0 pour un mois sans versement.</Note>
             <Note term="Mois vide">reste calculé : le total de l’année, moins les mois remplis et les mois écoulés figés, réparti sur les autres (puis réserve, minimum).</Note>
             <Note term="Reste dû">si tous les mois sont remplis, ce qui manque sur la rémunération {year} est versé l’année suivante.</Note>
@@ -560,6 +570,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
               <Table.Tbody>
                 {row('Rémunération', payments, set, sum(entered))}
                 {showPer && row('PER pro', perPayments, setPer, sum(perEntered))}
+                {showLife && row('Assurance vie', lifePayments, setLife, sum(lifeEntered))}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
@@ -570,6 +581,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
                 onClick={() => {
                   setPayments(household.payments ?? empty())
                   setPerPayments(household.companyPerPayments ?? empty())
+                  setLifePayments(household.companyLifeInsurancePayments ?? empty())
                   setDirty(false)
                 }}
               >
@@ -585,6 +597,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
                     ...household,
                     payments: saved(payments, entered.length),
                     companyPerPayments: saved(perPayments, perEntered.length),
+                    companyLifeInsurancePayments: saved(lifePayments, lifeEntered.length),
                   },
                   { onSuccess: () => setDirty(false) },
                 )
@@ -630,7 +643,7 @@ export function ChargesPage() {
           {charges && <ChargesCard key={stamp(charges)} info={charges} year={year} open={open} />}
           {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
           <PayCard
-            key={`${year}-${open}-${JSON.stringify([household?.payments ?? null, household?.companyPerPayments ?? null])}-${!!household}`}
+            key={`${year}-${open}-${JSON.stringify([household?.payments ?? null, household?.companyPerPayments ?? null, household?.companyLifeInsurancePayments ?? null])}-${!!household}`}
             household={household}
             year={year}
             open={open}

@@ -133,6 +133,8 @@ export type CashMonth = {
   frozen: boolean;
   /** PER pro saisi (versement réel), pas calculé. */
   companyPerEntered: boolean;
+  /** Assurance vie payée par l'EURL saisie (versement réel), pas calculée. */
+  companyLifeInsuranceEntered: boolean;
   /** Compte ouvert ce mois-là (faux avant le mois d'ouverture de la première année). */
   active: boolean;
   companyPer: number;
@@ -260,6 +262,8 @@ export function cashFlow(o: {
   payments?: (number | null)[] | null;
   /** PER pro réellement payé, de janvier à décembre : un montant remplace le calcul du mois. */
   companyPerPayments?: (number | null)[] | null;
+  /** Assurance vie réellement payée par l'EURL, de janvier à décembre : un montant remplace le calcul du mois. */
+  companyLifeInsurancePayments?: (number | null)[] | null;
   /**
    * Mois écoulés figés : leurs montants restent ceux du moment où ils se sont clos. Les
    * totaux de l'année moins ces mois (et les versements saisis) sont répartis sur les autres.
@@ -282,6 +286,12 @@ export function cashFlow(o: {
   const fixedContributions = actives.map((_, i) => frozenAt(i, fz?.contributions));
   const pays = spread(o.pay, fixedPay, actives);
   const pers = spread(o.companyPer, fixedPer, actives);
+  // Assurance vie : mois saisis, le reste de l'année réparti sur les autres (pas de mois figés).
+  const lives = spread(
+    o.companyLifeInsurance ?? 0,
+    actives.map((_, i) => o.companyLifeInsurancePayments?.[i] ?? null),
+    actives,
+  );
   const contributionsBase = spread(o.contributions, fixedContributions, actives);
   const months = Array.from({ length: 12 }, (_, i) => {
     const active = actives[i];
@@ -292,7 +302,7 @@ export function cashFlow(o: {
       charges: 0,
       pay: pays.values[i],
       companyPer: pers.values[i],
-      companyLifeInsurance: active ? (o.companyLifeInsurance ?? 0) / open : 0,
+      companyLifeInsurance: lives.values[i],
       contributions: debits
         ? // Prélevé avant l'ouverture du compte : à l'ouverture.
           i + 1 === start
@@ -382,6 +392,7 @@ export function cashFlow(o: {
       payEntered: entered,
       frozen: !!fz && i < fz.month && m.active,
       companyPerEntered: o.companyPerPayments?.[i] != null,
+      companyLifeInsuranceEntered: o.companyLifeInsurancePayments?.[i] != null,
       previousPay,
       flow,
       balance,

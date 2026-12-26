@@ -220,6 +220,13 @@ class HouseholdBody {
   @ArrayMinSize(12)
   @ArrayMaxSize(12)
   companyPerPayments?: (number | null)[] | null;
+
+  /** Assurance vie payée par l'EURL chaque mois (null : calculée) ; vérifiée par le service. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
+  companyLifeInsurancePayments?: (number | null)[] | null;
 }
 
 const euroField = () => (target: object, key: string) => {

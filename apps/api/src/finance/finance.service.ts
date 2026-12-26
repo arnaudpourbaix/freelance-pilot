@@ -84,6 +84,7 @@ export type HouseholdInput = {
   accountOpenMonth?: number | null;
   payments?: (number | null)[] | null;
   companyPerPayments?: (number | null)[] | null;
+  companyLifeInsurancePayments?: (number | null)[] | null;
 };
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
@@ -418,12 +419,15 @@ export class FinanceService {
       throw new BadRequestException('Rémunération versée invalide (un montant ou rien par mois)');
     if (!monthly(input.companyPerPayments))
       throw new BadRequestException('PER pro versé invalide (un montant ou rien par mois)');
+    if (!monthly(input.companyLifeInsurancePayments))
+      throw new BadRequestException('Assurance vie versée invalide (un montant ou rien par mois)');
     // Les mois écoulés gardent les montants d'avant le changement (réoptimisation…).
     await this.freezeClosedMonths(userId);
     const data = {
       ...input,
       payments: input.payments ?? Prisma.DbNull,
       companyPerPayments: input.companyPerPayments ?? Prisma.DbNull,
+      companyLifeInsurancePayments: input.companyLifeInsurancePayments ?? Prisma.DbNull,
     };
     await this.prisma.household.upsert({
       where: { userId_year: { userId, year } },
@@ -805,6 +809,7 @@ export class FinanceService {
         payEntered: m.payEntered,
         frozen: m.frozen,
         companyPerEntered: m.companyPerEntered,
+        companyLifeInsuranceEntered: m.companyLifeInsuranceEntered,
         active: m.active,
         companyPer: round2(m.companyPer),
         companyLifeInsurance: round2(m.companyLifeInsurance),
@@ -928,6 +933,7 @@ export class FinanceService {
       startMonth: s.household?.accountOpenMonth ?? null,
       payments: (s.household?.payments as (number | null)[] | null) ?? null,
       companyPerPayments: (s.household?.companyPerPayments as (number | null)[] | null) ?? null,
+      companyLifeInsurancePayments: (s.household?.companyLifeInsurancePayments as (number | null)[] | null) ?? null,
       frozen: frozenMonths(s.household?.frozen),
       contributionDebits: debits,
       contributionsCatchUp: catchUp,

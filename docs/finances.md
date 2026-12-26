@@ -379,7 +379,9 @@ qui vient de se clore, et juste avant tout changement du foyer, des charges ou d
   égales. Exemple : 5 000 € versés en janvier et en février, puis 12 000 € laissés dans l'EURL
   en mars pour un total ramené à 48 000 € : 3 800 € par mois de mars à décembre.
 - **Versement réel** : la rémunération et le PER pro saisis mois par mois dans Charges et
-  cotisations l'emportent toujours sur le mois figé.
+  cotisations l'emportent toujours sur le mois figé. L'assurance vie payée par l'EURL se saisit
+  de même (elle n'a pas de mois figés) : un contrat commencé en cours d'année, avec 0 sur les
+  mois d'avant, voit son montant annuel réparti sur les mois suivants.
 - **Synthèse mensuelle** : en cours d'année, elle montre les montants des mois restants et
   rappelle ce qui a déjà été versé.
 - **Trésorerie** : les mois figés portent un cadenas. « Recalculer les mois écoulés » les
