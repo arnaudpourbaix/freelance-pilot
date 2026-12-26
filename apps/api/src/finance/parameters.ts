@@ -40,6 +40,8 @@ export type SocialValue = { rate: number; debits?: number[] | null };
  * janvier à décembre, pour une charge qui varie (amount en est alors la somme).
  * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
  * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
+ * share : part de la dépense prise en charge par l'EURL, en % (amount est cette part) ; le compte
+ * pro est prélevé du tout. Absent : 100.
  */
 export type ChargesValue = {
   items: {
@@ -49,6 +51,7 @@ export type ChargesValue = {
     months?: number[] | null;
     recurring?: boolean;
     vat?: boolean;
+    share?: number;
   }[];
 };
 
@@ -182,7 +185,9 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
                 i.months.every((m) => isAmount(m)) &&
                 Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)) &&
             (i.recurring === undefined || typeof i.recurring === 'boolean') &&
-            (i.vat === undefined || typeof i.vat === 'boolean'),
+            (i.vat === undefined || typeof i.vat === 'boolean') &&
+            (i.share === undefined ||
+              (Number.isInteger(i.share) && (i.share as number) >= 1 && (i.share as number) <= 100)),
         )
       )
         return 'Charges invalides';

@@ -27,9 +27,11 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
   const [amount, setAmount] = useState<string | number>(source.amount)
   const [rhythm, setRhythm] = useState<'monthly' | 'once'>('monthly')
   const [vat, setVat] = useState(true)
+  const [share, setShare] = useState<string | number>(100)
+  const part = Math.min(100, Math.max(1, Math.round(Number(share)) || 100))
   const paid = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
-  // Charges saisies HT : le prélèvement d'une charge avec TVA est TTC.
-  const value = vat ? round2(paid / (1 + VAT_RATE)) : paid
+  // Charges saisies HT et pour la part de l'EURL : le prélèvement est TTC (avec TVA) et entier.
+  const value = round2(((vat ? paid / (1 + VAT_RATE) : paid) * part) / 100)
   const name = label.trim().replace(/\s+/g, ' ')
   const taken =
     charges.some((c) => c.label.toLowerCase() === name.toLowerCase()) ||
@@ -43,7 +45,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
 
   const submit = async () => {
     if (!valid) return
-    const charge: Charge = { label: name, amount: total, month: null, months, recurring: rhythm === 'monthly', vat }
+    const charge: Charge = { label: name, amount: total, month: null, months, recurring: rhythm === 'monthly', vat, ...(part < 100 ? { share: part } : {}) }
     try {
       await setParameter.mutateAsync({ key: 'CHARGES', year: source.year, value: { items: [...charges, charge] } })
       // Le fournisseur est rattaché à la nouvelle charge, pour ses opérations passées et à venir.
@@ -100,9 +102,24 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           label="Facturée avec TVA (20 %)"
           description={
             vat
-              ? `Enregistrée HT : ${money(value || 0)}.`
+              ? 'Enregistrée hors taxes.'
               : 'Pas de TVA (assurance, mutuelle, frais bancaires, fournisseur étranger…).'
           }
+        />
+        <NumberInput
+          label="Part prise en charge par l’EURL"
+          description={
+            part < 100
+              ? `Dépense partagée : seuls ${money(value || 0)}${vat ? ' HT' : ''} sont une charge de l’EURL.`
+              : undefined
+          }
+          value={share}
+          onChange={setShare}
+          min={1}
+          max={100}
+          allowNegative={false}
+          allowDecimal={false}
+          suffix=" %"
         />
         <SegmentedControl
           value={rhythm}

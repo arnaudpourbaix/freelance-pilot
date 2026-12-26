@@ -102,8 +102,9 @@ export function plannedByTarget(cash: Extract<CashFlow, { available: true }>): M
     [PRO_TARGETS.CORPORATE_TAX, m.map((x) => x.corporateTax)],
   ])
   for (const c of cash.charges) {
-    // Charges saisies HT : prélevées TTC si elles sont facturées avec TVA.
-    const months = chargeMonths(c, cash.accountOpenMonth).map((a) => (c.vat ? a * (1 + VAT_RATE) : a))
+    // Charges saisies HT et pour la part de l'EURL : prélevées TTC (avec TVA) et en entier.
+    const factor = (c.vat ? 1 + VAT_RATE : 1) * (100 / (c.share ?? 100))
+    const months = chargeMonths(c, cash.accountOpenMonth).map((a) => a * factor)
     const before = planned.get(c.label)
     planned.set(c.label, before ? before.map((a, i) => a + months[i]) : months)
   }
