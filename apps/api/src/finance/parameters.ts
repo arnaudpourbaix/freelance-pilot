@@ -39,6 +39,7 @@ export type SocialValue = { rate: number; debits?: number[] | null };
  * payée chaque mois, un douzième du montant. months : montant de chaque mois, de
  * janvier à décembre, pour une charge qui varie (amount en est alors la somme).
  * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
+ * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
  */
 export type ChargesValue = {
   items: {
@@ -47,6 +48,7 @@ export type ChargesValue = {
     month?: number | null;
     months?: number[] | null;
     recurring?: boolean;
+    vat?: boolean;
   }[];
 };
 
@@ -179,7 +181,8 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
                 i.months.length === 12 &&
                 i.months.every((m) => isAmount(m)) &&
                 Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)) &&
-            (i.recurring === undefined || typeof i.recurring === 'boolean'),
+            (i.recurring === undefined || typeof i.recurring === 'boolean') &&
+            (i.vat === undefined || typeof i.vat === 'boolean'),
         )
       )
         return 'Charges invalides';

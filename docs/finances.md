@@ -502,8 +502,12 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   L'état vaut **Conforme** (à 1 € ou 2 % près), **Écart**, **Pas d'opération** (prévu sans
   opération), **Non prévu** (opération sans prévu ce mois-là), **Sans prévu** (TVA, mouvements
   internes) ou **À venir** (mois après le dernier relevé). En dessous, les opérations sans
-  correspondance du mois. Les charges sont réparties comme dans la Trésorerie ; les factures,
-  prévues hors taxes, sont comparées TTC (TVA à 20 %).
+  correspondance du mois. Les charges sont réparties comme dans la Trésorerie.
+- **TVA** : factures et charges sont prévues **HT**, le compte est prélevé **TTC**. Les factures
+  sont comparées au prévu + 20 %, ainsi que les charges cochées **TVA** dans le tableau des
+  charges (pas de TVA sur les assurances, la mutuelle, la prévoyance, les frais bancaires ni un
+  fournisseur étranger). « Ajouter aux charges » enregistre le montant prélevé moins la TVA si la
+  case « Facturée avec TVA » est cochée (par défaut).
 
 Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
 les rattacher à nouveau (changer la règle).

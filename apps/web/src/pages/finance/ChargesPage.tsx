@@ -38,23 +38,31 @@ const round2 = (x: number) => Math.round(x * 100) / 100
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
 const num = (v: string | number) => (typeof v === 'number' ? v : Number(v) || 0)
 
-type Row = { label: string; months: number[]; recurring: boolean }
+type Row = { label: string; months: number[]; recurring: boolean; vat: boolean }
 
 /** Montants mois par mois d'une charge ; une charge mensuelle est répartie au centime près. */
 function toRow(c: Charge): Row {
   const recurring = c.recurring ?? true
-  if (c.months) return { label: c.label, months: [...c.months], recurring }
+  const vat = c.vat ?? false
+  if (c.months) return { label: c.label, months: [...c.months], recurring, vat }
   if (c.month)
-    return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)), recurring }
+    return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)), recurring, vat }
   const each = round2(c.amount / 12)
   const months = Array(12).fill(each) as number[]
   months[11] = round2(c.amount - each * 11)
-  return { label: c.label, months, recurring }
+  return { label: c.label, months, recurring, vat }
 }
 
 const toCharge = (r: Row): Charge => {
   const months = r.months.map(round2)
-  return { label: r.label.trim(), amount: round2(sum(months)), month: null, months, recurring: r.recurring }
+  return {
+    label: r.label.trim(),
+    amount: round2(sum(months)),
+    month: null,
+    months,
+    recurring: r.recurring,
+    vat: r.vat,
+  }
 }
 
 const toParameters = (
@@ -157,7 +165,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
             size="compact-sm"
             variant="light"
             leftSection={<IconPlus size={14} />}
-            onClick={() => update([...rows, { label: '', months: Array(12).fill(0), recurring: true }])}
+            onClick={() => update([...rows, { label: '', months: Array(12).fill(0), recurring: true, vat: true }])}
           >
             Ajouter une charge
           </Button>
@@ -168,6 +176,10 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
         <Note term="Utilisés">tels quels par la Trésorerie ; leur total sur l’année par la synthèse et l’IS.</Note>
         <Note term="Récurrentes">
           seules les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
+        </Note>
+        <Note term="TVA">
+          charge facturée avec TVA (20 %), donc prélevée TTC : le rapprochement du compte pro compare le prélèvement
+          au montant HT + 20 %. Pas de TVA sur les assurances, la mutuelle, la prévoyance ni les frais bancaires.
         </Note>
       </Notes>
       <LockNote open={open} year={year} />
@@ -183,7 +195,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
         </Text>
       ) : (
         // Hauteur bornée : l'en-tête des mois reste visible en faisant défiler les charges.
-        <Table.ScrollContainer minWidth={1350} maxHeight="calc(100vh - 220px)">
+        <Table.ScrollContainer minWidth={1400} maxHeight="calc(100vh - 220px)">
           <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
             <Table.Thead>
               <Table.Tr>
@@ -191,6 +203,11 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                 <Table.Th ta="center">
                   <Tooltip label="Récurrente : reprise d’une année sur l’autre">
                     <span>Réc.</span>
+                  </Tooltip>
+                </Table.Th>
+                <Table.Th ta="center">
+                  <Tooltip label="Facturée avec TVA (20 %) : prélevée TTC sur le compte pro">
+                    <span>TVA</span>
                   </Tooltip>
                 </Table.Th>
                 {SHORT.map((m, i) => (
@@ -221,6 +238,14 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                       aria-label="Récurrente"
                       checked={r.recurring}
                       onChange={(e) => setRow(i, { recurring: e.currentTarget.checked })}
+                      style={{ display: 'inline-block' }}
+                    />
+                  </Table.Td>
+                  <Table.Td ta="center">
+                    <Checkbox
+                      aria-label="Facturée avec TVA"
+                      checked={r.vat}
+                      onChange={(e) => setRow(i, { vat: e.currentTarget.checked })}
                       style={{ display: 'inline-block' }}
                     />
                   </Table.Td>
@@ -270,6 +295,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
             <Table.Tfoot>
               <Table.Tr fw={700}>
                 <Table.Td>Total</Table.Td>
+                <Table.Td />
                 <Table.Td />
                 {totals.map((t, m) => (
                   <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>

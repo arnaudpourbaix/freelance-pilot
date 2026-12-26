@@ -1,9 +1,9 @@
-import { Button, Group, Modal, NumberInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Checkbox, Group, Modal, NumberInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { MONTHS, useBankMutations, useFinanceMutations, type Charge } from '../../finance.ts'
 import { money } from './categories.ts'
-import { PRO_TARGETS, chargeLabel, useProCharges, type ChargeSource } from './pro.ts'
+import { PRO_TARGETS, VAT_RATE, chargeLabel, useProCharges, type ChargeSource } from './pro.ts'
 
 const round2 = (x: number) => Math.round(x * 100) / 100
 
@@ -26,7 +26,10 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
   const [label, setLabel] = useState(chargeLabel(source.merchant))
   const [amount, setAmount] = useState<string | number>(source.amount)
   const [rhythm, setRhythm] = useState<'monthly' | 'once'>('monthly')
-  const value = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
+  const [vat, setVat] = useState(true)
+  const paid = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
+  // Charges saisies HT : le prélèvement d'une charge avec TVA est TTC.
+  const value = vat ? round2(paid / (1 + VAT_RATE)) : paid
   const name = label.trim().replace(/\s+/g, ' ')
   const taken =
     charges.some((c) => c.label.toLowerCase() === name.toLowerCase()) ||
@@ -40,7 +43,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
 
   const submit = async () => {
     if (!valid) return
-    const charge: Charge = { label: name, amount: total, month: null, months, recurring: rhythm === 'monthly' }
+    const charge: Charge = { label: name, amount: total, month: null, months, recurring: rhythm === 'monthly', vat }
     try {
       await setParameter.mutateAsync({ key: 'CHARGES', year: source.year, value: { items: [...charges, charge] } })
       // Le fournisseur est rattaché à la nouvelle charge, pour ses opérations passées et à venir.
@@ -74,7 +77,8 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           required
         />
         <NumberInput
-          label="Montant"
+          label="Montant prélevé"
+          description={vat ? 'TTC, comme sur le relevé' : undefined}
           inputMode="decimal"
           value={amount}
           onChange={setAmount}
@@ -90,6 +94,16 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           }
           required
         />
+        <Checkbox
+          checked={vat}
+          onChange={(e) => setVat(e.currentTarget.checked)}
+          label="Facturée avec TVA (20 %)"
+          description={
+            vat
+              ? `Enregistrée HT : ${money(value || 0)}.`
+              : 'Pas de TVA (assurance, mutuelle, frais bancaires, fournisseur étranger…).'
+          }
+        />
         <SegmentedControl
           value={rhythm}
           onChange={(v) => setRhythm(v as 'monthly' | 'once')}
@@ -100,8 +114,8 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
         />
         <Text size="xs" c="dimmed">
           {rhythm === 'monthly'
-            ? `${money(round2(value) || 0)} par mois de ${MONTHS[source.month - 1].toLowerCase()} à décembre ${source.year} (${money(total)}), reprise les années suivantes.`
-            : `${money(total)} en ${MONTHS[source.month - 1].toLowerCase()} ${source.year} seulement.`}{' '}
+            ? `${money(round2(value) || 0)}${vat ? ' HT' : ''} par mois de ${MONTHS[source.month - 1].toLowerCase()} à décembre ${source.year} (${money(total)}), reprise les années suivantes.`
+            : `${money(total)}${vat ? ' HT' : ''} en ${MONTHS[source.month - 1].toLowerCase()} ${source.year} seulement.`}{' '}
           Le fournisseur sera rattaché à cette charge pour ses opérations suivantes.
         </Text>
         {charges.length >= 50 && (

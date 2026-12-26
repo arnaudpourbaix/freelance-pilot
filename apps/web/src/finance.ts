@@ -112,6 +112,7 @@ export type SocialValue = { rate: number; debits?: number[] | null }
 /**
  * months : montant de chaque mois, de janvier à décembre (amount en est la somme).
  * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
+ * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
  */
 export type Charge = {
   label: string
@@ -119,6 +120,7 @@ export type Charge = {
   month?: number | null
   months?: number[] | null
   recurring?: boolean
+  vat?: boolean
 }
 export type ChargesValue = { items: Charge[] }
 
