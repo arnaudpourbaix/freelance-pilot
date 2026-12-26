@@ -511,11 +511,11 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   fournisseur étranger). « Ajouter aux charges » enregistre le montant prélevé moins la TVA si la
   case « Facturée avec TVA » est cochée (par défaut).
 - **Part pro** : une dépense partagée (box internet, mobile) n'est qu'en partie une charge de
-  l'EURL. Le tableau des charges en garde la part (colonne **Part pro**, 100 % par défaut), mais
-  le compte pro est prélevé du tout, et l'autre part n'est pas remboursée à l'EURL. La
-  Trésorerie sort donc le montant ÷ la part pro, et le rapprochement l'attend (12 € à 50 % →
-  24 €, TVA comprise si la charge est cochée TVA). La synthèse, l'IS et la rémunération ne
-  comptent que la part pro.
+  l'EURL. On saisit le **montant facturé**, avec sa part pro (colonne **Part pro**, 100 % par
+  défaut). Le compte pro paie le tout et l'autre part n'est pas remboursée à l'EURL : la
+  Trésorerie le sort en entier et le rapprochement l'attend tel quel (TVA comprise si la charge
+  est cochée TVA). La synthèse, l'IS et la rémunération n'en comptent que la part pro
+  (24 € à 50 % → 12 €), totalisée sous le tableau des charges (« Charge de l'EURL »).
 
 Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
 les rattacher à nouveau (changer la règle).

@@ -115,8 +115,8 @@ export type SocialValue = { rate: number; debits?: number[] | null }
  * months : montant de chaque mois, de janvier à décembre (amount en est la somme).
  * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
  * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
- * share : part de la dépense prise en charge par l'EURL, en % (amount est cette part) ; le compte
- * pro est prélevé du tout. Absent : 100.
+ * share : part de la dépense prise en charge par l'EURL, en % ; amount et months sont le montant
+ * facturé, prélevé en entier sur le compte pro. Absent : 100.
  */
 export type Charge = {
   label: string

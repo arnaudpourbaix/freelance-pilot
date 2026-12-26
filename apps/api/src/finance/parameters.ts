@@ -40,8 +40,8 @@ export type SocialValue = { rate: number; debits?: number[] | null };
  * janvier à décembre, pour une charge qui varie (amount en est alors la somme).
  * recurring : reprise d'une année sur l'autre (abonnement, cotisation) ; absent : oui.
  * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
- * share : part de la dépense prise en charge par l'EURL, en % (amount est cette part) ; le compte
- * pro est prélevé du tout. Absent : 100.
+ * share : part de la dépense prise en charge par l'EURL, en % ; amount et months sont le montant
+ * facturé, prélevé en entier sur le compte pro. Absent : 100.
  */
 export type ChargesValue = {
   items: {
@@ -233,3 +233,10 @@ export const DEFAULT_PARAMETERS: {
     },
   },
 };
+
+/** Charge de l'EURL d'une dépense : sa part pro du montant facturé (synthèse, IS, rémunération). */
+export const chargeCost = (c: { amount: number; share?: number }) => (c.amount * (c.share ?? 100)) / 100;
+
+/** Total des charges de l'EURL : la part pro de chaque dépense. */
+export const chargesCost = (items: { amount: number; share?: number }[]) =>
+  items.reduce((s, c) => s + chargeCost(c), 0);

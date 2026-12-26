@@ -372,7 +372,13 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             hint={
               miss('CHARGES')
                 ? `Charges ${s.year} non saisies`
-                : s.charges.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')
+                : s.charges.items
+                    .map((c) =>
+                      c.share && c.share < 100
+                        ? `${c.label} ${euros((c.amount * c.share) / 100)} (${c.share} %)`
+                        : `${c.label} ${euros(c.amount)}`,
+                    )
+                    .join(' · ')
             }
           />
           <Row label="Marge" value={miss('CHARGES') ? NA : euros(s.margin)} strong />

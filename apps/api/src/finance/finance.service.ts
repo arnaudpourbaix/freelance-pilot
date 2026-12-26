@@ -39,6 +39,7 @@ import {
   DEFAULT_PARAMETERS,
   PARAMETER_INFO,
   PARAMETER_KEYS,
+  chargesCost,
   expectedYear,
   invalidValue,
   type ParameterKey,
@@ -505,7 +506,7 @@ export class FinanceService {
     }
     const revenue = done.revenue + planned.revenue;
     const charges = chargesP?.value.items ?? [];
-    const chargesTotal = charges.reduce((s, c) => s + c.amount, 0);
+    const chargesTotal = chargesCost(charges);
     const socialRate = socialP?.value.rate ?? 0;
     const partnerIncome = household?.partnerIncome ?? 0;
     // Année en entreprise individuelle : bénéfice déclaré, sans abattement de 10 %.
@@ -992,7 +993,7 @@ export class FinanceService {
       this.parameter(userId, 'SOCIAL', year, now),
     ]);
     const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
-    const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
+    const charges = chargesCost(chargesP?.value.items ?? []);
     const pay = remuneration(revenue, charges, socialP?.value.rate ?? 0, h.retainedProfit);
     return corporateTax(pay.retained);
   }
@@ -1006,7 +1007,7 @@ export class FinanceService {
     ]);
     if (!chargesP || !socialP) return null;
     const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
-    const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
+    const charges = chargesCost(chargesP?.value.items ?? []);
     return remuneration(revenue, charges, socialP?.value.rate ?? 0, retained, companyPer).net;
   }
 
@@ -1235,7 +1236,7 @@ export class FinanceService {
     const children = household.cafChildren;
     const input = {
       revenue,
-      charges: (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0),
+      charges: chargesCost(chargesP?.value.items ?? []),
       socialRate: socialP?.value.rate ?? 0,
       tax: taxP.value,
       couple: household.couple,

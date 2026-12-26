@@ -30,8 +30,8 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
   const [share, setShare] = useState<string | number>(100)
   const part = Math.min(100, Math.max(1, Math.round(Number(share)) || 100))
   const paid = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
-  // Charges saisies HT et pour la part de l'EURL : le prélèvement est TTC (avec TVA) et entier.
-  const value = round2(((vat ? paid / (1 + VAT_RATE) : paid) * part) / 100)
+  // Charges saisies HT : le prélèvement d'une charge avec TVA est TTC.
+  const value = round2(vat ? paid / (1 + VAT_RATE) : paid)
   const name = label.trim().replace(/\s+/g, ' ')
   const taken =
     charges.some((c) => c.label.toLowerCase() === name.toLowerCase()) ||
@@ -110,7 +110,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           label="Part prise en charge par l’EURL"
           description={
             part < 100
-              ? `Dépense partagée : seuls ${money(value || 0)}${vat ? ' HT' : ''} sont une charge de l’EURL.`
+              ? `Dépense partagée : seuls ${money(round2((value * part) / 100) || 0)}${vat ? ' HT' : ''} sont une charge de l’EURL (IS, rémunération).`
               : undefined
           }
           value={share}

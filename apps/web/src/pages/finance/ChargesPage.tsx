@@ -146,6 +146,9 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
     .sort((a, b) => Math.abs(a.year - year) - Math.abs(b.year - year) || b.year - a.year)[0]
   const invalid = rows.some((r) => !r.label.trim())
   const totals = MONTHS.map((_, i) => sum(rows.map((r) => r.months[i])))
+  // Part pro des dépenses partagées : ce qui compte en charge pour l'IS et la rémunération.
+  const shared = rows.some((r) => r.share < 100)
+  const proTotals = MONTHS.map((_, i) => sum(rows.map((r) => (r.months[i] * r.share) / 100)))
 
   return (
     <Card withBorder>
@@ -180,9 +183,9 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
           seules les charges récurrentes (abonnements, cotisations…) sont reprises d’une année sur l’autre.
         </Note>
         <Note term="Part pro">
-          part de la dépense prise en charge par l’EURL (box internet, mobile partagés…) : le montant saisi est cette part,
-          le compte pro est prélevé du tout (l’autre part n’est pas remboursée). La Trésorerie sort donc le montant ÷ la
-          part pro, et le rapprochement l’attend ; la synthèse, l’IS et la rémunération ne comptent que la part.
+          part de la dépense prise en charge par l’EURL (box internet, mobile partagés…). Saisis le montant facturé : la
+          Trésorerie et le rapprochement le prennent en entier (le compte pro paie tout) ; la synthèse, l’IS et la
+          rémunération n’en comptent que la part pro.
         </Note>
         <Note term="TVA">
           charge facturée avec TVA (20 %), donc prélevée TTC : le rapprochement du compte pro compare le prélèvement
@@ -218,7 +221,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                   </Tooltip>
                 </Table.Th>
                 <Table.Th ta="center">
-                  <Tooltip label="Part prise en charge par l’EURL : le montant saisi est cette part, le compte pro est prélevé du tout">
+                  <Tooltip label="Part prise en charge par l’EURL : saisis le montant facturé, seule cette part compte en charge (IS, rémunération)">
                     <span>Part pro</span>
                   </Tooltip>
                 </Table.Th>
@@ -336,6 +339,27 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                 </Table.Td>
                 <Table.Td />
               </Table.Tr>
+              {shared && (
+                <Table.Tr c="dimmed">
+                  <Table.Td>
+                    <Tooltip label="Part pro des dépenses partagées : ce qui compte pour l’IS et la rémunération">
+                      <span>Charge de l’EURL</span>
+                    </Tooltip>
+                  </Table.Td>
+                  <Table.Td />
+                  <Table.Td />
+                  <Table.Td />
+                  {proTotals.map((t, m) => (
+                    <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      {euros(t)}
+                    </Table.Td>
+                  ))}
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                    {euros(sum(proTotals))}
+                  </Table.Td>
+                  <Table.Td />
+                </Table.Tr>
+              )}
             </Table.Tfoot>
           </Table>
         </Table.ScrollContainer>
