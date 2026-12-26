@@ -27,7 +27,7 @@ import {
 import { today } from '../../format.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { money, OUTSIDE } from './categories.ts'
-import { PRO_TARGETS, chargeSource, unclassified, type ChargeSource } from './pro.ts'
+import { PRO_TARGETS, chargeSource, sortTargets, unclassified, type ChargeSource } from './pro.ts'
 import { AddChargeModal } from './proCharge.tsx'
 
 /** Montant d'opération : « − 52,30 € » pour une dépense, « + 12,50 € » pour une rentrée. */
@@ -265,7 +265,7 @@ function ClassifyForm({
           <Stack gap={6}>
             <Select
               label="Poste prévu"
-              data={[...new Set([...categories, ...(category ? [category] : [])])]}
+              data={sortTargets([...categories, ...(category ? [category] : [])])}
               value={category || null}
               onChange={(v) => setCategory(v ?? '')}
               searchable

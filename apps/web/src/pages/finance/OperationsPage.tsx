@@ -46,6 +46,7 @@ import {
   VAT_RATE,
   chargeSource,
   monthCheck,
+  sortTargets,
   unclassified,
   usePlanned,
   useProTargets,
@@ -512,7 +513,7 @@ function Rules({ categories, account }: { categories: string[]; account: Account
             <Group gap="xs" wrap="nowrap">
               <Select
                 aria-label={`${pro ? 'Poste' : 'Catégorie'} de ${r.merchant}`}
-                data={[...new Set([...categories, r.category])]}
+                data={pro ? sortTargets([...categories, r.category]) : [...new Set([...categories, r.category])]}
                 value={r.category}
                 onChange={(c) => c && c !== r.category && updateRule.mutate({ id: r.id, category: c }, { onError })}
                 searchable

@@ -66,11 +66,15 @@ export function useProCharges(year: number): Charge[] {
   return info?.years.find((y) => y.year === year)?.value.items ?? []
 }
 
-/** Postes auxquels rattacher une opération pro : postes calculés, puis les charges de l'année. */
+/** Postes triés par ordre alphabétique (accents et casse ignorés), sans doublon. */
+export const sortTargets = (targets: string[]) =>
+  [...new Set(targets)].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+
+/** Postes auxquels rattacher une opération pro : postes calculés et charges de l'année, triés. */
 export function useProTargets(year: number) {
   const charges = useProCharges(year)
   const fixed = Object.values(PRO_TARGETS) as string[]
-  return [...fixed, ...charges.map((c) => c.label).filter((l) => !fixed.includes(l))]
+  return sortTargets([...fixed, ...charges.map((c) => c.label)])
 }
 
 /**
