@@ -125,7 +125,8 @@ export type CheckRow = {
   status: CheckStatus
 }
 
-const round2 = (x: number) => Math.round(x * 100) / 100
+/** Arrondi au centime, sans « −0 » (une sortie nulle s'affiche 0 €). */
+const round2 = (x: number) => Math.round(x * 100) / 100 + 0
 
 /**
  * Rapprochement d'un mois : chaque poste prévu ou rencontré, son prévu, son réel et l'état.
