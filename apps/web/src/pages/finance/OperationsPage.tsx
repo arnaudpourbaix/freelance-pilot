@@ -49,11 +49,12 @@ import {
   sortTargets,
   unclassified,
   usePlanned,
+  useProCharges,
   useProTargets,
   type ChargeSource,
   type CheckStatus,
 } from './pro.ts'
-import { AddChargeModal } from './proCharge.tsx'
+import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
@@ -573,6 +574,9 @@ function Reconciliation({ year, categories }: { year: number; categories: string
   const [month, setMonth] = useState(startMonth(year))
   /** Poste dont les opérations sont dépliées. */
   const [open, setOpen] = useState<string | null>(null)
+  const [retain, setRetain] = useState<ActualSource | null>(null)
+  const canWrite = useCanWrite('operations')
+  const charges = useProCharges(year)
   const plan = usePlanned(year)
   const ops = useBankYear(year, 'PRO')
   if (plan.isPending || ops.isPending)
@@ -640,6 +644,11 @@ function Reconciliation({ year, categories }: { year: number; categories: string
                   const status = later && (r.status === 'MISSING' || r.status === 'GAP') ? 'LATER' : r.status
                   const gap = r.planned === null ? null : r.actual - r.planned
                   const expanded = open === r.target && r.count > 0
+                  // Écart sur une charge : le prélèvement réel peut remplacer le prévu du mois.
+                  const retainable =
+                    canWrite &&
+                    (status === 'GAP' || status === 'UNPLANNED') &&
+                    charges.filter((c) => c.label === r.target).length === 1
                   return (
                     <Fragment key={r.target}>
                       <Table.Tr>
@@ -670,6 +679,19 @@ function Reconciliation({ year, categories }: { year: number; categories: string
                           <Badge color={STATUS[status].color} variant="light" style={{ textTransform: 'none' }}>
                             {STATUS[status].label}
                           </Badge>
+                          {retainable && (
+                            <Anchor
+                              component="button"
+                              type="button"
+                              size="xs"
+                              display="block"
+                              onClick={() =>
+                                setRetain({ label: r.target, year, month, paid: r.actual, planned: r.planned ?? 0 })
+                              }
+                            >
+                              Retenir le réel
+                            </Anchor>
+                          )}
                         </Table.Td>
                       </Table.Tr>
                       {expanded && (
@@ -704,6 +726,7 @@ function Reconciliation({ year, categories }: { year: number; categories: string
           <TransactionList transactions={unmatched} categories={categories} firstDivider={false} account="PRO" />
         </Card>
       )}
+      <RetainActualModal source={retain} onClose={() => setRetain(null)} />
     </Stack>
   )
 }

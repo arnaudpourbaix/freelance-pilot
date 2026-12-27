@@ -1,9 +1,19 @@
 import { Button, Checkbox, Group, Modal, NumberInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
-import { MONTHS, useBankMutations, useFinanceMutations, type Charge } from '../../finance.ts'
+import { MONTHS, useBankMutations, useCashFlow, useFinanceMutations, type Charge } from '../../finance.ts'
 import { money } from './categories.ts'
-import { PRO_TARGETS, VAT_RATE, chargeLabel, useProCharges, type ChargeSource } from './pro.ts'
+import {
+  PRO_TARGETS,
+  VAT_RATE,
+  alignedNextYear,
+  chargeLabel,
+  chargeMonths,
+  isAnnual,
+  useProCharges,
+  withActual,
+  type ChargeSource,
+} from './pro.ts'
 
 const round2 = (x: number) => Math.round(x * 100) / 100
 
@@ -150,5 +160,108 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
         </Group>
       </Stack>
     </form>
+  )
+}
+
+/** Ligne du rapprochement dont le réel doit remplacer le prévu d'une charge. */
+export type ActualSource = {
+  label: string
+  year: number
+  month: number
+  /** Prélevé ce mois, en positif (TTC). */
+  paid: number
+  /** Prévu du mois, TTC. */
+  planned: number
+}
+
+/**
+ * Retient le prélèvement réel d'un mois à la place du prévu de la charge. Une charge annuelle
+ * plus chère que prévu (hausse de tarif) peut aussi être alignée dans l'année suivante.
+ */
+export function RetainActualModal({ source, onClose }: { source: ActualSource | null; onClose: () => void }) {
+  return (
+    <Modal opened={source !== null} onClose={onClose} title="Retenir le réel">
+      {source && <RetainActualForm key={`${source.label}-${source.month}`} source={source} onClose={onClose} />}
+    </Modal>
+  )
+}
+
+function RetainActualForm({ source, onClose }: { source: ActualSource; onClose: () => void }) {
+  const charges = useProCharges(source.year)
+  const nextCharges = useProCharges(source.year + 1)
+  const cash = useCashFlow(source.year)
+  const { setParameter } = useFinanceMutations()
+  const start = cash.data?.available ? cash.data.accountOpenMonth : null
+  const index = charges.findIndex((c) => c.label === source.label)
+  const charge = index >= 0 ? charges[index] : null
+  const annual = charge !== null && isAnnual(charge, start)
+  const nextIndex = nextCharges.findIndex((c) => c.label === source.label)
+  const next = annual && source.paid > source.planned && nextIndex >= 0 ? alignedNextYear(nextCharges[nextIndex], source.paid) : null
+  const [align, setAlign] = useState(true)
+  const month = MONTHS[source.month - 1].toLowerCase()
+  const ht = charge?.vat ? ' HT' : ''
+
+  if (!charge) return <Text size="sm">Aucune charge « {source.label} » en {source.year}.</Text>
+  const updated = withActual(charge, start, source.month, source.paid)
+  const others = chargeMonths(charge, start).filter((a, i) => i + 1 !== source.month && a > 0)
+
+  const submit = async () => {
+    try {
+      await setParameter.mutateAsync({
+        key: 'CHARGES',
+        year: source.year,
+        value: { items: charges.map((c, i) => (i === index ? updated : c)) },
+      })
+      if (next && align)
+        await setParameter.mutateAsync({
+          key: 'CHARGES',
+          year: source.year + 1,
+          value: { items: nextCharges.map((c, i) => (i === nextIndex ? next : c)) },
+        })
+      notifications.show({
+        message: `« ${source.label} » : réel de ${month} retenu${next && align ? `, ${source.year + 1} aligné` : ''}`,
+      })
+      onClose()
+    } catch (err) {
+      notifications.show({ color: 'red', message: (err as Error).message })
+    }
+  }
+
+  return (
+    <Stack>
+      <Text size="sm">
+        En {month} {source.year}, « {source.label} » compte {money(source.paid)} prélevés au lieu de{' '}
+        {money(source.planned)} prévus
+        {charge.vat ? `, soit ${money(updated.months![source.month - 1])} HT` : ''}.
+        {others.length > 0 && !annual && ' Les autres mois gardent leur prévu.'}
+      </Text>
+      <Text size="sm" c="dimmed">
+        Total {source.year} : {money(updated.amount)}
+        {ht} au lieu de {money(charge.amount)}
+        {ht}. La trésorerie, l’IS et la rémunération en tiennent compte.
+      </Text>
+      {next && (
+        <Checkbox
+          checked={align}
+          onChange={(e) => setAlign(e.currentTarget.checked)}
+          label={`Aligner ${source.year + 1} sur ce montant`}
+          description={`Charge annuelle plus chère que prévu : ${money(next.amount)}${ht} en ${source.year + 1} au lieu de ${money(nextCharges[nextIndex].amount)}${ht}.`}
+        />
+      )}
+      {annual && source.paid > source.planned && nextIndex < 0 && (
+        <Text size="xs" c="dimmed">
+          Pas encore de charges saisies pour {source.year + 1} : elles reprendront ce montant quand tu les
+          recopieras depuis {source.year}.
+        </Text>
+      )}
+      <Group justify="flex-end">
+        <Button variant="default" onClick={onClose}>
+          Annuler
+        </Button>
+        <Button onClick={() => void submit()} loading={setParameter.isPending}>
+          Retenir
+        </Button>
+      </Group>
+    </Stack>
   )
 }

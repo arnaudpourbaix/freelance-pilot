@@ -178,6 +178,39 @@ export function usePlanned(year: number) {
   }
 }
 
+/** Montant saisi d'une charge (HT si elle est facturée avec TVA) pour un prélèvement TTC. */
+const entered = (c: Charge, paid: number) => (c.vat ? paid / (1 + VAT_RATE) : paid)
+
+/** Charge payée une fois par an (un seul mois non nul), reprise d'une année sur l'autre. */
+export function isAnnual(c: Charge, startMonth: number | null) {
+  return (c.recurring ?? true) && chargeMonths(c, startMonth).filter((a) => a > 0).length === 1
+}
+
+/**
+ * La charge avec le prélèvement réel (TTC, payé en positif) d'un mois à la place du prévu de ce
+ * mois ; les autres mois gardent leur prévu. La charge est enregistrée mois par mois.
+ */
+export function withActual(c: Charge, startMonth: number | null, month: number, paid: number): Charge {
+  const months = chargeMonths(c, startMonth)
+  months[month - 1] = entered(c, paid)
+  const rounded = months.map(round2)
+  return { ...c, month: null, months: rounded, amount: round2(rounded.reduce((t, a) => t + a, 0)) }
+}
+
+/**
+ * Charge annuelle de l'année suivante alignée sur le prélèvement réel (hausse de tarif), à son
+ * mois de paiement ; null si elle n'est pas annuelle ou déjà à ce montant.
+ */
+export function alignedNextYear(c: Charge, paid: number): Charge | null {
+  if (!isAnnual(c, null)) return null
+  const months = chargeMonths(c, null)
+  const i = months.findIndex((a) => a > 0)
+  const value = round2(entered(c, paid))
+  if (Math.abs(months[i] - value) < 0.005) return null
+  const next = months.map((a, j) => (j === i ? value : round2(a)))
+  return { ...c, month: null, months: next, amount: value }
+}
+
 /** « HOSTINGER » → « Hostinger » : libellé proposé pour une nouvelle charge. */
 export const chargeLabel = (merchant: string) =>
   merchant

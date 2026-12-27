@@ -516,6 +516,13 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   Trésorerie le sort en entier et le rapprochement l'attend tel quel (TVA comprise si la charge
   est cochée TVA). La synthèse, l'IS et la rémunération n'en comptent que la part pro
   (24 € à 50 % → 12 €), totalisée sous le tableau des charges (« Charge de l'EURL »).
+- **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu** qui correspond à une seule
+  charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
+  la charge est cochée TVA). Les autres mois gardent leur prévu. La Trésorerie, l'IS et la
+  rémunération suivent, puisqu'ils partent des charges. Une **charge annuelle** (un seul mois
+  dans l'année, reprise d'une année sur l'autre) plus chère que prévu est une hausse de tarif :
+  la même charge de l'année suivante, si elle est déjà saisie, peut être alignée sur le nouveau
+  montant (case cochée par défaut).
 
 Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
 les rattacher à nouveau (changer la règle).
