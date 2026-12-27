@@ -25,7 +25,7 @@ import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconChevronLeft, IconChevronRight, IconPlus, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
 import { Fragment, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
   MONTHS,
@@ -46,13 +46,14 @@ import {
   VAT_RATE,
   chargeSource,
   monthCheck,
+  rowState,
   sortTargets,
   unclassified,
   usePlanned,
   useProCharges,
   useProTargets,
   type ChargeSource,
-  type CheckStatus,
+  type RowState,
 } from './pro.ts'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
@@ -557,7 +558,7 @@ function Rules({ categories, account }: { categories: string[]; account: Account
 
 // ---------------------------------------------------------------- Rapprochement (compte pro)
 
-const STATUS: Record<CheckStatus | 'LATER' | 'ACTUAL', { label: string; color: string }> = {
+const STATUS: Record<RowState, { label: string; color: string }> = {
   OK: { label: 'Conforme', color: 'teal' },
   GAP: { label: 'Écart', color: 'orange' },
   MISSING: { label: 'Pas d’opération', color: 'red' },
@@ -571,8 +572,17 @@ const STATUS: Record<CheckStatus | 'LATER' | 'ACTUAL', { label: string; color: s
  * Chaque poste prévu du mois (trésorerie et charges) face aux opérations du compte pro qui lui
  * sont rattachées, et les opérations qui ne correspondent à rien.
  */
-function Reconciliation({ year, categories }: { year: number; categories: string[] }) {
-  const [month, setMonth] = useState(startMonth(year))
+function Reconciliation({
+  year,
+  categories,
+  initialMonth,
+}: {
+  year: number
+  categories: string[]
+  /** Mois à ouvrir (alerte de la barre du haut) ; absent : le mois en cours. */
+  initialMonth?: number
+}) {
+  const [month, setMonth] = useState(initialMonth ?? startMonth(year))
   /** Poste dont les opérations sont dépliées. */
   const [open, setOpen] = useState<string | null>(null)
   const [retain, setRetain] = useState<ActualSource | null>(null)
@@ -643,13 +653,7 @@ function Reconciliation({ year, categories }: { year: number; categories: string
               <Table.Tbody>
                 {rows.map((r) => {
                   const ofTarget = charges.filter((c) => c.label === r.target)
-                  // Charge au réel : son prévu des mois couverts est le réel, pas d'écart à surveiller.
-                  const status =
-                    later && (r.status === 'MISSING' || r.status === 'GAP')
-                      ? 'LATER'
-                      : ofTarget.length === 1 && ofTarget[0].actual
-                        ? 'ACTUAL'
-                        : r.status
+                  const status = rowState(r, year, month, lastDay, charges)
                   const gap = r.planned === null ? null : r.actual - r.planned
                   const expanded = open === r.target && r.count > 0
                   // Écart sur une charge : le prélèvement réel peut remplacer le prévu du mois.
@@ -744,10 +748,11 @@ function Reconciliation({ year, categories }: { year: number; categories: string
 const ACCOUNT_KEY = 'operations-account'
 
 /** Compte affiché, gardé dans le navigateur. */
-function useAccount(): [Account, (a: Account) => void] {
-  const [account, setAccount] = useState<Account>(() =>
-    localStorage.getItem(ACCOUNT_KEY) === 'PRO' ? 'PRO' : 'PERSO',
-  )
+function useAccount(initial?: Account): [Account, (a: Account) => void] {
+  const [account, setAccount] = useState<Account>(() => {
+    if (initial) localStorage.setItem(ACCOUNT_KEY, initial)
+    return initial ?? (localStorage.getItem(ACCOUNT_KEY) === 'PRO' ? 'PRO' : 'PERSO')
+  })
   return [
     account,
     (a) => {
@@ -757,9 +762,19 @@ function useAccount(): [Account, (a: Account) => void] {
   ]
 }
 
+/** Ouverture de la page sur le rapprochement d'un mois (alerte de la barre du haut). */
+export type OperationsState = { account: 'PRO'; month: number }
+
 export function OperationsPage() {
+  const location = useLocation()
+  const state = location.state as OperationsState | null
+  // Une nouvelle demande d'ouverture repart de zéro, même déjà sur la page.
+  return <Operations key={state ? location.key : 'page'} open={state} />
+}
+
+function Operations({ open }: { open: OperationsState | null }) {
   const [year] = useYear()
-  const [account, setAccount] = useAccount()
+  const [account, setAccount] = useAccount(open?.account)
   const pro = account === 'PRO'
   const [view, setView] = useState(pro ? 'check' : 'month')
   const personal = useCategories(year)
@@ -802,7 +817,7 @@ export function OperationsPage() {
         style={{ alignSelf: 'flex-start' }}
       />
       {view === 'check' && pro ? (
-        <Reconciliation key={year} year={year} categories={categories} />
+        <Reconciliation key={year} year={year} categories={categories} initialMonth={open?.month} />
       ) : view === 'month' ? (
         <MonthOperations key={`${account}-${year}`} year={year} categories={categories} account={account} />
       ) : view === 'to-classify' ? (

@@ -1,5 +1,5 @@
 import { notifications } from '@mantine/notifications'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api.ts'
 import type { Day, Ref } from './types.ts'
 
@@ -371,12 +371,14 @@ export type CashFlow =
     }
 
 /** Trésorerie de l'EURL mois par mois, avec la réserve et le minimum saisis pour l'entreprise. */
-export const useCashFlow = (year: number, enabled = true) =>
-  useQuery({
+/** Trésorerie d'une année, aussi lue par l'alerte du rapprochement (useQueries). */
+export const cashFlowQuery = (year: number) =>
+  queryOptions({
     queryKey: [...KEY, 'cashflow', year],
     queryFn: () => api.get<CashFlow>(`/finance/cashflow?year=${year}`),
-    enabled,
   })
+
+export const useCashFlow = (year: number, enabled = true) => useQuery({ ...cashFlowQuery(year), enabled })
 
 /** Leviers d'un scénario d'optimisation (montants annuels). */
 export type Levers = {
@@ -801,12 +803,15 @@ export const useBankMonth = (year: number, month: number, account: Account = 'PE
     queryFn: () => api.get<BankMonth>(`/finance/bank/transactions?year=${year}&month=${month}${acc(account, '&')}`),
   })
 
-export const useBankYear = (year: number, account: Account = 'PERSO', enabled = true) =>
-  useQuery({
+/** Opérations d'une année d'un compte, aussi lues par l'alerte du rapprochement (useQueries). */
+export const bankYearQuery = (year: number, account: Account = 'PERSO') =>
+  queryOptions({
     queryKey: [...BANK, account, 'year', year],
     queryFn: () => api.get<BankYear>(`/finance/bank/year?year=${year}${acc(account, '&')}`),
-    enabled,
   })
+
+export const useBankYear = (year: number, account: Account = 'PERSO', enabled = true) =>
+  useQuery({ ...bankYearQuery(year, account), enabled })
 
 export const useToClassify = (year: number, account: Account = 'PERSO') =>
   useQuery({

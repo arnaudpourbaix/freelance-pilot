@@ -503,8 +503,15 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
 - **Rapprochement** : pour chaque mois, chaque poste avec son prévu, son réel et l'écart.
   L'état vaut **Conforme** (au centime près), **Écart**, **Pas d'opération** (prévu sans
   opération), **Non prévu** (opération sans prévu ce mois-là), **Sans prévu** (TVA, mouvements
-  internes) ou **À venir** (mois après le dernier relevé). En dessous, les opérations sans
-  correspondance du mois. Les charges sont réparties comme dans la Trésorerie.
+  internes) ou **À venir** (mois après le dernier relevé, ou poste encore sans opération dans le
+  dernier mois du relevé s'il n'est pas fini). En dessous, les opérations sans correspondance du
+  mois. Les charges sont réparties comme dans la Trésorerie.
+- **Alerte** : tant qu'un mois couvert par les relevés a un poste en **Écart**, **Pas
+  d'opération** ou **Non prévu**, ou une opération sans correspondance, la barre du haut affiche
+  « N à rapprocher » en rouge, sur toutes les pages, même pour un écart d'un centime : la
+  Trésorerie, l'IS et la rémunération sont faussés tant que ce n'est pas traité. Un clic ouvre
+  le rapprochement sur le premier mois à traiter. Les charges au réel et les postes sans prévu
+  (TVA, mouvements internes) n'en déclenchent pas.
 - **TVA** : factures et charges sont prévues **HT**, le compte est prélevé **TTC**. Les factures
   sont comparées au prévu + 20 %, ainsi que les charges cochées **TVA** dans le tableau des
   charges (pas de TVA sur les assurances, la mutuelle, la prévoyance, les frais bancaires ni un

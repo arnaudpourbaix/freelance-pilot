@@ -1,5 +1,9 @@
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { TO_CLASSIFY } from './categories.ts'
+import { today } from '../../format.ts'
 import {
+  bankYearQuery,
+  cashFlowQuery,
   useCashFlow,
   useFinanceParameters,
   type Account,
@@ -165,6 +169,77 @@ export function monthCheck(
     rows.push({ target, planned: plan, actual: real, count: a?.count ?? 0, transactions: a?.transactions ?? [], status })
   }
   return { rows, unmatched }
+}
+
+/** État affiché d'une ligne : celui du rapprochement, ou à venir, ou au réel. */
+export type RowState = CheckStatus | 'LATER' | 'ACTUAL'
+
+/** États qui demandent une action : tant qu'il en reste, les prévisions sont faussées. */
+export const ISSUES: RowState[] = ['GAP', 'MISSING', 'UNPLANNED']
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/**
+ * État d'une ligne du rapprochement d'un mois, lastDay étant le dernier jour du relevé :
+ * après le relevé, rien ne manque encore (à venir) ; le dernier mois du relevé, s'il n'est pas
+ * fini, peut encore recevoir un prélèvement prévu. Charge au réel : pas d'écart à suivre.
+ */
+export function rowState(r: CheckRow, year: number, month: number, lastDay: string | null, charges: Charge[]): RowState {
+  const ym = `${year}-${pad2(month)}`
+  const end = `${ym}-${pad2(new Date(Date.UTC(year, month, 0)).getUTCDate())}`
+  const after = !lastDay || ym > lastDay.slice(0, 7)
+  const unfinished = lastDay !== null && lastDay.slice(0, 7) === ym && lastDay < end
+  if ((after && (r.status === 'MISSING' || r.status === 'GAP')) || (unfinished && r.status === 'MISSING')) return 'LATER'
+  const of = charges.filter((c) => c.label === r.target)
+  if (of.length === 1 && of[0].actual) return 'ACTUAL'
+  return r.status
+}
+
+/** Mois du compte pro à traiter : écarts, postes sans opération, opérations sans correspondance. */
+export type Issues = {
+  /** Lignes en écart, sans opération ou non prévues. */
+  gaps: number
+  /** Opérations sans correspondance. */
+  unmatched: number
+  /** Premier mois à traiter. */
+  first: { year: number; month: number } | null
+}
+
+/**
+ * Ce qui reste à traiter dans le rapprochement du compte pro, sur les mois que couvrent les
+ * relevés (trois années au plus) : même calcul que la page Opérations.
+ */
+export function useReconciliationIssues(enabled: boolean): Issues | null {
+  const head = useQuery({ ...bankYearQuery(Number(today().slice(0, 4)), 'PRO'), enabled })
+  const firstDay = head.data?.firstDay ?? null
+  const lastDay = head.data?.lastDay ?? null
+  const lastYear = lastDay ? Number(lastDay.slice(0, 4)) : 0
+  const firstYear = firstDay ? Math.max(Number(firstDay.slice(0, 4)), lastYear - 2) : 0
+  const years = firstDay && lastDay ? Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i) : []
+  const banks = useQueries({ queries: years.map((y) => ({ ...bankYearQuery(y, 'PRO'), enabled })) })
+  const cash = useQueries({ queries: years.map((y) => ({ ...cashFlowQuery(y), enabled })) })
+  if (!enabled || !firstDay || !lastDay) return null
+  const out: Issues = { gaps: 0, unmatched: 0, first: null }
+  years.forEach((year, i) => {
+    const ops = banks[i].data
+    const flow = cash[i].data
+    if (!ops || !flow) return
+    const planned = flow.available ? plannedByTarget(flow) : new Map<string, number[] | null>()
+    const charges = flow.available ? flow.charges : []
+    const from = year === Number(firstDay.slice(0, 4)) ? Number(firstDay.slice(5, 7)) : 1
+    const to = year === lastYear ? Number(lastDay.slice(5, 7)) : 12
+    for (let month = from; month <= to; month++) {
+      const { rows, unmatched } = monthCheck(planned, ops.transactions, month)
+      // Trésorerie pas calculable : rien de prévu à comparer, seules les opérations sans poste comptent.
+      const gaps = flow.available
+        ? rows.filter((r) => ISSUES.includes(rowState(r, year, month, lastDay, charges))).length
+        : 0
+      out.gaps += gaps
+      out.unmatched += unmatched.length
+      if (!out.first && gaps + unmatched.length > 0) out.first = { year, month }
+    }
+  })
+  return out
 }
 
 /** Prévu de chaque poste de l'année, si la trésorerie est calculable. */

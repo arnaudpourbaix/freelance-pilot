@@ -39,6 +39,7 @@ import { setActingAs } from '../api.ts'
 import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
+import { ReconciliationAlert } from '../components/ReconciliationAlert.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
 import { YearSelect } from '../pages/finance/YearSelect.tsx'
 import { useYear } from '../pages/finance/useYear.ts'
@@ -164,6 +165,8 @@ export function AppLayout() {
           <Group gap="xs" wrap="nowrap">
             {/* Les campagnes ne concernent que la recherche. */}
             {domain.key === 'recherche' && !acting && <CampaignSelect />}
+            {/* Écarts du compte pro : visibles partout, tant qu'ils ne sont pas traités. */}
+            <ReconciliationAlert enabled={!allowed || allowed.includes('/finances/operations')} />
             {!acting && <NotificationBell />}
             <UserMenu />
           </Group>
