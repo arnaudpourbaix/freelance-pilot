@@ -160,7 +160,8 @@ export function monthCheck(
     // Encaissements : rentrées en positif ; ailleurs, les sorties en positif.
     const real = round2(target === PRO_TARGETS.RECEIPTS ? (a?.sum ?? 0) : -(a?.sum ?? 0))
     const plan = p === undefined ? 0 : p === null ? null : round2(p[month - 1])
-    if (plan === 0 && !a) continue
+    // Ni prévu ni opération (TVA ou mouvement interne d'un mois sans eux) : rien à montrer.
+    if ((plan === 0 || plan === null) && !a) continue
     let status: CheckStatus
     if (plan === null) status = 'INFO'
     else if (!a) status = 'MISSING'
@@ -203,6 +204,8 @@ export type Issues = {
   unmatched: number
   /** Premier mois à traiter. */
   first: { year: number; month: number } | null
+  /** Chaque élément à traiter : poste et son état, ou opération sans correspondance (state null). */
+  items: { year: number; month: number; label: string; state: RowState | null }[]
 }
 
 /**
@@ -219,7 +222,7 @@ export function useReconciliationIssues(enabled: boolean): Issues | null {
   const banks = useQueries({ queries: years.map((y) => ({ ...bankYearQuery(y, 'PRO'), enabled })) })
   const cash = useQueries({ queries: years.map((y) => ({ ...cashFlowQuery(y), enabled })) })
   if (!enabled || !firstDay || !lastDay) return null
-  const out: Issues = { gaps: 0, unmatched: 0, first: null }
+  const out: Issues = { gaps: 0, unmatched: 0, first: null, items: [] }
   years.forEach((year, i) => {
     const ops = banks[i].data
     const flow = cash[i].data
@@ -232,11 +235,17 @@ export function useReconciliationIssues(enabled: boolean): Issues | null {
       const { rows, unmatched } = monthCheck(planned, ops.transactions, month)
       // Trésorerie pas calculable : rien de prévu à comparer, seules les opérations sans poste comptent.
       const gaps = flow.available
-        ? rows.filter((r) => ISSUES.includes(rowState(r, year, month, lastDay, charges))).length
-        : 0
-      out.gaps += gaps
+        ? rows
+            .map((r) => ({ label: r.target, state: rowState(r, year, month, lastDay, charges) }))
+            .filter((r) => ISSUES.includes(r.state))
+        : []
+      out.items.push(
+        ...gaps.map((g) => ({ year, month, ...g })),
+        ...unmatched.map((t) => ({ year, month, label: t.merchant, state: null })),
+      )
+      out.gaps += gaps.length
       out.unmatched += unmatched.length
-      if (!out.first && gaps + unmatched.length > 0) out.first = { year, month }
+      if (!out.first && gaps.length + unmatched.length > 0) out.first = { year, month }
     }
   })
   return out
