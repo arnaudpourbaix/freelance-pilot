@@ -2,6 +2,7 @@ import { Button, Card, Group, NumberInput, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
+import { useUnsavedChanges } from '../unsaved.ts'
 import { useSilenceDays, useStaleDays, useUpdateFollowUpSettings } from '../followUp.ts'
 import { Note, Notes } from './Notes.tsx'
 
@@ -23,6 +24,14 @@ export function FollowUpSettingsCard() {
   const [silence, setSilence] = useState<number | string>(silenceDays)
   const valid = isValid(stale, STALE) && isValid(silence, SILENCE)
   const changed = stale !== staleDays || silence !== silenceDays
+  const save = () =>
+    update.mutateAsync({ staleDays: Number(stale), silenceDays: Number(silence) }).then(() =>
+      notifications.show({
+        color: 'green',
+        message: `Relance après ${stale} j, clôture proposée après ${silence} j de silence`,
+      }),
+    )
+  useUnsavedChanges(changed, valid ? save : null)
 
   return (
     <Card withBorder>
@@ -41,16 +50,7 @@ export function FollowUpSettingsCard() {
         onSubmit={(e) => {
           e.preventDefault()
           if (!valid) return
-          update.mutate(
-            { staleDays: Number(stale), silenceDays: Number(silence) },
-            {
-              onSuccess: () =>
-                notifications.show({
-                  color: 'green',
-                  message: `Relance après ${stale} j, clôture proposée après ${silence} j de silence`,
-                }),
-            },
-          )
+          void save().catch(() => {})
         }}
       >
         <Group align="flex-end" gap="xs">

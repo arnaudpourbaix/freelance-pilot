@@ -5,6 +5,7 @@ import { MONTHS } from '../finance.ts'
 import type { OperationsState } from '../pages/finance/OperationsPage.tsx'
 import { useReconciliationIssues, type RowState } from '../pages/finance/pro.ts'
 import { useYear } from '../pages/finance/useYear.ts'
+import { requestLeave } from '../unsaved.ts'
 
 /** Éléments listés dans l'infobulle ; au-delà, un décompte. */
 const SHOWN = 10
@@ -46,10 +47,13 @@ export function ReconciliationAlert({ enabled }: { enabled: boolean }) {
         variant="light"
         size="compact-md"
         leftSection={<IconAlertTriangle size={16} />}
-        onClick={() => {
-          setYear(first.year)
-          void navigate('/finances/operations', { state: { account: 'PRO', month: first.month } satisfies OperationsState })
-        }}
+        onClick={() =>
+          // Une seule confirmation pour l'année et la page, s'il y a des saisies non enregistrées.
+          requestLeave(() => {
+            setYear(first.year)
+            void navigate('/finances/operations', { state: { account: 'PRO', month: first.month } satisfies OperationsState })
+          })
+        }
       >
         {items.length}
         <Box component="span" visibleFrom="sm">

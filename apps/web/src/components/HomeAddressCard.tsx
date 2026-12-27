@@ -12,6 +12,7 @@ import {
 import { notifications } from '@mantine/notifications'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
+import { useUnsavedChanges } from '../unsaved.ts'
 import { useCaptureCounts } from '../captures.ts'
 import { useMe } from '../auth.ts'
 import { useUpdateItinerary } from '../maps.ts'
@@ -42,6 +43,17 @@ export function HomeAddressCard() {
     nextLabel !== currentLabel ||
     nextMax !== currentMax ||
     nextAge !== currentAge
+  const save = () =>
+    update
+      .mutateAsync({
+        ...(nextAddress !== currentAddress && { homeAddress: nextAddress || null }),
+        homeLabel: nextLabel || null,
+        ...(nextMax !== currentMax && { maxTransitMinutes: nextMax }),
+        ...(nextAge !== currentAge && { maxCaptureAgeDays: nextAge }),
+      })
+      // L'erreur éventuelle est affichée par la notification commune des enregistrements.
+      .then(() => notifications.show({ color: 'green', message: 'Itinéraires enregistrés' }))
+  useUnsavedChanges(changed, save)
 
   return (
     <Card withBorder>
@@ -56,19 +68,7 @@ export function HomeAddressCard() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          update.mutate(
-            {
-              ...(nextAddress !== currentAddress && { homeAddress: nextAddress || null }),
-              homeLabel: nextLabel || null,
-              ...(nextMax !== currentMax && { maxTransitMinutes: nextMax }),
-              ...(nextAge !== currentAge && { maxCaptureAgeDays: nextAge }),
-            },
-            {
-              onSuccess: () =>
-                notifications.show({ color: 'green', message: 'Itinéraires enregistrés' }),
-              onError: (error) => notifications.show({ color: 'red', message: error.message }),
-            },
-          )
+          void save().catch(() => {})
         }}
       >
         <Group align="flex-end" gap="xs">

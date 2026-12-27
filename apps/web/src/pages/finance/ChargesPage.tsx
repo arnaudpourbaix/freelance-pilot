@@ -30,6 +30,7 @@ import {
   type ParameterInfo,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
+import { useUnsavedChanges } from '../../unsaved.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 
 const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
@@ -154,6 +155,9 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
     .filter((y) => y.year !== year)
     .sort((a, b) => Math.abs(a.year - year) - Math.abs(b.year - year) || b.year - a.year)[0]
   const invalid = rows.some((r) => !r.label.trim())
+  const save = () =>
+    setParameter.mutateAsync({ key: 'CHARGES', year, value: { items: rows.map(toCharge) } }).then(() => setDirty(false))
+  useUnsavedChanges(dirty, invalid ? null : save)
   const totals = MONTHS.map((_, i) => sum(rows.map((r) => r.months[i])))
   // Part pro des dépenses partagées : ce qui compte en charge pour l'IS et la rémunération.
   const shared = rows.some((r) => r.share < 100)
@@ -408,12 +412,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
         <Button
           disabled={!dirty || invalid}
           loading={setParameter.isPending}
-          onClick={() =>
-            setParameter.mutate(
-              { key: 'CHARGES', year, value: { items: rows.map(toCharge) } },
-              { onSuccess: () => setDirty(false) },
-            )
-          }
+          onClick={() => void save().catch(() => {})}
         >
           Enregistrer
         </Button>
@@ -431,6 +430,12 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
     setDebits(next)
     setDirty(true)
   }
+  const save = async () => {
+    if (!own) return
+    await setParameter.mutateAsync({ key: 'SOCIAL', year, value: { ...own.value, debits: debits?.map(round2) ?? null } })
+    setDirty(false)
+  }
+  useUnsavedChanges(dirty, save)
   return (
     <Card withBorder>
       <Title order={4} mb="xs">
@@ -507,12 +512,7 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
             <Button
               disabled={!dirty}
               loading={setParameter.isPending}
-              onClick={() =>
-                setParameter.mutate(
-                  { key: 'SOCIAL', year, value: { ...own.value, debits: debits?.map(round2) ?? null } },
-                  { onSuccess: () => setDirty(false) },
-                )
-              }
+              onClick={() => void save().catch(() => {})}
             >
               Enregistrer
             </Button>
@@ -555,6 +555,17 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
   const showLife = !!household && (household.companyLifeInsurance > 0 || lifeEntered.length > 0)
   const saved = (list: (number | null)[], n: number) =>
     n ? list.map((p, i) => (i + 1 < open || p === null ? null : round2(p))) : null
+  const save = async () => {
+    if (!household) return
+    await setHousehold.mutateAsync({
+      ...household,
+      payments: saved(payments, entered.length),
+      companyPerPayments: saved(perPayments, perEntered.length),
+      companyLifeInsurancePayments: saved(lifePayments, lifeEntered.length),
+    })
+    setDirty(false)
+  }
+  useUnsavedChanges(dirty, save)
   const row = (
     label: string,
     list: (number | null)[],
@@ -645,17 +656,7 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
             <Button
               disabled={!dirty}
               loading={setHousehold.isPending}
-              onClick={() =>
-                setHousehold.mutate(
-                  {
-                    ...household,
-                    payments: saved(payments, entered.length),
-                    companyPerPayments: saved(perPayments, perEntered.length),
-                    companyLifeInsurancePayments: saved(lifePayments, lifeEntered.length),
-                  },
-                  { onSuccess: () => setDirty(false) },
-                )
-              }
+              onClick={() => void save().catch(() => {})}
             >
               Enregistrer
             </Button>

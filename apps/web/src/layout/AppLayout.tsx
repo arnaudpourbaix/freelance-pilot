@@ -40,6 +40,7 @@ import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
 import { ReconciliationAlert } from '../components/ReconciliationAlert.tsx'
+import { UnsavedChangesPrompt } from '../components/UnsavedChangesPrompt.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
 import { YearSelect } from '../pages/finance/YearSelect.tsx'
 import { useYear } from '../pages/finance/useYear.ts'
@@ -118,6 +119,7 @@ export function AppLayout() {
       navbar={{ width: 240, breakpoint: 'md', collapsed: { mobile: !opened, desktop: collapsed } }}
       padding="md"
     >
+      <UnsavedChangesPrompt />
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">

@@ -61,6 +61,7 @@ import { CategoryDonut } from './CategoryDonut.tsx'
 import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { useCanWrite } from '../../sharing.ts'
+import { useUnsavedChanges } from '../../unsaved.ts'
 import { useYear } from './useYear.ts'
 
 const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
@@ -928,6 +929,20 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
   // Le donut suit la grille sans ralentir la saisie.
   const deferredRows = useDeferredValue(rows)
   const invalid = rows.some((r) => !r.label.trim() || !r.category.trim())
+  // L'erreur éventuelle est affichée par la notification commune des enregistrements.
+  const saveGrid = () =>
+    save
+      .mutateAsync({
+        lines: rows.map(({ key: _k, hasActuals: _h, ...r }) => ({
+          ...r,
+          label: r.label.trim(),
+          category: r.category.trim(),
+          amounts: r.amounts.map(round2),
+        })),
+        removedIds: removed,
+      })
+      .then(reset)
+  useUnsavedChanges(canWrite && dirty, invalid ? null : saveGrid)
   const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
   // Filtre : masque des lignes sans les retirer ; une ligne pas encore enregistrée reste visible.
   const shown = rows.filter((r) => !r.id || matches(filter, r))
@@ -1113,23 +1128,7 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
           <Button
             disabled={!dirty || invalid}
             loading={save.isPending}
-            onClick={() =>
-              save.mutate(
-                {
-                  lines: rows.map(({ key: _k, hasActuals: _h, ...r }) => ({
-                    ...r,
-                    label: r.label.trim(),
-                    category: r.category.trim(),
-                    amounts: r.amounts.map(round2),
-                  })),
-                  removedIds: removed,
-                },
-                {
-                  onSuccess: reset,
-                  onError: (err) => notifications.show({ color: 'red', message: err.message }),
-                },
-              )
-            }
+            onClick={() => void saveGrid().catch(() => {})}
           >
             Enregistrer
           </Button>

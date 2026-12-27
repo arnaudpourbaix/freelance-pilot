@@ -12,7 +12,7 @@ import customParseFormat from 'dayjs/plugin/customParseFormat'
 import 'dayjs/locale/fr'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { RouterProvider, createBrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { setUnauthorizedHandler } from './api.ts'
 import { signedOut } from './auth.ts'
@@ -25,18 +25,29 @@ dayjs.extend(customParseFormat)
 
 setUnauthorizedHandler(signedOut)
 
+/**
+ * Routeur « data » : les routes restent dans App (Routes), mais useBlocker y est disponible
+ * (avertissement avant de quitter une page aux saisies non enregistrées).
+ */
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <ModalsProvider>
+        <Notifications position="top-right" />
+        <EnvironmentBadge />
+        <App />
+      </ModalsProvider>
+    ),
+  },
+])
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <DatesProvider settings={{ locale: 'fr', firstDayOfWeek: 1 }}>
         <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
-            <ModalsProvider>
-              <Notifications position="top-right" />
-              <EnvironmentBadge />
-              <App />
-            </ModalsProvider>
-          </BrowserRouter>
+          <RouterProvider router={router} />
         </QueryClientProvider>
       </DatesProvider>
     </MantineProvider>
