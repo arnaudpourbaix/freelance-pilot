@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay, today } from '../common/dates.js';
 import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { withActualMonths } from './pro.js';
 import {
   cafCeilings,
   cafMonthly,
@@ -41,6 +42,7 @@ import {
   PARAMETER_KEYS,
   chargesCost,
   expectedYear,
+  type ChargesValue,
   invalidValue,
   type ParameterKey,
   type ParameterValues,
@@ -386,7 +388,8 @@ export class FinanceService {
     checkYear(year);
     const error = invalidValue(k, value);
     if (error) throw new BadRequestException(error);
-    const v = value as Prisma.InputJsonValue;
+    // Charges au réel : les mois couverts par le relevé pro prennent leurs opérations.
+    const v = (k === 'CHARGES' ? await this.withActuals(userId, year, value as ChargesValue) : value) as Prisma.InputJsonValue;
     // Charges et cotisations changent la rémunération : les mois écoulés sont figés avant.
     if (k === 'CHARGES' || k === 'SOCIAL') await this.freezeClosedMonths(userId);
     await this.prisma.financeParameter.upsert({
@@ -1115,6 +1118,64 @@ export class FinanceService {
     if (!row) return null;
     const { id: _id, userId: _u, ...h } = row;
     return h;
+  }
+
+  // ------------------------------------------------------- Charges au réel
+
+  /**
+   * Charges de l'année dont les charges « au réel » prennent, pour les mois couverts par le
+   * relevé pro, le total des opérations rattachées (voir withActualMonths).
+   */
+  private async withActuals(userId: number, year: number, value: ChargesValue): Promise<ChargesValue> {
+    const labels = value.items.filter((c) => c.actual).map((c) => c.label);
+    if (!labels.length) return value;
+    const where = { userId, account: 'PRO', fitid: { not: null } } as const;
+    const [bounds, ops, household] = await Promise.all([
+      this.prisma.bankTransaction.aggregate({ where, _min: { date: true }, _max: { date: true } }),
+      this.prisma.bankTransaction.findMany({
+        where: {
+          ...where,
+          category: { in: labels },
+          date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+        },
+        select: { date: true, amount: true, category: true },
+      }),
+      this.prisma.household.findUnique({ where: { userId_year: { userId, year } }, select: { accountOpenMonth: true } }),
+    ]);
+    const cover =
+      bounds._min.date && bounds._max.date
+        ? { first: formatDay(bounds._min.date), last: formatDay(bounds._max.date) }
+        : null;
+    return {
+      items: value.items.map((c) => {
+        if (!c.actual) return c;
+        const paid = Array(12).fill(null) as (number | null)[];
+        for (const o of ops)
+          if (o.category === c.label) paid[o.date.getUTCMonth()] = (paid[o.date.getUTCMonth()] ?? 0) - o.amount;
+        return withActualMonths(c, household?.accountOpenMonth ?? null, year, paid, cover);
+      }),
+    };
+  }
+
+  /**
+   * Remet les charges au réel à jour après un changement du compte pro (import, rattachement,
+   * règle) : seules les années qui changent sont enregistrées, mois clos figés avant.
+   */
+  async syncActualCharges(userId: number) {
+    const rows = await this.prisma.financeParameter.findMany({ where: { userId, key: 'CHARGES' } });
+    let frozen = false;
+    for (const row of rows) {
+      const value = row.value as ChargesValue;
+      if (!value.items?.some((c) => c.actual)) continue;
+      const next = await this.withActuals(userId, row.year, value);
+      if (JSON.stringify(next) === JSON.stringify(value)) continue;
+      if (!frozen) await this.freezeClosedMonths(userId);
+      frozen = true;
+      await this.prisma.financeParameter.update({
+        where: { id: row.id },
+        data: { value: next as unknown as Prisma.InputJsonValue },
+      });
+    }
   }
 
   // ------------------------------------------------------- Mois écoulés figés

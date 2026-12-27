@@ -38,20 +38,28 @@ const round2 = (x: number) => Math.round(x * 100) / 100
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
 const num = (v: string | number) => (typeof v === 'number' ? v : Number(v) || 0)
 
-type Row = { label: string; months: number[]; recurring: boolean; vat: boolean; share: number }
+type Row = { label: string; months: number[]; recurring: boolean; vat: boolean; share: number; actual: boolean }
 
 /** Montants mois par mois d'une charge ; une charge mensuelle est répartie au centime près. */
 function toRow(c: Charge): Row {
   const recurring = c.recurring ?? true
   const vat = c.vat ?? false
   const share = c.share ?? 100
-  if (c.months) return { label: c.label, months: [...c.months], recurring, vat, share }
+  const actual = c.actual ?? false
+  if (c.months) return { label: c.label, months: [...c.months], recurring, vat, share, actual }
   if (c.month)
-    return { label: c.label, months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)), recurring, vat, share }
+    return {
+      label: c.label,
+      months: MONTHS.map((_, i) => (i + 1 === c.month ? c.amount : 0)),
+      recurring,
+      vat,
+      share,
+      actual,
+    }
   const each = round2(c.amount / 12)
   const months = Array(12).fill(each) as number[]
   months[11] = round2(c.amount - each * 11)
-  return { label: c.label, months, recurring, vat, share }
+  return { label: c.label, months, recurring, vat, share, actual }
 }
 
 const toCharge = (r: Row): Charge => {
@@ -64,6 +72,7 @@ const toCharge = (r: Row): Charge => {
     recurring: r.recurring,
     vat: r.vat,
     ...(r.share < 100 ? { share: r.share } : {}),
+    ...(r.actual ? { actual: true } : {}),
   }
 }
 
@@ -170,7 +179,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
             size="compact-sm"
             variant="light"
             leftSection={<IconPlus size={14} />}
-            onClick={() => update([...rows, { label: '', months: Array(12).fill(0), recurring: true, vat: true, share: 100 }])}
+            onClick={() => update([...rows, { label: '', months: Array(12).fill(0), recurring: true, vat: true, share: 100, actual: false }])}
           >
             Ajouter une charge
           </Button>
@@ -191,6 +200,11 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
           charge facturée avec TVA (20 %), donc prélevée TTC : le rapprochement du compte pro compare le prélèvement
           au montant HT + 20 %. Pas de TVA sur les assurances, la mutuelle, la prévoyance ni les frais bancaires.
         </Note>
+        <Note term="Au réel">
+          dépense qui ne sera jamais égale au prévu (électricité, frais bancaires…) : les mois couverts par le relevé du
+          compte pro prennent le total des opérations rattachées à la charge (HT si elle est cochée TVA), à chaque
+          import ou rattachement. Les mois suivants gardent le montant saisi, une estimation.
+        </Note>
       </Notes>
       <LockNote open={open} year={year} />
       {hadLocked && (
@@ -205,7 +219,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
         </Text>
       ) : (
         // Hauteur bornée : l'en-tête des mois reste visible en faisant défiler les charges.
-        <Table.ScrollContainer minWidth={1470} maxHeight="calc(100vh - 220px)">
+        <Table.ScrollContainer minWidth={1520} maxHeight="calc(100vh - 220px)">
           <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
             <Table.Thead>
               <Table.Tr>
@@ -218,6 +232,11 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                 <Table.Th ta="center">
                   <Tooltip label="Facturée avec TVA (20 %) : prélevée TTC sur le compte pro">
                     <span>TVA</span>
+                  </Tooltip>
+                </Table.Th>
+                <Table.Th ta="center">
+                  <Tooltip label="Au réel : les mois couverts par le relevé pro prennent ses opérations">
+                    <span>Réel</span>
                   </Tooltip>
                 </Table.Th>
                 <Table.Th ta="center">
@@ -261,6 +280,14 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                       aria-label="Facturée avec TVA"
                       checked={r.vat}
                       onChange={(e) => setRow(i, { vat: e.currentTarget.checked })}
+                      style={{ display: 'inline-block' }}
+                    />
+                  </Table.Td>
+                  <Table.Td ta="center">
+                    <Checkbox
+                      aria-label="Au réel"
+                      checked={r.actual}
+                      onChange={(e) => setRow(i, { actual: e.currentTarget.checked })}
                       style={{ display: 'inline-block' }}
                     />
                   </Table.Td>
@@ -329,6 +356,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                 <Table.Td />
                 <Table.Td />
                 <Table.Td />
+                <Table.Td />
                 {totals.map((t, m) => (
                   <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
                     {euros(t)}
@@ -346,6 +374,7 @@ function ChargesCard({ info, year, open }: { info: ParameterInfo<'CHARGES'>; yea
                       <span>Charge de l’EURL</span>
                     </Tooltip>
                   </Table.Td>
+                  <Table.Td />
                   <Table.Td />
                   <Table.Td />
                   <Table.Td />

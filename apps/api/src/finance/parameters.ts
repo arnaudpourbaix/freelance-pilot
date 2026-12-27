@@ -42,6 +42,8 @@ export type SocialValue = { rate: number; debits?: number[] | null };
  * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
  * share : part de la dépense prise en charge par l'EURL, en % ; amount et months sont le montant
  * facturé, prélevé en entier sur le compte pro. Absent : 100.
+ * actual : au réel ; les mois couverts par le relevé pro prennent le total des opérations
+ * rattachées à la charge, les autres gardent leur prévu. Absent : non.
  */
 export type ChargesValue = {
   items: {
@@ -52,6 +54,7 @@ export type ChargesValue = {
     recurring?: boolean;
     vat?: boolean;
     share?: number;
+    actual?: boolean;
   }[];
 };
 
@@ -186,6 +189,7 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
                 Math.abs(i.months.reduce((t: number, m: number) => t + m, 0) - (i.amount as number)) < 0.01)) &&
             (i.recurring === undefined || typeof i.recurring === 'boolean') &&
             (i.vat === undefined || typeof i.vat === 'boolean') &&
+            (i.actual === undefined || typeof i.actual === 'boolean') &&
             (i.share === undefined ||
               (Number.isInteger(i.share) && (i.share as number) >= 1 && (i.share as number) <= 100)),
         )

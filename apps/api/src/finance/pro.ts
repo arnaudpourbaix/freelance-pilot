@@ -181,3 +181,61 @@ export function defaultProTarget(
   }
   return null;
 }
+
+/** Les charges sont saisies HT ; celles facturées avec TVA sont prélevées TTC (taux normal). */
+export const VAT_RATE = 0.2;
+
+type ChargeItem = {
+  label: string;
+  amount: number;
+  month?: number | null;
+  months?: number[] | null;
+  vat?: boolean;
+  actual?: boolean;
+};
+
+const round2 = (x: number) => Math.round(x * 100) / 100 + 0;
+
+/**
+ * Montants d'une charge mois par mois, comme la trésorerie : douze montants, un mois, ou par
+ * parts égales sur les mois où le compte est ouvert (avant l'ouverture : payé à l'ouverture).
+ */
+export function chargeMonths(c: ChargeItem, startMonth: number | null): number[] {
+  const start = Math.min(12, Math.max(1, startMonth ?? 1));
+  const out = Array(12).fill(0) as number[];
+  if (c.months) c.months.forEach((a, i) => (out[Math.max(i + 1, start) - 1] += a));
+  else if (c.month) out[Math.max(c.month, start) - 1] += c.amount;
+  else for (let m = start; m <= 12; m++) out[m - 1] += c.amount / (13 - start);
+  return out;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Charge « au réel » : chaque mois que le relevé pro couvre en entier prend le total des
+ * opérations rattachées (0 sans opération) ; un mois couvert en partie le prend s'il a des
+ * opérations, sinon garde son prévu, comme les mois hors relevé. Montants HT si la charge est
+ * facturée avec TVA. paid : payé de chaque mois, en positif ; null : aucune opération.
+ * cover : premier et dernier jour du relevé (AAAA-MM-JJ). Sans relevé, la charge ne change pas.
+ */
+export function withActualMonths<C extends ChargeItem>(
+  c: C,
+  startMonth: number | null,
+  year: number,
+  paid: (number | null)[],
+  cover: { first: string; last: string } | null,
+): C {
+  if (!c.actual || !cover) return c;
+  const months = chargeMonths(c, startMonth).map((planned, i) => {
+    const first = `${year}-${pad(i + 1)}-01`;
+    const last = `${year}-${pad(i + 1)}-${pad(new Date(Date.UTC(year, i + 1, 0)).getUTCDate())}`;
+    if (cover.last < first || cover.first > last) return planned;
+    const full = cover.first <= first && cover.last >= last;
+    const sum = paid[i];
+    if (sum === null && !full) return planned;
+    const value = Math.max(0, sum ?? 0);
+    return c.vat ? value / (1 + VAT_RATE) : value;
+  });
+  const rounded = months.map(round2);
+  return { ...c, month: null, months: rounded, amount: round2(rounded.reduce((t, a) => t + a, 0)) };
+}

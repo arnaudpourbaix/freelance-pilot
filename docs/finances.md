@@ -516,13 +516,27 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   Trésorerie le sort en entier et le rapprochement l'attend tel quel (TVA comprise si la charge
   est cochée TVA). La synthèse, l'IS et la rémunération n'en comptent que la part pro
   (24 € à 50 % → 12 €), totalisée sous le tableau des charges (« Charge de l'EURL »).
-- **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu** qui correspond à une seule
-  charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
+- **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu**, ou **Conforme** avec un
+  petit écart, qui correspond à une seule charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
   la charge est cochée TVA). Les autres mois gardent leur prévu. La Trésorerie, l'IS et la
   rémunération suivent, puisqu'ils partent des charges. Une **charge annuelle** (un seul mois
   dans l'année, reprise d'une année sur l'autre) plus chère que prévu est une hausse de tarif :
   la même charge de l'année suivante, si elle est déjà saisie, peut être alignée sur le nouveau
   montant (case cochée par défaut).
+- **Au réel** : pour une dépense qui ne sera jamais égale au prévu (électricité, frais
+  bancaires…), la case **Réel** du tableau des charges, ou « Toujours retenir le réel » dans
+  la fenêtre ci-dessus. À chaque import du relevé pro, rattachement ou changement de règle, et
+  à chaque enregistrement des charges, l'API remplace les mois de la charge que le relevé
+  couvre par le total de ses opérations rattachées (HT si la charge est cochée TVA) :
+  - un mois couvert en entier sans opération passe à 0 ;
+  - un mois couvert en partie (début ou fin du relevé) garde son prévu tant qu'il n'a pas
+    d'opération ;
+  - les mois après le relevé gardent le montant saisi, une estimation pour la Trésorerie et
+    l'IS de fin d'année.
+
+  Les mois clos sont figés avant, comme pour tout changement des charges. Le rapprochement
+  affiche « Au réel » au lieu d'un écart. Décocher la case laisse les mois déjà remplacés tels
+  quels.
 
 Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
 les rattacher à nouveau (changer la règle).

@@ -557,13 +557,14 @@ function Rules({ categories, account }: { categories: string[]; account: Account
 
 // ---------------------------------------------------------------- Rapprochement (compte pro)
 
-const STATUS: Record<CheckStatus | 'LATER', { label: string; color: string }> = {
+const STATUS: Record<CheckStatus | 'LATER' | 'ACTUAL', { label: string; color: string }> = {
   OK: { label: 'Conforme', color: 'teal' },
   GAP: { label: 'Écart', color: 'orange' },
   MISSING: { label: 'Pas d’opération', color: 'red' },
   UNPLANNED: { label: 'Non prévu', color: 'orange' },
   INFO: { label: 'Sans prévu', color: 'gray' },
   LATER: { label: 'À venir', color: 'gray' },
+  ACTUAL: { label: 'Au réel', color: 'blue' },
 }
 
 /**
@@ -641,14 +642,22 @@ function Reconciliation({ year, categories }: { year: number; categories: string
               </Table.Thead>
               <Table.Tbody>
                 {rows.map((r) => {
-                  const status = later && (r.status === 'MISSING' || r.status === 'GAP') ? 'LATER' : r.status
+                  const ofTarget = charges.filter((c) => c.label === r.target)
+                  // Charge au réel : son prévu des mois couverts est le réel, pas d'écart à surveiller.
+                  const status =
+                    later && (r.status === 'MISSING' || r.status === 'GAP')
+                      ? 'LATER'
+                      : ofTarget.length === 1 && ofTarget[0].actual
+                        ? 'ACTUAL'
+                        : r.status
                   const gap = r.planned === null ? null : r.actual - r.planned
                   const expanded = open === r.target && r.count > 0
                   // Écart sur une charge : le prélèvement réel peut remplacer le prévu du mois.
                   const retainable =
                     canWrite &&
-                    (status === 'GAP' || status === 'UNPLANNED') &&
-                    charges.filter((c) => c.label === r.target).length === 1
+                    // Conforme à la tolérance près : le réel exact peut quand même être retenu.
+                    (status === 'GAP' || status === 'UNPLANNED' || (status === 'OK' && gap !== null && Math.abs(gap) >= 0.005)) &&
+                    ofTarget.length === 1
                   return (
                     <Fragment key={r.target}>
                       <Table.Tr>

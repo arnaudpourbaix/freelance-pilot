@@ -1,4 +1,4 @@
-import { PRO_TARGETS, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
+import { PRO_TARGETS, defaultProTarget, parseSwanCsv, swanMerchant, swanType, withActualMonths } from './pro.js';
 
 const SAMPLE = `Date,Name,Type,Amount
 03/07/2026,LA PETITE BOUTIQUE,CREDIT_CARD_PAYMENT,-10.00
@@ -83,5 +83,57 @@ describe('poste prévu de départ', () => {
   it('retrouve le type Swan de son libellé court', () => {
     expect(swanType('Virement émis')).toBe('TRANSFER_OUT');
     expect(swanType('Autre')).toBe('');
+  });
+});
+
+describe('withActualMonths', () => {
+  const none = () => Array(12).fill(null) as (number | null)[];
+  // Relevé du 17 juin au 5 janvier de l'année suivante : juin couvert en partie, juillet à décembre en entier.
+  const cover = { first: '2026-06-17', last: '2027-01-05' };
+  const monthly = { label: 'Électricité', amount: 600, month: null, months: null, actual: true };
+
+  it('replaces the months the statement covers with what was paid', () => {
+    const paid = none();
+    paid[6] = 48.5; // juillet
+    paid[7] = 61; // août
+    const c = withActualMonths(monthly, null, 2026, paid, cover);
+    expect(c.months!.slice(0, 6)).toEqual([50, 50, 50, 50, 50, 50]);
+    expect(c.months![6]).toBe(48.5);
+    expect(c.months![7]).toBe(61);
+    // Mois couverts en entier sans opération : rien n'a été payé.
+    expect(c.months!.slice(8)).toEqual([0, 0, 0, 0]);
+    expect(c.amount).toBe(409.5);
+  });
+
+  it('keeps the plan of a partly covered month without operations', () => {
+    const c = withActualMonths(monthly, null, 2026, none(), { first: '2026-06-17', last: '2026-09-20' });
+    expect(c.months![5]).toBe(50); // juin, couvert en partie
+    expect(c.months![6]).toBe(0);
+    expect(c.months![8]).toBe(50); // septembre, couvert en partie
+    const paid = none();
+    paid[8] = 30;
+    expect(withActualMonths(monthly, null, 2026, paid, { first: '2026-06-17', last: '2026-09-20' }).months![8]).toBe(30);
+  });
+
+  it('enters a VAT charge net of VAT', () => {
+    const paid = none();
+    paid[11] = 720;
+    const c = withActualMonths({ ...monthly, month: 12, amount: 600, vat: true }, null, 2026, paid, cover);
+    expect(c.months![11]).toBe(600);
+    expect(c.amount).toBe(600);
+  });
+
+  it('leaves a charge alone when it is not actual or without a statement', () => {
+    const paid = none();
+    paid[6] = 10;
+    const planned = { ...monthly, actual: false };
+    expect(withActualMonths(planned, null, 2026, paid, cover)).toBe(planned);
+    expect(withActualMonths(monthly, null, 2026, paid, null)).toBe(monthly);
+  });
+
+  it('counts refunds and never goes below zero', () => {
+    const paid = none();
+    paid[6] = -20;
+    expect(withActualMonths(monthly, null, 2026, paid, cover).months![6]).toBe(0);
   });
 });

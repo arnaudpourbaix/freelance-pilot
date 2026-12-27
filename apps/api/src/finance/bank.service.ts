@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { cents } from './budget.js';
+import { FinanceService } from './finance.service.js';
 
 /** Qui a classé une opération. */
 export const CLASSIFIED_BY = ['RULE', 'DEFAULT', 'MANUAL'] as const;
@@ -61,7 +62,16 @@ const view = (t: {
  */
 @Injectable()
 export class BankService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly finance: FinanceService,
+  ) {}
+
+  /** Après un changement du compte pro, les charges au réel reprennent ses opérations. */
+  private async synced<T>(userId: number, account: Account, result: T): Promise<T> {
+    if (account === 'PRO') await this.finance.syncActualCharges(userId);
+    return result;
+  }
 
   /**
    * Importe un relevé : OFX pour le compte du foyer, CSV Swan pour le compte pro. Les opérations
@@ -105,13 +115,13 @@ export class BankService {
     });
     const { count } = await this.prisma.bankTransaction.createMany({ data, skipDuplicates: true });
     const days = fresh.map((o) => o.posted).sort();
-    return {
+    return this.synced(userId, account, {
       added: count,
       known: parsed.length - count,
       toClassify: await this.prisma.bankTransaction.count({ where: { userId, account, category: null } }),
       from: days[0] ?? null,
       to: days.at(-1) ?? null,
-    };
+    });
   }
 
   private parsePerso(content: string): Parsed[] {
@@ -235,7 +245,7 @@ export class BankService {
       where: { id },
       data: { category, classifiedBy: category === null ? null : 'MANUAL' },
     });
-    return { updated: 1 };
+    return this.synced(userId, t.account as Account, { updated: 1 });
   }
 
   /**
@@ -255,7 +265,7 @@ export class BankService {
       where: { userId, account, merchant, category: null, ...(year ? { date: yearRange(year) } : {}) },
       data: { category, classifiedBy: 'MANUAL' },
     });
-    return { updated: count };
+    return this.synced(userId, account, { updated: count });
   }
 
   /** Crée ou change la règle d'un commerce et l'applique à ses opérations non classées à la main. */
@@ -271,7 +281,7 @@ export class BankService {
         data: { category, classifiedBy: 'RULE' },
       }),
     ]);
-    return { updated: count };
+    return this.synced(userId, account, { updated: count });
   }
 
   /** Dépense en espèces : opération saisie à la main, déjà classée. */
@@ -357,6 +367,7 @@ export class BankService {
         }),
       ),
     ]);
+    await this.synced(userId, account, null);
   }
 }
 

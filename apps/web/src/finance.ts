@@ -117,6 +117,7 @@ export type SocialValue = { rate: number; debits?: number[] | null }
  * vat : facturée avec TVA (20 %), donc prélevée TTC sur le compte pro ; absent : non.
  * share : part de la dépense prise en charge par l'EURL, en % ; amount et months sont le montant
  * facturé, prélevé en entier sur le compte pro. Absent : 100.
+ * actual : au réel ; les mois couverts par le relevé pro prennent ses opérations (fait par l'API).
  */
 export type Charge = {
   label: string
@@ -126,6 +127,7 @@ export type Charge = {
   recurring?: boolean
   vat?: boolean
   share?: number
+  actual?: boolean
 }
 export type ChargesValue = { items: Charge[] }
 
@@ -823,6 +825,8 @@ export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
 export function useBankMutations(account: Account = 'PERSO') {
   const qc = useQueryClient()
   const onSuccess = () => {
+    // Compte pro : l'API remet aussi les charges au réel à jour (trésorerie, synthèse…).
+    if (account === 'PRO') void qc.invalidateQueries({ queryKey: KEY })
     void qc.invalidateQueries({ queryKey: BANK })
     void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
   }

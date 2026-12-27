@@ -198,11 +198,13 @@ function RetainActualForm({ source, onClose }: { source: ActualSource; onClose: 
   const nextIndex = nextCharges.findIndex((c) => c.label === source.label)
   const next = annual && source.paid > source.planned && nextIndex >= 0 ? alignedNextYear(nextCharges[nextIndex], source.paid) : null
   const [align, setAlign] = useState(true)
+  const [always, setAlways] = useState(false)
   const month = MONTHS[source.month - 1].toLowerCase()
   const ht = charge?.vat ? ' HT' : ''
 
   if (!charge) return <Text size="sm">Aucune charge « {source.label} » en {source.year}.</Text>
-  const updated = withActual(charge, start, source.month, source.paid)
+  const retained = withActual(charge, start, source.month, source.paid)
+  const updated = always ? { ...retained, actual: true } : retained
   const others = chargeMonths(charge, start).filter((a, i) => i + 1 !== source.month && a > 0)
 
   const submit = async () => {
@@ -219,7 +221,9 @@ function RetainActualForm({ source, onClose }: { source: ActualSource; onClose: 
           value: { items: nextCharges.map((c, i) => (i === nextIndex ? next : c)) },
         })
       notifications.show({
-        message: `« ${source.label} » : réel de ${month} retenu${next && align ? `, ${source.year + 1} aligné` : ''}`,
+        message: always
+          ? `« ${source.label} » est au réel : ses mois couverts par le relevé reprennent ses opérations`
+          : `« ${source.label} » : réel de ${month} retenu${next && align ? `, ${source.year + 1} aligné` : ''}`,
       })
       onClose()
     } catch (err) {
@@ -235,6 +239,12 @@ function RetainActualForm({ source, onClose }: { source: ActualSource; onClose: 
         {charge.vat ? `, soit ${money(updated.months![source.month - 1])} HT` : ''}.
         {others.length > 0 && !annual && ' Les autres mois gardent leur prévu.'}
       </Text>
+      <Checkbox
+        checked={always}
+        onChange={(e) => setAlways(e.currentTarget.checked)}
+        label="Toujours retenir le réel pour cette charge"
+        description="Elle passe « au réel » : chaque import ou rattachement remplace les mois couverts par le relevé par leurs opérations, les mois suivants gardent leur prévu."
+      />
       <Text size="sm" c="dimmed">
         Total {source.year} : {money(updated.amount)}
         {ht} au lieu de {money(charge.amount)}

@@ -102,6 +102,43 @@ describe('Opérations du compte pro (e2e)', () => {
     expect(of(await proYear(), 'URSSAF').category).toBe('Cotisations URSSAF');
   });
 
+  it('reprend les opérations rattachées dans les charges au réel', async () => {
+    type Charge = { label: string; amount: number; months: number[] | null };
+    const charges = async () => {
+      const body = (await http().get('/finance/parameters').expect(200)).body as {
+        parameters: { key: string; years: { year: number; value: { items: Charge[] } }[] }[];
+      };
+      const items = body.parameters.find((p) => p.key === 'CHARGES')!.years.find((y) => y.year === 2026)!.value.items;
+      return (label: string) => items.find((c) => c.label === label)!;
+    };
+    await http()
+      .put('/finance/parameters/CHARGES/2026')
+      .send({
+        value: {
+          items: [
+            { label: 'Hébergement web', amount: 240, month: null, vat: true, actual: true },
+            { label: 'Prévoyance', amount: 1200, month: null, actual: true },
+            { label: 'Comptable', amount: 600, month: 12 },
+          ],
+        },
+      })
+      .expect(204);
+    let of2026 = await charges();
+    // Relevé à partir du 2 décembre : décembre prend l'opération (HT), les autres mois leur prévu.
+    expect(of2026('Hébergement web').months).toEqual([...Array(11).fill(20), 18.72]);
+    // Pas encore d'opération rattachée en décembre, couvert en partie : prévu gardé.
+    expect(of2026('Prévoyance').months).toEqual(Array(12).fill(100));
+    expect(of2026('Comptable')).toMatchObject({ amount: 600, month: 12 });
+
+    // Rattacher une opération met la charge à jour.
+    await http()
+      .post('/finance/bank/merchants/classify?account=PRO')
+      .send({ merchant: 'SWISSLIFE AR', category: 'Prévoyance', remember: true })
+      .expect(200);
+    of2026 = await charges();
+    expect(of2026('Prévoyance')).toMatchObject({ amount: 1250, months: [...Array(11).fill(100), 150] });
+  });
+
   it('refuse un compte inconnu', async () => {
     await http().get('/finance/bank/rules?account=AUTRE').expect(400);
   });
