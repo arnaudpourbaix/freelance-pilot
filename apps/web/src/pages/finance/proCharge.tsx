@@ -38,15 +38,20 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
   const [rhythm, setRhythm] = useState<'monthly' | 'once'>('monthly')
   const [vat, setVat] = useState(true)
   const [share, setShare] = useState<string | number>(100)
+  /**
+   * Libellé de la charge déjà enregistrée par cette fenêtre : la liste rechargée la contient,
+   * ce n'est pas un doublon, et un nouvel essai (rattachement échoué) ne la recrée pas.
+   */
+  const [created, setCreated] = useState<string | null>(null)
   const part = Math.min(100, Math.max(1, Math.round(Number(share)) || 100))
   const paid = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'))
   // Charges saisies HT : le prélèvement d'une charge avec TVA est TTC.
   const value = round2(vat ? paid / (1 + VAT_RATE) : paid)
   const name = label.trim().replace(/\s+/g, ' ')
   const taken =
-    charges.some((c) => c.label.toLowerCase() === name.toLowerCase()) ||
+    (created !== name && charges.some((c) => c.label.toLowerCase() === name.toLowerCase())) ||
     (Object.values(PRO_TARGETS) as string[]).some((t) => t.toLowerCase() === name.toLowerCase())
-  const valid = name !== '' && !taken && value > 0 && charges.length < 50
+  const valid = name !== '' && !taken && value > 0 && (created === name || charges.length < 50)
   const pending = setParameter.isPending || classify.isPending || classifyMerchant.isPending
   const months = MONTHS.map((_, i) =>
     rhythm === 'once' ? (i + 1 === source.month ? round2(value) : 0) : i + 1 >= source.month ? round2(value) : 0,
@@ -57,7 +62,10 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
     if (!valid) return
     const charge: Charge = { label: name, amount: total, month: null, months, recurring: rhythm === 'monthly', vat, ...(part < 100 ? { share: part } : {}) }
     try {
-      await setParameter.mutateAsync({ key: 'CHARGES', year: source.year, value: { items: [...charges, charge] } })
+      if (created !== name) {
+        await setParameter.mutateAsync({ key: 'CHARGES', year: source.year, value: { items: [...charges, charge] } })
+        setCreated(name)
+      }
       // Le fournisseur est rattaché à la nouvelle charge, pour ses opérations passées et à venir.
       if (source.txId !== undefined) await classify.mutateAsync({ id: source.txId, category: name, remember: true })
       else await classifyMerchant.mutateAsync({ merchant: source.merchant, category: name, remember: true })
@@ -84,6 +92,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           value={label}
           onChange={(e) => setLabel(e.currentTarget.value)}
           maxLength={80}
+          disabled={created !== null}
           error={taken ? 'Ce poste existe déjà : rattache l’opération à lui' : undefined}
           data-autofocus
           required
@@ -94,6 +103,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           inputMode="decimal"
           value={amount}
           onChange={setAmount}
+          disabled={created !== null}
           min={0}
           allowNegative={false}
           decimalScale={2}
@@ -109,6 +119,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
         <Checkbox
           checked={vat}
           onChange={(e) => setVat(e.currentTarget.checked)}
+          disabled={created !== null}
           label="Facturée avec TVA (20 %)"
           description={
             vat
@@ -125,6 +136,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
           }
           value={share}
           onChange={setShare}
+          disabled={created !== null}
           min={1}
           max={100}
           allowNegative={false}
@@ -134,6 +146,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
         <SegmentedControl
           value={rhythm}
           onChange={(v) => setRhythm(v as 'monthly' | 'once')}
+          disabled={created !== null}
           data={[
             { value: 'monthly', label: 'Chaque mois' },
             { value: 'once', label: 'Ce mois seulement' },
@@ -145,7 +158,12 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
             : `${money(total)}${vat ? ' HT' : ''} en ${MONTHS[source.month - 1].toLowerCase()} ${source.year} seulement.`}{' '}
           Le fournisseur sera rattaché à cette charge pour ses opérations suivantes.
         </Text>
-        {charges.length >= 50 && (
+        {created && !pending && (
+          <Text size="sm" c="orange">
+            La charge « {created} » est enregistrée, mais le fournisseur n’a pas pu y être rattaché.
+          </Text>
+        )}
+        {charges.length >= 50 && created === null && (
           <Text size="sm" c="red">
             50 charges au plus par année : regroupe-en dans la page Charges et cotisations.
           </Text>
@@ -155,7 +173,7 @@ function AddChargeForm({ source, onClose }: { source: ChargeSource; onClose: () 
             Annuler
           </Button>
           <Button type="submit" disabled={!valid} loading={pending}>
-            Ajouter
+            {created ? 'Réessayer le rattachement' : 'Ajouter'}
           </Button>
         </Group>
       </Stack>
