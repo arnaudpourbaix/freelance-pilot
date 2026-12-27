@@ -655,8 +655,7 @@ function Reconciliation({ year, categories }: { year: number; categories: string
                   // Écart sur une charge : le prélèvement réel peut remplacer le prévu du mois.
                   const retainable =
                     canWrite &&
-                    // Conforme à la tolérance près : le réel exact peut quand même être retenu.
-                    (status === 'GAP' || status === 'UNPLANNED' || (status === 'OK' && gap !== null && Math.abs(gap) >= 0.005)) &&
+                    (status === 'GAP' || status === 'UNPLANNED') &&
                     ofTarget.length === 1
                   return (
                     <Fragment key={r.target}>
@@ -836,7 +835,7 @@ export function OperationsPage() {
           <Note term={PRO_TARGETS.RECEIPTS}>
             factures prévues hors taxes, encaissées TTC : le prévu inclut la TVA à {VAT_RATE * 100} %.
           </Note>
-          <Note term="Écart toléré">1 € ou 2 % du prévu.</Note>
+          <Note term="Conforme">réel égal au prévu, au centime près.</Note>
           <Note term={`${PRO_TARGETS.VAT}, ${PRO_TARGETS.INTERNAL}`}>
             sans montant prévu : vérifiés au réel seulement (capital, apports, virements entre comptes).
           </Note>

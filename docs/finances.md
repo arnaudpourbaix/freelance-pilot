@@ -501,7 +501,7 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   charges de son année (chaque mois à partir de son mois, reprise les années suivantes, ou ce
   mois seulement), et son fournisseur y est rattaché.
 - **Rapprochement** : pour chaque mois, chaque poste avec son prévu, son réel et l'écart.
-  L'état vaut **Conforme** (à 1 € ou 2 % près), **Écart**, **Pas d'opération** (prévu sans
+  L'état vaut **Conforme** (au centime près), **Écart**, **Pas d'opération** (prévu sans
   opération), **Non prévu** (opération sans prévu ce mois-là), **Sans prévu** (TVA, mouvements
   internes) ou **À venir** (mois après le dernier relevé). En dessous, les opérations sans
   correspondance du mois. Les charges sont réparties comme dans la Trésorerie.
@@ -516,8 +516,8 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   Trésorerie le sort en entier et le rapprochement l'attend tel quel (TVA comprise si la charge
   est cochée TVA). La synthèse, l'IS et la rémunération n'en comptent que la part pro
   (24 € à 50 % → 12 €), totalisée sous le tableau des charges (« Charge de l'EURL »).
-- **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu**, ou **Conforme** avec un
-  petit écart, qui correspond à une seule charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
+- **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu** qui correspond à une seule
+  charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
   la charge est cochée TVA). Les autres mois gardent leur prévu. La Trésorerie, l'IS et la
   rémunération suivent, puisqu'ils partent des charges. Une **charge annuelle** (un seul mois
   dans l'année, reprise d'une année sur l'autre) plus chère que prévu est une hausse de tarif :

@@ -130,7 +130,7 @@ const round2 = (x: number) => Math.round(x * 100) / 100 + 0
 
 /**
  * Rapprochement d'un mois : chaque poste prévu ou rencontré, son prévu, son réel et l'état.
- * Écart toléré : 1 € ou 2 % du prévu. Les opérations sans correspondance sont à part.
+ * Conforme seulement au centime près. Les opérations sans correspondance sont à part.
  */
 export function monthCheck(
   planned: Map<string, number[] | null>,
@@ -161,7 +161,7 @@ export function monthCheck(
     if (plan === null) status = 'INFO'
     else if (!a) status = 'MISSING'
     else if (plan === 0) status = 'UNPLANNED'
-    else status = Math.abs(real - plan) <= Math.max(1, Math.abs(plan) * 0.02) ? 'OK' : 'GAP'
+    else status = Math.abs(real - plan) < 0.005 ? 'OK' : 'GAP'
     rows.push({ target, planned: plan, actual: real, count: a?.count ?? 0, transactions: a?.transactions ?? [], status })
   }
   return { rows, unmatched }
