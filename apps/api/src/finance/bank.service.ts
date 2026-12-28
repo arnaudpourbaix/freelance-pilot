@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
+import { OUTSIDE, defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { cents } from './budget.js';
 import { FinanceService } from './finance.service.js';
@@ -15,6 +15,12 @@ export type ClassifiedBy = (typeof CLASSIFIED_BY)[number];
 export const CASH = 'ESPECES';
 
 export type CashInput = { date: string; amount: number; label: string; category: string };
+
+/** Catégories du foyer que l'appli traite à part : elles ne se renomment pas. */
+const FIXED_CATEGORIES = [OUTSIDE, 'Inconnu'];
+
+/** Nom actuel de chaque catégorie renommée (ancien nom → nouveau). */
+type Renames = Map<string, string>;
 
 /** PERSO : compte du foyer (relevé OFX) ; PRO : compte de l'EURL (export CSV Swan). */
 export const ACCOUNTS = ['PERSO', 'PRO'] as const;
@@ -86,20 +92,21 @@ export class BankService {
     }
     if (!parsed.length) throw new BadRequestException('Aucune opération dans ce relevé');
     const unique = [...new Map(parsed.map((o) => [o.fitid, o])).values()];
-    const [rules, known, owner] = await Promise.all([
+    const [rules, known, owner, renames] = await Promise.all([
       this.prisma.categoryRule.findMany({ where: { userId, account } }),
       this.prisma.bankTransaction.findMany({
         where: { userId, account, fitid: { in: unique.map((o) => o.fitid) } },
         select: { fitid: true },
       }),
       account === 'PRO' ? this.owner(userId) : null,
+      this.renames(userId),
     ]);
     const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
     const seen = new Set(known.map((k) => k.fitid));
     const fresh = unique.filter((o) => !seen.has(o.fitid));
     const data = fresh.map((o) => {
       const rule = ruleOf.get(o.merchant);
-      const byDefault = rule ? null : this.byDefault(account, o, owner);
+      const byDefault = rule ? null : this.byDefault(account, o, owner, renames);
       return {
         userId,
         account,
@@ -149,15 +156,90 @@ export class BankService {
     }));
   }
 
-  /** Classement de départ : catégorie du budget, ou poste prévu du compte pro. */
+  /**
+   * Classement de départ : catégorie du budget (sous son nouveau nom si elle a été renommée),
+   * ou poste prévu du compte pro.
+   */
   private byDefault(
     account: Account,
     o: { merchant: string; amount: number; label: string; memo: string },
     owner: string | null,
+    renames: Renames,
   ) {
-    return account === 'PRO'
-      ? defaultProTarget({ merchant: o.merchant, name: o.memo, type: swanType(o.label), amount: o.amount }, owner)
-      : defaultCategory(o.merchant, o.amount);
+    if (account === 'PRO')
+      return defaultProTarget({ merchant: o.merchant, name: o.memo, type: swanType(o.label), amount: o.amount }, owner);
+    const c = defaultCategory(o.merchant, o.amount);
+    return c === null ? null : (renames.get(c) ?? c);
+  }
+
+  /** Catégories du foyer renommées : ancien nom → nouveau. */
+  private async renames(userId: number): Promise<Renames> {
+    const rows = await this.prisma.categoryRename.findMany({ where: { userId } });
+    return new Map(rows.map((r) => [r.from, r.to]));
+  }
+
+  /**
+   * Catégories du compte du foyer, toutes années : ce qui les utilise (opérations, règles,
+   * lignes du budget), et les renommages, que les catégories proposées appliquent aussi.
+   */
+  async categories(userId: number) {
+    const [txs, rules, lines, renames] = await Promise.all([
+      this.prisma.bankTransaction.groupBy({
+        by: ['category'],
+        where: { userId, account: 'PERSO', category: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.categoryRule.groupBy({ by: ['category'], where: { userId, account: 'PERSO' }, _count: { _all: true } }),
+      this.prisma.budgetLine.groupBy({ by: ['category'], where: { userId }, _count: { _all: true } }),
+      this.renames(userId),
+    ]);
+    const use = new Map<string, { transactions: number; rules: number; lines: number }>();
+    const of = (name: string) => {
+      if (!use.has(name)) use.set(name, { transactions: 0, rules: 0, lines: 0 });
+      return use.get(name)!;
+    };
+    for (const t of txs) of(t.category!).transactions = t._count._all;
+    for (const r of rules) of(r.category).rules = r._count._all;
+    for (const l of lines) of(l.category).lines = l._count._all;
+    return {
+      categories: [...use]
+        .map(([name, u]) => ({ name, ...u, fixed: FIXED_CATEGORIES.includes(name) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })),
+      renames: Object.fromEntries(renames),
+    };
+  }
+
+  /**
+   * Renomme une catégorie du foyer partout : opérations, règles, lignes du budget de toutes les
+   * années. Vers une catégorie existante : les deux sont fusionnées. Le renommage est gardé pour
+   * que le classement de départ des prochains relevés prenne le nouveau nom.
+   */
+  async renameCategory(userId: number, from: string, to: string) {
+    if (from === to) throw new BadRequestException('Le nouveau nom est le même');
+    if (FIXED_CATEGORIES.includes(from) || FIXED_CATEGORIES.includes(to))
+      throw new BadRequestException(`« ${OUTSIDE} » et « Inconnu » ne se renomment pas`);
+    const p = this.prisma;
+    const used = await Promise.all([
+      p.bankTransaction.count({ where: { userId, account: 'PERSO', category: from } }),
+      p.categoryRule.count({ where: { userId, account: 'PERSO', category: from } }),
+      p.budgetLine.count({ where: { userId, category: from } }),
+    ]);
+    if (used.every((n) => n === 0)) throw new NotFoundException('Catégorie introuvable');
+    const [transactions, rules, lines] = await p.$transaction([
+      p.bankTransaction.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
+      p.categoryRule.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
+      p.budgetLine.updateMany({ where: { userId, category: from }, data: { category: to } }),
+      // Les anciens noms qui menaient à « from » mènent maintenant à « to » ; revenir à un
+      // ancien nom efface son renommage.
+      p.categoryRename.updateMany({ where: { userId, to: from }, data: { to } }),
+      p.categoryRename.deleteMany({ where: { userId, from: to } }),
+      p.categoryRename.upsert({
+        where: { userId_from: { userId, from } },
+        create: { userId, from, to },
+        update: { to },
+      }),
+    ]);
+    return { transactions: transactions.count, rules: rules.count, lines: lines.count };
   }
 
   /** Nom du gérant, pour reconnaître sa rémunération sur le compte pro. */
@@ -347,17 +429,18 @@ export class BankService {
     const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
     if (!rule) throw new NotFoundException('Règle introuvable');
     const account = rule.account as Account;
-    const [ops, owner] = await Promise.all([
+    const [ops, owner, renames] = await Promise.all([
       this.prisma.bankTransaction.findMany({
         where: { userId, account, merchant: rule.merchant, classifiedBy: 'RULE' },
         select: { id: true, amount: true, label: true, memo: true },
       }),
       account === 'PRO' ? this.owner(userId) : null,
+      this.renames(userId),
     ]);
     // Le classement de départ dépend surtout du commerce et du signe : quelques groupes.
     const byCategory = new Map<string | null, number[]>();
     for (const o of ops) {
-      const c = this.byDefault(account, { merchant: rule.merchant, ...o }, owner);
+      const c = this.byDefault(account, { merchant: rule.merchant, ...o }, owner, renames);
       byCategory.set(c, [...(byCategory.get(c) ?? []), o.id]);
     }
     await this.prisma.$transaction([

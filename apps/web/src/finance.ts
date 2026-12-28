@@ -826,6 +826,30 @@ export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
     enabled,
   })
 
+/** Catégorie du foyer et ce qui l'utilise ; fixed : traitée à part, elle ne se renomme pas. */
+export type CategoryUse = { name: string; transactions: number; rules: number; lines: number; fixed: boolean }
+/** Catégories du foyer, et renommages (ancien nom → nouveau). */
+export type CategoryList = { categories: CategoryUse[]; renames: Record<string, string> }
+
+export const useCategoryList = () =>
+  useQuery({
+    queryKey: [...BANK, 'categories'],
+    queryFn: () => api.get<CategoryList>('/finance/bank/categories'),
+  })
+
+/** Renomme une catégorie du foyer partout (opérations, règles, budget). */
+export function useRenameCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { from: string; to: string }) =>
+      api.post<{ transactions: number; rules: number; lines: number }>('/finance/bank/categories/rename', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: BANK })
+      void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+    },
+  })
+}
+
 /** Modifications des opérations : opérations et budget sont rafraîchis. */
 export function useBankMutations(account: Account = 'PERSO') {
   const qc = useQueryClient()

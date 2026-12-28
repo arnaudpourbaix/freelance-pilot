@@ -141,6 +141,19 @@ class CashBody {
   category!: string;
 }
 
+class RenameCategoryBody {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Catégorie manquante' })
+  from!: string;
+
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Le nouveau nom est vide' })
+  @MaxLength(40, { message: 'Catégorie trop longue (40 caractères au plus)' })
+  to!: string;
+}
+
 /** Partagé : Opérations ; le budget lit aussi les opérations du mois. Modifier : Opérations. */
 @Shared('operations')
 @Controller('finance/bank')
@@ -200,6 +213,19 @@ export class BankController {
   @Get('rules')
   rules(@UserId() userId: number, @Query() q: AccountQuery) {
     return this.bank.rules(userId, q.account);
+  }
+
+  /** Catégories du foyer et leurs renommages : le budget et les opérations s'en servent. */
+  @Shared('budget', 'operations')
+  @Get('categories')
+  categories(@UserId() userId: number) {
+    return this.bank.categories(userId);
+  }
+
+  @Post('categories/rename')
+  @HttpCode(200)
+  renameCategory(@UserId() userId: number, @Body() body: RenameCategoryBody) {
+    return this.bank.renameCategory(userId, body.from, body.to);
   }
 
   @Put('rules/:id')

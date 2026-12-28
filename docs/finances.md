@@ -464,6 +464,13 @@ relevé, qui donnent le réel du budget.
 - **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
   épargne, virements entre comptes) ; ne compte pas dans le budget.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
+- **Renommer une catégorie** : dans les Paramètres, carte **Catégories du budget** (toutes
+  années, avec ce qui utilise chacune). Le nouveau nom remplace l'ancien partout à la fois :
+  opérations, règles des commerces, lignes du budget de toutes les années. Vers un nom qui
+  existe déjà, les deux catégories sont fusionnées. Le renommage est gardé : le classement
+  automatique des prochains relevés et les catégories proposées prennent le nouveau nom (sinon
+  « Courses » reviendrait au prochain supermarché) ; revenir à l'ancien nom l'efface. Hors budget
+  et Inconnu, traitées à part, ne se renomment pas.
 - **Dépense en espèces** : seule opération saisie à la main ; elle se supprime, pas une opération
   importée (on change sa catégorie).
 

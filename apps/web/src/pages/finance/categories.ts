@@ -1,4 +1,4 @@
-import { useBudget, useCategoryRules } from '../../finance.ts'
+import { useBudget, useCategoryList, useCategoryRules } from '../../finance.ts'
 
 /** Catégories proposées, complétées par celles déjà utilisées. */
 export const CATEGORIES = [
@@ -36,12 +36,15 @@ export const OUTSIDE = 'Hors budget'
 /** Réel des opérations pas encore classées. */
 export const TO_CLASSIFY = 'À classer'
 
-/** Catégories à proposer pour classer une opération : budget de l'année, règles, hors budget. */
+/** Catégories à proposer pour classer une opération : de départ, du budget, des règles, hors budget. */
 export function useCategories(year: number) {
   const budget = useBudget(year)
   const rules = useCategoryRules()
+  // Catégories de départ renommées dans les Paramètres : proposées sous leur nouveau nom.
+  const renames = useCategoryList().data?.renames ?? {}
   const used = [...(budget.data?.categories ?? []), ...(rules.data ?? []).map((r) => r.category)]
-  return [...new Set([...CATEGORIES, ...used].filter((c) => c !== OUTSIDE)), OUTSIDE]
+  const defaults = CATEGORIES.map((c) => renames[c] ?? c)
+  return [...new Set([...defaults, ...used].filter((c) => c !== OUTSIDE)), OUTSIDE]
 }
 
 /** 1 234 € ou 37,50 € : les centimes seulement s'il y en a. */

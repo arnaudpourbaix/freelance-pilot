@@ -46,6 +46,7 @@ import {
 import { Note, Notes } from '../../components/Notes.tsx'
 import { SharesCard } from '../../components/SharesCard.tsx'
 import { useYear } from './useYear.ts'
+import { CategoriesCard } from './CategoriesCard.tsx'
 
 /** Simulateur officiel de revenus du dirigeant d'EURL (cotisations de l'année). */
 const URSSAF_EURL_SIMULATOR = 'https://mon-entreprise.urssaf.fr/simulateurs/eurl'
@@ -1458,6 +1459,8 @@ export function FinanceSettingsPage() {
       </Notes>
       {/* Partage : vaut pour toutes les années. */}
       <SharesCard />
+      {/* Catégories du budget : valent aussi pour toutes les années. */}
+      <CategoriesCard />
       {isPending ? (
         <Center p="xl">
           <Loader />

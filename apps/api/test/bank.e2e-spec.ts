@@ -22,6 +22,10 @@ type Month = { transactions: Tx[]; toClassify: number; firstDay: string | null; 
 type Group = { merchant: string; count: number; total: number; transactions: Tx[] };
 type ToClassify = { groups: Group[]; otherYears: { year: number; count: number }[] };
 type Rule = { id: number; merchant: string; category: string; count: number };
+type Categories = {
+  categories: { name: string; transactions: number; lines: number; fixed: boolean }[];
+  renames: Record<string, string>;
+};
 type CategoryYear = { category: string; months: { month: number; planned: number; actual: number; estimated: number }[] };
 
 /** Relevé suivant : une nouvelle opération chez un commerce déjà vu. */
@@ -198,6 +202,36 @@ describe('Opérations du compte (e2e)', () => {
     expect(of('Santé').months[11]).toMatchObject({ actual: 0, estimated: 50 });
     expect(of('À classer').months[11]).toMatchObject({ actual: 49.99, planned: 0 });
     expect(b.byCategory.some((c) => c.category === 'Hors budget')).toBe(false);
+  });
+
+  it('renomme une catégorie partout, et les prochains relevés suivent', async () => {
+    const list = async () => (await http().get('/finance/bank/categories').expect(200)).body as Categories;
+    const rename = (from: string, to: string) => http().post('/finance/bank/categories/rename').send({ from, to });
+    expect((await list()).categories.find((c) => c.name === 'Courses')).toMatchObject({
+      transactions: 1,
+      lines: 1,
+      fixed: false,
+    });
+    await rename('Hors budget', 'Revenus').expect(400);
+    await rename('Absente', 'Autre').expect(404);
+    expect((await rename('Courses', 'Alimentation').expect(200)).body).toEqual({ transactions: 1, rules: 0, lines: 1 });
+    const after = await list();
+    expect(after.renames).toEqual({ Courses: 'Alimentation' });
+    expect(after.categories.map((c) => c.name)).not.toContain('Courses');
+    const b = (await http().get('/finance/budget?year=2026').expect(200)).body as { byCategory: CategoryYear[] };
+    expect(b.byCategory.find((c) => c.category === 'Alimentation')!.months[10]).toMatchObject({ planned: 600, actual: 52.3 });
+    // Un supermarché du relevé suivant est classé d'office sous le nouveau nom.
+    const shop = NEXT_OFX.replace('LIBRAIRIE DU COIN', 'MONOPRIX PARIS')
+      .replace('CARTE_1', 'CARTE_2')
+      .replace('<TRNAMT>-8.00', '<TRNAMT>-9.00');
+    await http().post('/finance/bank/import').send({ content: shop }).expect(200);
+    expect((await december()).find((t) => t.memo.includes('MONOPRIX'))).toMatchObject({
+      category: 'Alimentation',
+      classifiedBy: 'DEFAULT',
+    });
+    // Revenir à l'ancien nom efface le renommage.
+    await rename('Alimentation', 'Courses').expect(200);
+    expect((await list()).renames).toEqual({});
   });
 
   it('isole les opérations de chaque utilisateur', async () => {

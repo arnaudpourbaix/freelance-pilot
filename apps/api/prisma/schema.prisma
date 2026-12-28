@@ -75,6 +75,7 @@ model User {
   budgetLines       BudgetLine[]
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
+  categoryRenames   CategoryRename[]
   sharesGiven       Share[]
   financeGoals      FinanceGoals?
 }
@@ -720,6 +721,19 @@ model CategoryRule {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, account, merchant])
+}
+
+/// Catégorie du foyer renommée (Paramètres) : le classement de départ des opérations et les
+/// catégories proposées prennent le nouveau nom au lieu de recréer l'ancien.
+model CategoryRename {
+  id   Int    @id @default(autoincrement())
+  from String
+  to   String
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, from])
 }
 
 /// Pages des finances partagées avec une autre personne (lecture, ou lecture et modification).
