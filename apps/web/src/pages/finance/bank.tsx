@@ -49,7 +49,7 @@ export function CategoryBadge({ category, account = 'PERSO' }: { category: strin
   return (
     <Badge
       color="gray"
-      variant={category === OUTSIDE || category === PRO_TARGETS.INTERNAL ? 'outline' : 'light'}
+      variant={category === OUTSIDE || category === PRO_TARGETS.INTERNAL || category === PRO_TARGETS.REJECTED ? 'outline' : 'light'}
       style={{ flexShrink: 0, textTransform: 'none', maxWidth: 160 }}
     >
       {category}
@@ -208,6 +208,9 @@ function ClassifyForm({
   const merchant = tx ? tx.merchant : target.group.merchant
   const [category, setCategory] = useState(tx?.category ?? '')
   const [remember, setRemember] = useState(!tx?.cash)
+  // Un refus vaut pour une opération seulement : jamais de règle.
+  const rejecting = pro && category === PRO_TARGETS.REJECTED
+  const memorize = remember && !rejecting
   const valid = category.trim() !== ''
   const pending = classify.isPending || classifyMerchant.isPending
   const onError = (err: Error) => notifications.show({ color: 'red', message: err.message })
@@ -218,7 +221,7 @@ function ClassifyForm({
   const submit = () => {
     if (!valid) return
     const c = category.trim()
-    if (tx) classify.mutate({ id: tx.id, category: c, remember }, { onSuccess: done, onError })
+    if (tx) classify.mutate({ id: tx.id, category: c, remember: memorize }, { onSuccess: done, onError })
     // Sans mémoriser : seulement les opérations affichées, celles de l'année du groupe.
     else {
       const year = Number(target.group.transactions[0]?.date.slice(0, 4)) || undefined
@@ -265,7 +268,10 @@ function ClassifyForm({
           <Stack gap={6}>
             <Select
               label="Poste prévu"
-              data={sortTargets([...categories, ...(category ? [category] : [])])}
+              // Refusé : pour une opération seule, pas pour tout un fournisseur.
+              data={sortTargets([...categories, ...(category ? [category] : [])]).filter(
+                (c) => tx || c !== PRO_TARGETS.REJECTED,
+              )}
               value={category || null}
               onChange={(v) => setCategory(v ?? '')}
               searchable
@@ -292,7 +298,13 @@ function ClassifyForm({
             required
           />
         )}
-        {!tx?.cash && (
+        {rejecting && (
+          <Text size="xs" c="dimmed">
+            Opération refusée par la banque (l’export ne le signale pas) : ignorée des entrées, sorties et du
+            rapprochement. Seulement cette opération, sans règle.
+          </Text>
+        )}
+        {!tx?.cash && !rejecting && (
           <Checkbox
             checked={remember}
             onChange={(e) => setRemember(e.currentTarget.checked)}

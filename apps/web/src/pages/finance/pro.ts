@@ -24,7 +24,12 @@ export const PRO_TARGETS = {
   CORPORATE_TAX: 'Impôt sur les sociétés',
   VAT: 'TVA',
   INTERNAL: 'Mouvement interne',
+  /** Opération refusée (virement rejeté…) : ignorée du rapprochement, rattachée à la main seulement. */
+  REJECTED: 'Refusé',
 } as const
+
+/** Opération pro refusée : elle n'a pas eu lieu, elle ne compte nulle part. */
+export const isRejected = (t: BankTransaction) => t.category === PRO_TARGETS.REJECTED
 
 /** Opération pro qui ne correspond encore à aucun poste prévu. */
 export const NO_MATCH = 'Sans correspondance'
@@ -60,8 +65,8 @@ export function chargeSource(target: { tx: BankTransaction } | { group: Merchant
 /** Les factures sont prévues hors taxes, encaissées TTC : TVA au taux normal. */
 export const VAT_RATE = 0.2
 
-/** Postes sans montant prévu par l'appli : vérifiés au réel seulement. */
-const UNPLANNED: string[] = [PRO_TARGETS.VAT, PRO_TARGETS.INTERNAL]
+/** Postes sans montant prévu par l'appli : vérifiés au réel seulement (refus : ignorés). */
+const UNPLANNED: string[] = [PRO_TARGETS.VAT, PRO_TARGETS.INTERNAL, PRO_TARGETS.REJECTED]
 
 /** Charges de l'année saisies (page Charges et cotisations). */
 export function useProCharges(year: number): Charge[] {
@@ -115,11 +120,11 @@ export function plannedByTarget(cash: Extract<CashFlow, { available: true }>): M
   return planned
 }
 
-export type CheckStatus = 'OK' | 'GAP' | 'MISSING' | 'UNPLANNED' | 'INFO'
+export type CheckStatus = 'OK' | 'GAP' | 'MISSING' | 'UNPLANNED' | 'INFO' | 'REJECTED'
 
 export type CheckRow = {
   target: string
-  /** Prévu du mois ; null : poste sans prévu (TVA, mouvements internes). */
+  /** Prévu du mois ; null : poste sans prévu (TVA, mouvements internes, refus). */
   planned: number | null
   /** Réel du mois, dans le sens du poste : encaissé pour les factures, payé pour le reste. */
   actual: number
@@ -157,13 +162,15 @@ export function monthCheck(
   for (const target of targets) {
     const p = planned.get(target)
     const a = actual.get(target)
-    // Encaissements : rentrées en positif ; ailleurs, les sorties en positif.
-    const real = round2(target === PRO_TARGETS.RECEIPTS ? (a?.sum ?? 0) : -(a?.sum ?? 0))
+    // Encaissements : rentrées en positif ; ailleurs, les sorties en positif ; refus : montant refusé.
+    const sum = a?.sum ?? 0
+    const real = round2(target === PRO_TARGETS.RECEIPTS ? sum : target === PRO_TARGETS.REJECTED ? Math.abs(sum) : -sum)
     const plan = p === undefined ? 0 : p === null ? null : round2(p[month - 1])
     // Ni prévu ni opération (TVA ou mouvement interne d'un mois sans eux) : rien à montrer.
     if ((plan === 0 || plan === null) && !a) continue
     let status: CheckStatus
-    if (plan === null) status = 'INFO'
+    if (target === PRO_TARGETS.REJECTED) status = 'REJECTED'
+    else if (plan === null) status = 'INFO'
     else if (!a) status = 'MISSING'
     else if (plan === 0) status = 'UNPLANNED'
     else status = Math.abs(real - plan) < 0.005 ? 'OK' : 'GAP'

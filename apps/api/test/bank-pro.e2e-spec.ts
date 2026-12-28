@@ -139,6 +139,22 @@ describe('Opérations du compte pro (e2e)', () => {
     expect(of2026('Prévoyance')).toMatchObject({ amount: 1250, months: [...Array(11).fill(100), 150] });
   });
 
+  it('marque une opération refusée pour elle seule, jamais par une règle', async () => {
+    const pay = of(await proYear(), 'JEAN DUPONT');
+    await http()
+      .post('/finance/bank/merchants/classify?account=PRO')
+      .send({ merchant: 'JEAN DUPONT', category: 'Refusé', remember: true })
+      .expect(400);
+    await http().patch(`/finance/bank/transactions/${pay.id}`).send({ category: 'Refusé', remember: false }).expect(200);
+    expect(of(await proYear(), 'JEAN DUPONT')).toMatchObject({ category: 'Refusé', classifiedBy: 'MANUAL' });
+    // Une règle posée ensuite sur le fournisseur ne la reprend pas.
+    await http()
+      .post('/finance/bank/merchants/classify?account=PRO')
+      .send({ merchant: 'JEAN DUPONT', category: 'Rémunération', remember: true })
+      .expect(200);
+    expect(of(await proYear(), 'JEAN DUPONT').category).toBe('Refusé');
+  });
+
   it('refuse un compte inconnu', async () => {
     await http().get('/finance/bank/rules?account=AUTRE').expect(400);
   });

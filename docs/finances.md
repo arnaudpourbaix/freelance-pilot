@@ -497,6 +497,11 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   IS → impôt sur les sociétés, virement au nom du gérant → rémunération, rentrée → encaissement
   client (sauf capital, apport, ou « Transfer from » à son nom : mouvement interne). Rattacher
   avec « Mémoriser pour les prochaines » crée la règle : les mois suivants se rapprochent seuls.
+- **Refusé** : l'export Swan ne signale pas les virements refusés, ils y figurent comme les
+  autres. Rattacher une telle opération au poste **Refusé** la fait ignorer : ni dans les
+  entrées et sorties du mois, ni dans le réel d'un poste ou d'une charge au réel, ni dans
+  l'alerte ; le rapprochement la montre en « Ignoré ». Cela vaut pour cette opération seulement :
+  aucune règle ne peut rattacher à Refusé, et le choix n'est pas proposé pour tout un fournisseur.
 - **Ajouter aux charges** : une opération sans correspondance crée sa charge dans le tableau des
   charges de son année (chaque mois à partir de son mois, reprise les années suivantes, ou ce
   mois seulement), et son fournisseur y est rattaché.

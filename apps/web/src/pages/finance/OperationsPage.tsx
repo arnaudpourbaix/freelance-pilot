@@ -42,6 +42,7 @@ import { today } from '../../format.ts'
 import { CashModal, ClassifyModal, TransactionList } from './bank.tsx'
 import {
   NO_MATCH,
+  isRejected,
   PRO_TARGETS,
   VAT_RATE,
   chargeSource,
@@ -162,8 +163,11 @@ function MonthOperations({ year, categories, account }: { year: number; categori
   const spent = -txs.filter((t) => t.category !== OUTSIDE).reduce((s, t) => s + t.amount, 0)
   const outsideIn = txs.filter((t) => t.category === OUTSIDE && t.amount > 0).reduce((s, t) => s + t.amount, 0)
   const outsideOut = -txs.filter((t) => t.category === OUTSIDE && t.amount < 0).reduce((s, t) => s + t.amount, 0)
-  const credits = txs.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
-  const debits = -txs.filter((t) => t.amount < 0).reduce((s, t) => s + t.amount, 0)
+  // Compte pro : une opération refusée n'a pas bougé le compte.
+  const moved = txs.filter((t) => !isRejected(t))
+  const credits = moved.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
+  const debits = -moved.filter((t) => t.amount < 0).reduce((s, t) => s + t.amount, 0)
+  const rejected = txs.length - moved.length
   return (
     <Stack>
       <MonthNav year={year} month={month} setMonth={setMonth} />
@@ -203,6 +207,7 @@ function MonthOperations({ year, categories, account }: { year: number; categori
                   </Text>
                   <Text size="xs" c="dimmed">
                     dont {txs.filter((t) => t.category === null).length} sans correspondance
+                    {rejected > 0 && `, ${rejected} refusée${rejected > 1 ? 's' : ''}`}
                   </Text>
                 </div>
               </SimpleGrid>
@@ -564,6 +569,7 @@ const STATUS: Record<RowState, { label: string; color: string }> = {
   MISSING: { label: 'Pas d’opération', color: 'red' },
   UNPLANNED: { label: 'Non prévu', color: 'orange' },
   INFO: { label: 'Sans prévu', color: 'gray' },
+  REJECTED: { label: 'Ignoré', color: 'gray' },
   LATER: { label: 'À venir', color: 'gray' },
   ACTUAL: { label: 'Au réel', color: 'blue' },
 }
@@ -853,6 +859,10 @@ function Operations({ open }: { open: OperationsState | null }) {
           <Note term="Conforme">réel égal au prévu, au centime près.</Note>
           <Note term={`${PRO_TARGETS.VAT}, ${PRO_TARGETS.INTERNAL}`}>
             sans montant prévu : vérifiés au réel seulement (capital, apports, virements entre comptes).
+          </Note>
+          <Note term={PRO_TARGETS.REJECTED}>
+            l’export Swan ne signale pas les virements refusés : rattacher une telle opération à « Refusé » la fait
+            ignorer (entrées, sorties, rapprochement, alerte). Cela vaut pour cette opération seulement, sans règle.
           </Note>
         </Notes>
       ) : (

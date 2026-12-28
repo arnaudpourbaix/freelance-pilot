@@ -18,6 +18,11 @@ export const PRO_TARGETS = {
   CORPORATE_TAX: 'Impôt sur les sociétés',
   VAT: 'TVA',
   INTERNAL: 'Mouvement interne',
+  /**
+   * Opération refusée (virement rejeté…) : l'export Swan ne le dit pas, elle s'y trouve comme
+   * une autre. Rattachée à la main, elle est ignorée du rapprochement ; jamais par une règle.
+   */
+  REJECTED: 'Refusé',
 } as const;
 
 export type SwanTransaction = {

@@ -3,7 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
-import { SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
+import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { cents } from './budget.js';
 import { FinanceService } from './finance.service.js';
 
@@ -270,6 +270,8 @@ export class BankService {
 
   /** Crée ou change la règle d'un commerce et l'applique à ses opérations non classées à la main. */
   private async applyRule(userId: number, account: Account, merchant: string, category: string) {
+    if (account === 'PRO' && category === PRO_TARGETS.REJECTED)
+      throw new BadRequestException('Un refus vaut pour une opération seulement : il ne se mémorise pas');
     const [, { count }] = await this.prisma.$transaction([
       this.prisma.categoryRule.upsert({
         where: { userId_account_merchant: { userId, account, merchant } },
