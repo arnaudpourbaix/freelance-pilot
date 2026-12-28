@@ -77,8 +77,9 @@ const toCharge = (r: Row): Charge => {
   }
 }
 
+/** Taux de cotisations et entreprise : onglet Entreprise des paramètres. */
 const toParameters = (
-  <Anchor component={Link} to="/finances/parametres">
+  <Anchor component={Link} to="/finances/parametres?onglet=entreprise">
     Paramètres
   </Anchor>
 )
@@ -128,7 +129,7 @@ function LockNote({ open, year }: { open: number; year: number }) {
     <Text size="sm" c="dimmed" mb="xs">
       Compte de l’EURL ouvert en {MONTHS[open - 1].toLowerCase()} {year} : les mois d’avant sont
       verrouillés (à changer dans{' '}
-      <Anchor component={Link} to="/finances/parametres" size="sm">
+      <Anchor component={Link} to="/finances/parametres?onglet=entreprise" size="sm">
         Paramètres → Entreprise
       </Anchor>
       ).

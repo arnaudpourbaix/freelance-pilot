@@ -625,7 +625,7 @@ function Reconciliation({
               ? `${year} est une année en entreprise individuelle : pas de trésorerie de l’EURL à comparer.`
               : 'Trésorerie pas calculable (charges ou taux de cotisations manquants) : seuls les réels s’affichent. '}
             {plan.reason !== 'SELF_EMPLOYED' && (
-              <Anchor component={Link} to="/finances/parametres" inherit>
+              <Anchor component={Link} to="/finances/parametres?onglet=entreprise" inherit>
                 Paramètres
               </Anchor>
             )}

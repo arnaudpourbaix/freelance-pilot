@@ -464,7 +464,7 @@ relevé, qui donnent le réel du budget.
 - **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
   épargne, virements entre comptes) ; ne compte pas dans le budget.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
-- **Renommer une catégorie** : dans les Paramètres, carte **Catégories du budget** (toutes
+- **Renommer une catégorie** : onglet **Catégories** des Paramètres (toutes
   années, avec ce qui utilise chacune). Le nouveau nom remplace l'ancien partout à la fois :
   opérations, règles des commerces, lignes du budget de toutes les années. Vers un nom qui
   existe déjà, les deux catégories sont fusionnées. Le renommage est gardé : le classement
@@ -561,6 +561,11 @@ Une charge renommée ne suit pas : ses opérations restent rattachées à l'anci
 les rattacher à nouveau (changer la règle).
 
 ## Paramètres annuels
+
+La page est découpée en onglets, gardés dans l'adresse (`?onglet=…`) pour que les liens des
+autres pages ouvrent le bon : **Foyer**, **Entreprise** (entreprise, charges de la société, taux
+de cotisations), **Impôt et CAF** (barèmes), **Catégories** (catégories du budget, toutes années)
+et **Partage**.
 
 Chaque valeur est enregistrée **par année**, et une année ne prend **que ses propres valeurs** :
 rien n'est repris d'une autre année. Dans la synthèse, un bandeau liste les valeurs non saisies

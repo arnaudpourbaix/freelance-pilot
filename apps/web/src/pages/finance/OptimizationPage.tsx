@@ -44,6 +44,9 @@ import { useYear } from './useYear.ts'
 
 const num = (v: string | number) => (typeof v === 'number' ? v : Number(v) || 0)
 
+/** Onglet des paramètres où saisir chaque valeur manquante. */
+const MISSING_TAB = { HOUSEHOLD: '', TAX: '?onglet=impot-caf', CHARGES: '?onglet=entreprise', SOCIAL: '?onglet=entreprise' }
+
 const MISSING = {
   HOUSEHOLD: 'le foyer',
   TAX: 'le barème de l’impôt',
@@ -693,7 +696,7 @@ export function OptimizationPage() {
         <Title order={2}>Optimisation {year}</Title>
         <Alert color="orange" icon={<IconInfoCircle />}>
           Saisis d’abord {b.missing.map((m) => MISSING[m]).join(', ')} de {year} dans les{' '}
-          <Anchor component={Link} to="/finances/parametres">
+          <Anchor component={Link} to={`/finances/parametres${MISSING_TAB[b.missing[0]] ?? ''}`}>
             paramètres
           </Anchor>
           .

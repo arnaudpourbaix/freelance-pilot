@@ -17,6 +17,7 @@ import {
   Stack,
   Switch,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -26,7 +27,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { modals } from '@mantine/modals'
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import {
   MONTHS,
   decimal,
@@ -1440,49 +1441,100 @@ function ChargesLinkCard({ info, year }: { info: ParameterInfo<'CHARGES'>; year:
   )
 }
 
-/** Paramètres propres à la société, affichés avec l'entreprise. */
+/** Paramètres propres à la société, dans l'onglet Entreprise ; les autres dans Impôt et CAF. */
 const COMPANY: string[] = ['CHARGES', 'SOCIAL']
+
+/** Onglets de la page, gardés dans l'adresse (?onglet=…) : un lien peut ouvrir le bon. */
+const TABS = [
+  { value: 'foyer', label: 'Foyer' },
+  { value: 'entreprise', label: 'Entreprise' },
+  { value: 'impot-caf', label: 'Impôt et CAF' },
+  { value: 'categories', label: 'Catégories' },
+  { value: 'partage', label: 'Partage' },
+] as const
+type Tab = (typeof TABS)[number]['value']
 
 export function FinanceSettingsPage() {
   const { data, isPending, isError, error } = useFinanceParameters()
   const [year] = useYear()
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = TABS.find((t) => t.value === params.get('onglet'))?.value ?? 'foyer'
+  const parameters = (company: boolean) =>
+    (data?.parameters ?? [])
+      .filter((p) => COMPANY.includes(p.key) === company)
+      // Charges avant les cotisations, comme dans la trésorerie.
+      .sort((a, b) => COMPANY.indexOf(a.key) - COMPANY.indexOf(b.key))
+      .map((p) =>
+        p.key === 'CHARGES' ? (
+          <ChargesLinkCard key={p.key} info={p as ParameterInfo<'CHARGES'>} year={year} />
+        ) : (
+          <ParameterCard key={p.key} info={p} year={year} households={data!.households} />
+        ),
+      )
+  /** Contenu d'un onglet qui dépend des paramètres chargés. */
+  const loaded = (content: () => ReactNode) =>
+    isPending ? (
+      <Center p="xl">
+        <Loader />
+      </Center>
+    ) : isError ? (
+      <Alert color="red">{error.message}</Alert>
+    ) : (
+      <Stack>{content()}</Stack>
+    )
   return (
     <Stack>
       <Title order={2}>Paramètres {year}</Title>
       <Notes size="sm">
-        <Note>Valeurs de l’année choisie dans le menu.</Note>
+        <Note>Valeurs de l’année choisie dans le menu (catégories et partage : toutes années).</Note>
         <Note term="Valeur non saisie">
           pas reprise d’une autre année, sauf un barème officiel (impôt, CAF) pas encore publié : le dernier connu
           sert alors de provisoire (« Reprise de … »).
         </Note>
         <Note term="Rappel">une notification rappelle chaque valeur à saisir.</Note>
       </Notes>
-      {/* Partage : vaut pour toutes les années. */}
-      <SharesCard />
-      {/* Catégories du budget : valent aussi pour toutes les années. */}
-      <CategoriesCard />
-      {isPending ? (
-        <Center p="xl">
-          <Loader />
-        </Center>
-      ) : isError ? (
-        <Alert color="red">{error.message}</Alert>
-      ) : (
-        <>
-          <HouseholdCard households={data.households} year={year} />
-          <EnterpriseCard households={data.households} year={year} />
-          {/* Charges et cotisations de la société d'abord, juste après l'entreprise. */}
-          {[...data.parameters]
-            .sort((a, b) => Number(!COMPANY.includes(a.key)) - Number(!COMPANY.includes(b.key)))
-            .map((p) =>
-              p.key === 'CHARGES' ? (
-                <ChargesLinkCard key={p.key} info={p as ParameterInfo<'CHARGES'>} year={year} />
-              ) : (
-                <ParameterCard key={p.key} info={p} year={year} households={data.households} />
-              ),
-            )}
-        </>
-      )}
+      <Tabs
+        value={tab}
+        onChange={(v) =>
+          setParams(
+            (p) => {
+              if (!v || v === 'foyer') p.delete('onglet')
+              else p.set('onglet', v)
+              return p
+            },
+            { replace: true },
+          )
+        }
+        keepMounted={false}
+      >
+        <Tabs.List mb="md">
+          {TABS.map((t) => (
+            <Tabs.Tab key={t.value} value={t.value}>
+              {t.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value="foyer">
+          {loaded(() => (
+            <HouseholdCard households={data!.households} year={year} />
+          ))}
+        </Tabs.Panel>
+        <Tabs.Panel value="entreprise">
+          {loaded(() => (
+            <>
+              <EnterpriseCard households={data!.households} year={year} />
+              {parameters(true)}
+            </>
+          ))}
+        </Tabs.Panel>
+        <Tabs.Panel value="impot-caf">{loaded(() => parameters(false))}</Tabs.Panel>
+        <Tabs.Panel value="categories">
+          <CategoriesCard />
+        </Tabs.Panel>
+        <Tabs.Panel value="partage">
+          <SharesCard />
+        </Tabs.Panel>
+      </Tabs>
     </Stack>
   )
 }
