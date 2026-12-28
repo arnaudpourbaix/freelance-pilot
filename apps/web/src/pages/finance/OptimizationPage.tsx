@@ -164,7 +164,7 @@ function stepText(s: OptimizationStep, allowanceYear: number): ReactNode {
     case 'RESERVE_IMPOSSIBLE':
       return `Réserve : l’année ne permet pas de mettre ${euros(s.target)} de côté en gardant le revenu nécessaire.`
     case 'NOT_EURL':
-      return 'Bénéfice laissé dans la société : sans objet en entreprise individuelle.'
+      return 'Bénéfice laissé dans la société : sans objet en entreprise individuelle et en EURL à l’IR (tout le bénéfice y est imposé).'
     case 'NEED':
       return (
         <>
@@ -305,7 +305,7 @@ function GoalsCard({
         />
         {!eurl && (
           <Text size="xs" c="dimmed">
-            Année en entreprise individuelle : tout le bénéfice est imposé et compté par la CAF, il
+            Année en entreprise individuelle ou en EURL à l’IR : tout le bénéfice est imposé et compté par la CAF, il
             n’y a rien à laisser dans une société. Seul le PER peut être optimisé.
           </Text>
         )}
@@ -669,6 +669,8 @@ export function OptimizationPage() {
   const free = (p: Projection) => (need > 0 ? Math.max(0, p.monthly - need) : 0)
   /** Trésorerie une fois versée en rémunération : cotisations (taux de l'année) puis impôt. */
   const reserveNet = (p: Projection) => {
+    // Société à l'IR : bénéfice déjà imposé, il sort sans autre coût.
+    if (p.treasuryTaxed) return p.treasury
     const rate = p.remuneration > 0 ? (p.margin - p.retained) / p.remuneration : 1
     return (p.treasury / Math.max(1, rate)) * (1 - goals.payoutRate)
   }
@@ -725,8 +727,8 @@ export function OptimizationPage() {
         ...household,
         perSelf: l.perSelf,
         perPartner: l.perPartner,
-        perCompany: b.eurl ? l.perCompany : 0,
-        retainedProfit: b.eurl ? l.retainedProfit : 0,
+        perCompany: b.eurl && b.companyPerAllowed ? l.perCompany : 0,
+        retainedProfit: b.retainedAllowed ? l.retainedProfit : 0,
         taxReductions: l.otherReductions + sc.breaks.reductions + sc.breaks.credits,
       },
       {
@@ -748,9 +750,23 @@ export function OptimizationPage() {
       hide: !b.eurl,
     },
     { label: 'Rémunération nette (par an)', value: (p) => p.remuneration, good: null },
+    {
+      label: 'Dividendes, nets de prélèvements sociaux',
+      hint: `${euros(b.dividends)} bruts, saisis dans Charges et cotisations : les mêmes dans chaque scénario`,
+      value: (p) => p.dividends,
+      good: null,
+      hide: b.dividends <= 0,
+    },
     { label: 'Cotisations sociales', value: (p) => p.contributions, good: 'down', hide: !b.eurl },
-    { label: 'Bénéfice laissé dans l’EURL', value: (p) => p.retained, good: null, hide: !b.eurl },
-    { label: 'Impôt sur les sociétés', value: (p) => p.corporateTax, good: 'down', hide: !b.eurl },
+    { label: 'Bénéfice laissé dans la société', value: (p) => p.retained, good: null, hide: !b.retainedAllowed },
+    { label: 'Impôt sur les sociétés', value: (p) => p.corporateTax, good: 'down', hide: !b.eurl || b.ir },
+    {
+      label: 'Prélèvements sociaux sur le bénéfice laissé',
+      hint: 'SASU à l’IR : le bénéfice laissé est imposé chez toi, avec les prélèvements sociaux',
+      value: (p) => p.quotaLevies,
+      good: 'down',
+      hide: !(b.ir && b.retainedAllowed),
+    },
     { label: 'Revenu net imposable', value: (p) => p.taxable, good: null },
     {
       label: 'Réductions et crédits d’impôt',
@@ -771,7 +787,7 @@ export function OptimizationPage() {
       good: 'up',
     },
     { label: 'Versements PER (pro + perso)', value: (p) => p.per, good: null },
-    ...(b.eurl
+    ...(b.eurl && b.companyPerAllowed
       ? [
           {
             label: 'dont PER pro (payé par l’EURL)',
@@ -813,11 +829,13 @@ export function OptimizationPage() {
       strong: true,
       hide: need <= 0,
     },
-    ...(b.eurl
+    ...(b.retainedAllowed
       ? [
           {
-            label: 'Réserve d’intercontrat dans l’EURL par mois',
-            hint: `Ce qu’elle te donnera une fois versée en rémunération : trésorerie après IS, moins cotisations et impôt à ${Math.round(goals.payoutRate * 100)} %. À ne prendre que pendant un intercontrat ; en plus d’une année travaillée, elle fait monter les ressources CAF.`,
+            label: 'Réserve d’intercontrat dans la société par mois',
+            hint: b.ir
+              ? 'Bénéfice laissé, déjà imposé chez toi : il sortira sans autre coût. À ne prendre que pendant un intercontrat.'
+              : `Ce qu’elle te donnera une fois versée en rémunération : trésorerie après IS, moins cotisations et impôt à ${Math.round(goals.payoutRate * 100)} %. À ne prendre que pendant un intercontrat ; en plus d’une année travaillée, elle fait monter les ressources CAF.`,
             value: (p: Projection) => reserveNet(p) / 12,
             good: 'up' as const,
           },
@@ -832,7 +850,7 @@ export function OptimizationPage() {
     {
       label: 'Mis de côté',
       hint:
-        (b.eurl ? 'PER + trésorerie de l’EURL après IS' : 'PER') +
+        (b.retainedAllowed ? `PER + trésorerie de la société${b.ir ? '' : ' après IS'}` : 'PER') +
         (need > 0 ? ', en plus de l’épargne personnelle' : ''),
       value: (p) => p.per + p.treasury,
       good: 'up',
@@ -863,7 +881,7 @@ export function OptimizationPage() {
       </Notes>
       <GoalsCard
         year={year}
-        eurl={b.eurl}
+        eurl={b.retainedAllowed}
         current={b.current}
         onTry={(p) =>
           // Garde les autres leviers du scénario (dons, enfants…).
@@ -887,8 +905,8 @@ export function OptimizationPage() {
               <Text fw={600} size="sm">
                 Plan d’épargne retraite (PER)
               </Text>
-              <SimpleGrid cols={b.eurl ? 3 : 2} mt={4}>
-                {b.eurl && (
+              <SimpleGrid cols={b.eurl && b.companyPerAllowed ? 3 : 2} mt={4}>
+                {b.eurl && b.companyPerAllowed && (
                   <Amount
                     label="PER pro (payé par l’EURL)"
                     value={l.perCompany}
@@ -954,19 +972,23 @@ export function OptimizationPage() {
               )}
             </div>
 
-            {b.eurl && (
+            {b.retainedAllowed && (
               <div>
                 <Text fw={600} size="sm">
-                  Bénéfice laissé dans l’EURL
+                  Bénéfice laissé dans la société
                 </Text>
                 <Amount
                   label="Part de la marge non versée"
                   value={l.retainedProfit}
                   max={Math.max(0, Math.floor(cur.margin))}
                   onChange={(retainedProfit) => set({ retainedProfit })}
-                  description={`Marge ${euros(cur.margin)}. IS ${euros(sc.corporateTax)}, trésorerie ${euros(sc.treasury)}.`}
+                  description={
+                    b.ir
+                      ? `Marge ${euros(cur.margin)}. Imposé chez toi, prélèvements sociaux ${euros(sc.quotaLevies)}, trésorerie ${euros(sc.treasury)}.`
+                      : `Marge ${euros(cur.margin)}. IS ${euros(sc.corporateTax)}, trésorerie ${euros(sc.treasury)}.`
+                  }
                 />
-                {toCeiling > 0 && (
+                {toCeiling > 0 && !b.ir && (
                   <Button
                     variant="light"
                     size="xs"
@@ -977,17 +999,29 @@ export function OptimizationPage() {
                     {euros(toCeiling)} de plus)
                   </Button>
                 )}
+                {b.ir ? (
+                  <Notes mt={4}>
+                    <Note term="SASU à l’IR">
+                      pas de cotisations, mais l’impôt sur le revenu au barème (sans abattement) et 18,6 % de
+                      prélèvements sociaux, payés par le foyer. Les ressources CAF ne baissent pas : le bénéfice y
+                      compte en entier.
+                    </Note>
+                    <Note term="Plus tard">déjà imposé, il sort de la société sans autre coût.</Note>
+                  </Notes>
+                ) : (
                 <Notes mt={4}>
                   <Note term="Coût">
                     ni cotisations ni impôt sur le revenu, mais 15 % d’IS (25 % au-delà de 42 500 €), et des ressources
                     CAF en baisse.
                   </Note>
                   <Note term="Plus tard">
-                    l’argent reste dans la société : le sortir en dividendes coûte des cotisations (au-delà de 10 % du
-                    capital et du compte courant) puis 31,4 % de prélèvements.
+                    l’argent reste dans la société, à reprendre en rémunération. En dividendes, la part au-delà de 10 %
+                    du capital et du compte courant paie des cotisations TNS, sans droits, en plus de l’impôt : avec un
+                    petit capital, c’est moins bon que la rémunération.
                   </Note>
                   <Note term="Retraite">moins de rémunération, c’est aussi moins de droits.</Note>
                 </Notes>
+                )}
               </div>
             )}
 

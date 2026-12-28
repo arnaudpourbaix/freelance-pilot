@@ -146,7 +146,8 @@ function useIncome(year: number): Income | null {
   if (cash.isPending || summary.isPending) return null
   const missing: ReactNode[] = []
   let pay: (number | null)[] = Array<number | null>(12).fill(null)
-  if (cash.data?.available) pay = cash.data.months.map((m) => Math.round(m.pay))
+  // Rémunération et dividendes (nets de ce que la société retient) arrivés sur ton compte.
+  if (cash.data?.available) pay = cash.data.months.map((m) => Math.round(m.pay + m.dividendsReceived))
   else if (cash.data) missing.push(PAY_MISSING[cash.data.reason])
   else missing.push('Trésorerie indisponible : rémunération inconnue.')
   const household = summary.data ? householdMonthly(summary.data) : null
@@ -705,7 +706,7 @@ function MonthView({
         </Note>
         <Note term="À la semaine">une semaine compte dans le mois de son lundi : un mois en a 4 ou 5.</Note>
         <Note term="Rentrées">
-          rémunération versée ce mois-là (Trésorerie), salaire du conjoint et allocations, moins l’impôt prélevé à la
+          rémunération et dividendes versés ce mois-là (Trésorerie), salaire du conjoint et allocations, moins l’impôt prélevé à la
           source, déjà retiré ici.
         </Note>
         <Note term="Épargne programmée">
@@ -1322,7 +1323,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           </Note>
         )}
         <Note term="Rentrées">
-          rémunération versée ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
+          rémunération et dividendes versés ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
         </Note>
         <Note term="Reste">
           ce qui va sur les livrets : rentrées − estimé − épargne programmée

@@ -25,6 +25,7 @@ import {
   euros,
   useFinanceMutations,
   useFinanceParameters,
+  useFinanceSummary,
   type Charge,
   type Household,
   type ParameterInfo,
@@ -668,6 +669,158 @@ function PayCard({ household, year, open }: { household?: Household; year: numbe
   )
 }
 
+/**
+ * Dividendes bruts versés chaque mois par la société : sortis de sa trésorerie, comptés dans
+ * le foyer de l'année (prélèvements, impôt, ressources CAF).
+ */
+function DividendsCard({ household, year, open }: { household?: Household; year: number; open: number }) {
+  const { setHousehold } = useFinanceMutations()
+  const { data: summary } = useFinanceSummary(year)
+  const empty = () => Array<number | null>(12).fill(null)
+  const [months, setMonths] = useState<(number | null)[]>(() => household?.dividends ?? empty())
+  const [dirty, setDirty] = useState(false)
+  const entered = months.filter((p): p is number => p !== null && p > 0)
+  const save = async () => {
+    if (!household) return
+    await setHousehold.mutateAsync({
+      ...household,
+      dividends: entered.length ? months.map((p, i) => (i + 1 < open || !p ? null : round2(p))) : null,
+    })
+    setDirty(false)
+  }
+  useUnsavedChanges(dirty, save)
+  const sasu = household?.legalForm === 'SASU'
+  const d = summary?.dividends ?? null
+  const toEnterprise = (
+    <Anchor component={Link} to="/finances/parametres" size="sm">
+      entreprise {year}
+    </Anchor>
+  )
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Dividendes versés
+      </Title>
+      {!household ? (
+        <Text size="sm" c="dimmed">
+          Saisis d’abord l’entreprise {year} dans les {toParameters}.
+        </Text>
+      ) : household.taxRegime === 'IR' ? (
+        <Text size="sm" c="dimmed">
+          En {year}, la société est à l’impôt sur le revenu : son bénéfice est imposé chez toi l’année où il est fait.
+          Le sortir ensuite ne coûte rien de plus : pas de dividendes à suivre.
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          <Notes size="sm">
+            <Note>
+              Montant brut décidé par l’associé unique (procès-verbal), le mois du virement : il sort du compte de la
+              société, qui retient les prélèvements sociaux et l’acompte d’impôt de 12,8 % (formulaire 2777).
+            </Note>
+            <Note term="Avant">
+              comptes de l’exercice approuvés (dans les 6 mois de la clôture), sur le bénéfice laissé les années
+              précédentes ; versement au plus tard 9 mois après la clôture.
+            </Note>
+            <Note term="Foyer">
+              comptés dans les revenus de l’année : impôt, ressources CAF (allocations de {year + 2}), revenu net.
+            </Note>
+            {sasu ? (
+              <Note term="SASU">jamais de cotisations sociales, quel que soit le montant.</Note>
+            ) : (
+              <Note term="EURL">
+                au-delà de 10 % du capital et du compte courant ({euros(0.1 * ((household.shareCapital ?? 0) + (household.currentAccount ?? 0)))}, voir l’{toEnterprise}), cotisations TNS au taux de l’année, sans droits, payées par la société avec les autres.
+              </Note>
+            )}
+          </Notes>
+          <Table.ScrollContainer minWidth={1100}>
+            <Table fz="sm" verticalSpacing={4} horizontalSpacing={4}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th />
+                  {SHORT.map((m, i) => (
+                    <Table.Th key={m} ta="right" c={i + 1 < open ? 'dimmed' : undefined}>
+                      {m}
+                    </Table.Th>
+                  ))}
+                  <Table.Th ta="right">Année</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                <Table.Tr>
+                  <Table.Td fw={600} style={{ whiteSpace: 'nowrap' }}>
+                    Brut
+                  </Table.Td>
+                  {months.map((p, m) => (
+                    <Table.Td key={m}>
+                      <NumberInput
+                        aria-label={`Dividendes, ${MONTHS[m].toLowerCase()}`}
+                        size="xs"
+                        hideControls
+                        disabled={m + 1 < open}
+                        value={p ?? ''}
+                        onChange={(v) => {
+                          setMonths(months.map((x, k) => (k === m ? (v === '' ? null : Math.max(0, num(v))) : x)))
+                          setDirty(true)
+                        }}
+                        min={0}
+                        allowNegative={false}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        thousandSeparator=" "
+                        w="100%"
+                        miw={72}
+                        styles={{ input: { textAlign: 'right' } }}
+                      />
+                    </Table.Td>
+                  ))}
+                  <Table.Td ta="right" fw={700} style={{ whiteSpace: 'nowrap' }}>
+                    {euros(sum(entered))}
+                  </Table.Td>
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+          {d && !dirty && (
+            <Notes size="sm">
+              <Note term="Retenu au versement">
+                {euros(d.socialLevies)} de prélèvements sociaux et {euros(d.withheld)} d’acompte d’impôt :{' '}
+                <b>{euros(d.received)}</b> sur ton compte.
+              </Note>
+              {d.excess > 0.5 && (
+                <Note term="Cotisations TNS">
+                  {euros(d.excess)} au-delà du seuil de {euros(d.threshold ?? 0)} : environ {euros(d.contributions)}, payées
+                  par l’EURL.
+                </Note>
+              )}
+              <Note term="Impôt">
+                {d.progressive
+                  ? `au barème : ${euros(d.taxable)} ajoutés au revenu imposable (après abattement de 40 %), ${euros(d.deductible)} de CSG déductible ; l’acompte est déduit de l’impôt.`
+                  : `prélèvement forfaitaire de 12,8 % (${euros(d.flatTax)}), déjà payé par l’acompte.`}
+              </Note>
+            </Notes>
+          )}
+          <Group justify="flex-end">
+            {dirty && (
+              <Button
+                variant="default"
+                onClick={() => {
+                  setMonths(household.dividends ?? empty())
+                  setDirty(false)
+                }}
+              >
+                Annuler
+              </Button>
+            )}
+            <Button disabled={!dirty} loading={setHousehold.isPending} onClick={() => void save().catch(() => {})}>
+              Enregistrer
+            </Button>
+          </Group>
+        </Stack>
+      )}
+    </Card>
+  )
+}
+
 /** Charges de la société, prélèvements URSSAF et rémunération versée, mois par mois. */
 export function ChargesPage() {
   const [year] = useYear()
@@ -700,6 +853,12 @@ export function ChargesPage() {
           {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
           <PayCard
             key={`${year}-${open}-${JSON.stringify([household?.payments ?? null, household?.companyPerPayments ?? null, household?.companyLifeInsurancePayments ?? null])}-${!!household}`}
+            household={household}
+            year={year}
+            open={open}
+          />
+          <DividendsCard
+            key={`${year}-${open}-${JSON.stringify(household?.dividends ?? null)}-${!!household}`}
             household={household}
             year={year}
             open={open}

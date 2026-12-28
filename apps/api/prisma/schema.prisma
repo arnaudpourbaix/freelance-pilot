@@ -626,6 +626,20 @@ model Household {
   /// EURL : assurance vie réellement payée par la société chaque mois, de janvier à décembre
   /// (null : mois calculé). Null : tous les mois calculés.
   companyLifeInsurancePayments Json?
+  /// Forme de la société à l'IS (sans objet en entreprise individuelle) : EURL (gérant
+  /// associé unique TNS) ou SASU (président assimilé salarié).
+  legalForm      String  @default("EURL")
+  /// Régime fiscal de la société : IS, ou IR (bénéfice imposé chez l'associé ; en SASU,
+  /// option de 5 exercices au plus).
+  taxRegime      String  @default("IS")
+  /// EURL : capital social et primes d'émission ; avec le compte courant d'associé moyen de
+  /// l'année, 10 % de leur somme bornent les dividendes qui échappent aux cotisations TNS.
+  shareCapital   Int     @default(0)
+  currentAccount Int     @default(0)
+  /// Dividendes bruts versés chaque mois, de janvier à décembre (null : rien) ; null : aucun.
+  dividends      Json?
+  /// Dividendes imposés au barème (abattement de 40 %) plutôt qu'au prélèvement forfaitaire.
+  dividendsProgressive Boolean @default(false)
   /// Mois écoulés figés : { month, pay, companyPer, contributions, perPersonal }, valeurs
   /// calculées des mois 1 à month au moment où ils se sont clos. Une réoptimisation ne les
   /// change plus : l'écart avec le total de l'année est réparti sur les mois restants.

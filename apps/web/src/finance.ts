@@ -41,6 +41,34 @@ export function nextPresence(d: Pick<CalendarDay, 'presence'>) {
 export const isWorkable = (d: Pick<CalendarDay, 'missionId' | 'weekend' | 'holiday'>) =>
   !!d.missionId && !d.weekend && !d.holiday
 
+export type LegalForm = 'EURL' | 'SASU'
+/** Régime fiscal de la société : IS, ou IR (bénéfice imposé chez l'associé). */
+export type TaxRegime = 'IS' | 'IR'
+
+/** Dividendes de l'année et ce qu'ils coûtent (synthèse). */
+export type Dividends = {
+  gross: number
+  /** EURL : montant jusqu'auquel ils échappent aux cotisations TNS ; null en SASU. */
+  threshold: number | null
+  /** EURL : part au-delà du seuil, soumise aux cotisations TNS. */
+  excess: number
+  socialLevies: number
+  /** Cotisations TNS sur excess, payées par la société. */
+  contributions: number
+  /** Acompte d'impôt de 12,8 % retenu au versement. */
+  withheld: number
+  /** Impôt forfaitaire de 12,8 % ; 0 au barème. */
+  flatTax: number
+  taxable: number
+  deductible: number
+  cafResources: number
+  /** Versé sur ton compte : brut − prélèvements sociaux − acompte. */
+  received: number
+  /** Brut − prélèvements sociaux, avant impôt. */
+  net: number
+  progressive: boolean
+}
+
 export type Household = {
   year: number
   couple: boolean
@@ -78,6 +106,17 @@ export type Household = {
   companyPerPayments?: (number | null)[] | null
   /** EURL : assurance vie payée chaque mois, de janvier à décembre (null : calculée) ; null : aucune. */
   companyLifeInsurancePayments?: (number | null)[] | null
+  /** Forme de la société (sans objet en entreprise individuelle). */
+  legalForm?: LegalForm
+  /** Régime fiscal de la société. */
+  taxRegime?: TaxRegime
+  /** EURL : capital social et primes d'émission, et compte courant d'associé moyen de l'année. */
+  shareCapital?: number
+  currentAccount?: number
+  /** Dividendes bruts versés chaque mois, de janvier à décembre (null : rien) ; null : aucun. */
+  dividends?: (number | null)[] | null
+  /** Dividendes imposés au barème (abattement de 40 %) plutôt qu'au prélèvement forfaitaire. */
+  dividendsProgressive?: boolean
   /** Mois écoulés figés (calculés par le serveur, jamais envoyés). */
   frozen?: FrozenMonths | null
 }
@@ -182,6 +221,15 @@ export type FinanceSummary = {
   remunerationPaid: number
   /** Année en entreprise individuelle : remuneration est le bénéfice déclaré. */
   selfEmployed: boolean
+  /** Forme de la société ; null en entreprise individuelle. */
+  legalForm: LegalForm | null
+  /** Régime fiscal de la société ; null en entreprise individuelle. */
+  taxRegime: TaxRegime | null
+  /** SASU à l'IR : bénéfice laissé imposé chez toi, et ses prélèvements sociaux. */
+  quotaShare: number
+  quotaLevies: number
+  /** Dividendes versés dans l'année ; null : aucun. */
+  dividends: Dividends | null
   household: Household | null
   /** Valeurs de l'année non saisies : rien n'est repris d'une autre année. */
   missing: ('CHARGES' | 'SOCIAL' | 'HOUSEHOLD' | 'TAX')[]
@@ -195,6 +243,8 @@ export type FinanceSummary = {
     decote: number
     beforeReductions: number
     reductions: number
+    /** Impôt forfaitaire de 12,8 % sur les dividendes, compris dans amount. */
+    dividendFlatTax: number
     amount: number
   } | null
   /** Allocations familiales perçues dans l'année, d'après les ressources de N − 2. */
@@ -323,6 +373,10 @@ export type CashMonth = {
   active: boolean
   companyPer: number
   companyLifeInsurance: number
+  /** Dividendes bruts sortis du compte de la société. */
+  dividends: number
+  /** Dividendes arrivés sur ton compte : brut − prélèvements sociaux − acompte d'impôt. */
+  dividendsReceived: number
   contributions: number
   corporateTax: number
   flow: number
@@ -412,6 +466,12 @@ export type Projection = {
   companyPerCeiling: number | null
   /** Assurance vie payée par l'EURL : comprise dans remuneration, mise de côté. */
   companyLifeInsurance: number
+  /** Dividendes nets de prélèvements sociaux, avant impôt ; 0 sans dividendes. */
+  dividends: number
+  /** SASU à l'IR : prélèvements sociaux sur le bénéfice laissé, payés par le foyer. */
+  quotaLevies: number
+  /** Trésorerie déjà imposée (société à l'IR). */
+  treasuryTaxed: boolean
   perDeduction: number
   perOverCeiling: number
   taxable: number
@@ -446,6 +506,14 @@ export type Simulation =
       year: number
       available: true
       eurl: boolean
+      /** PER pro payé par la société (154 bis) : gérant d'EURL seulement. */
+      companyPerAllowed: boolean
+      /** Société à l'IR : pas d'IS, bénéfice imposé chez toi. */
+      ir: boolean
+      /** Bénéfice laissé dans la société utile (pas en EURL à l'IR). */
+      retainedAllowed: boolean
+      /** Dividendes bruts de l'année, les mêmes dans chaque scénario. */
+      dividends: number
       revenue: number
       allowanceYear: number
       /** Allocations perçues dans l'année (ressources de N − 2) ; null : non calculables. */

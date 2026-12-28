@@ -8,6 +8,7 @@ import {
   cashMonth,
   corporateTax,
   compareStrategies,
+  dividendTax,
   companyPerCeiling,
   finalValue,
   perLast,
@@ -877,5 +878,139 @@ describe('trésorerie mois par mois', () => {
     // 1 000 € versés par mois ; le travail de février est encaissé en avril.
     expect(c.lowest).toEqual({ month: 3, balance: 0 });
     expect(c.months[3].balance).toBe(9_000);
+  });
+});
+
+describe('dividendes', () => {
+  const eurl = { legalForm: 'EURL' as const, capital: 100, currentAccount: 0, progressive: false, socialRate: 0.46, year: 2026 };
+
+  it('EURL : cotisations TNS au-delà de 10 % du capital et du compte courant, payées par la société', () => {
+    const d = dividendTax({ ...eurl, gross: 10_000 });
+    expect(d.threshold).toBe(10);
+    expect(d.excess).toBe(9_990);
+    expect(d.contributions).toBeCloseTo(9_990 * 0.46, 6);
+    // Prélèvements sociaux sur les 10 premiers euros seulement ; acompte de 12,8 % sur tout.
+    expect(d.socialLevies).toBeCloseTo(10 * 0.186, 6);
+    expect(d.withheld).toBe(1_280);
+    expect(d.flatTax).toBe(1_280);
+    expect(d.received).toBeCloseTo(10_000 - 1.86 - 1_280, 6);
+  });
+
+  it('EURL : un compte courant relève le seuil', () => {
+    const d = dividendTax({ ...eurl, gross: 10_000, currentAccount: 50_000 });
+    expect(d.threshold).toBe(5_010);
+    expect(d.excess).toBe(4_990);
+  });
+
+  it('SASU : jamais de cotisations, prélèvements sociaux sur tout (17,2 % avant 2026)', () => {
+    const d = dividendTax({ ...eurl, legalForm: 'SASU', gross: 10_000 });
+    expect(d.threshold).toBeNull();
+    expect(d.contributions).toBe(0);
+    expect(d.socialLevies).toBeCloseTo(1_860, 6);
+    expect(d.cafResources).toBe(10_000);
+    expect(dividendTax({ ...eurl, legalForm: 'SASU', gross: 10_000, year: 2025 }).socialLevies).toBeCloseTo(1_720, 6);
+  });
+
+  it('au barème : abattement de 40 %, CSG déductible, acompte retenu quand même', () => {
+    const d = dividendTax({ ...eurl, legalForm: 'SASU', gross: 10_000, progressive: true });
+    expect(d.flatTax).toBe(0);
+    expect(d.taxable).toBe(6_000);
+    expect(d.deductible).toBeCloseTo(680, 6);
+    expect(d.withheld).toBe(1_280);
+    expect(d.cafResources).toBe(6_000);
+  });
+
+  // Chiffres fictifs : SASU, couple, 2 parts, 2 enfants.
+  const none = {
+    perSelf: 0, perPartner: 0, perCompany: 5_000, retainedProfit: 0, otherReductions: 0, donations: 0,
+    donationsAid: 0, college: 0, highSchool: 0, higherEducation: 0, homeHelp: 0, childcare: 0, childcareKids: 0,
+  };
+  const p = {
+    revenue: 100_000, charges: 10_000, socialRate: 0.8, tax, couple: true, parts: 3, partnerIncome: 20_000,
+    selfEmployed: null, children: 2, caf: { full: 150, ceilings: { tier1: 80_000, tier2: 106_000 } },
+    perCeiling: 10_000, companyPerAllowed: false,
+  };
+
+  it('ajoute au foyer le dividende net, son impôt forfaitaire et ses ressources CAF', () => {
+    const d = dividendTax({ ...eurl, legalForm: 'SASU', gross: 20_000 });
+    const a = projectYear(p, none);
+    const b = projectYear({ ...p, dividends: d }, none);
+    expect(b.dividends).toBeCloseTo(20_000 - 3_720, 6);
+    expect(b.incomeTax).toBe(a.incomeTax + 2_560);
+    expect(b.taxable).toBe(a.taxable);
+    expect(b.cafResources).toBeCloseTo(a.cafResources + 20_000, 6);
+    expect(b.available).toBeCloseTo(a.available + 20_000 - 3_720 - 2_560, 6);
+  });
+
+  it('au barème, les fait entrer dans le revenu imposable', () => {
+    const d = dividendTax({ ...eurl, legalForm: 'SASU', gross: 20_000, progressive: true });
+    const a = projectYear(p, none);
+    const b = projectYear({ ...p, dividends: d }, none);
+    expect(b.taxable).toBeCloseTo(a.taxable + 12_000 - 1_360, 6);
+  });
+
+  it('SASU : pas de PER pro déduit de la rémunération (154 bis réservé au TNS)', () => {
+    const r = projectYear(p, none);
+    expect(r.companyPer).toBe(0);
+    expect(r.companyPerCeiling).toBeNull();
+  });
+
+  it('sortent du compte de la société le mois du versement', () => {
+    const c = cashFlow({
+      year: 2027, openingCash: 30_000, invoices: [], charges: [], pay: 0, companyPer: 0, contributions: 0,
+      corporateTax: 0, corporateTaxPrevious: 0, corporateTaxBeforePrevious: 0,
+      dividends: [null, null, null, null, null, null, 20_000, null, null, null, null, null],
+    });
+    expect(c.months[6].dividends).toBe(20_000);
+    expect(c.months[6].balance).toBe(10_000);
+    expect(c.closing).toBe(10_000);
+  });
+});
+
+describe('société à l’IR', () => {
+  const none = {
+    perSelf: 0, perPartner: 0, perCompany: 0, retainedProfit: 0, otherReductions: 0, donations: 0,
+    donationsAid: 0, college: 0, highSchool: 0, higherEducation: 0, homeHelp: 0, childcare: 0, childcareKids: 0,
+  };
+  const p = {
+    revenue: 100_000, charges: 10_000, socialRate: 0.46, tax, couple: true, parts: 3, partnerIncome: 20_000,
+    selfEmployed: null, children: 2, caf: { full: 150, ceilings: { tier1: 80_000, tier2: 106_000 } },
+    perCeiling: 10_000, levyRate: 0.186,
+  };
+
+  it('EURL à l’IR : tout le bénéfice imposé sans abattement, rien laissé, pas d’IS', () => {
+    const is = projectYear(p, none);
+    const r = projectYear({ ...p, ir: true }, { ...none, retainedProfit: 20_000 });
+    expect(r.retained).toBe(0);
+    expect(r.corporateTax).toBe(0);
+    expect(r.remuneration).toBeCloseTo(90_000 / 1.46, 6);
+    // Le bénéfice perd l'abattement de 10 % : revenu imposable et ressources CAF plus hauts.
+    expect(r.taxable).toBeCloseTo(is.taxable + is.remuneration * 0.1, 0);
+    expect(r.cafResources).toBeGreaterThan(is.cafResources);
+  });
+
+  it('SASU à l’IR : le bénéfice laissé est imposé chez toi, avec les prélèvements sociaux', () => {
+    const sasu = { ...p, socialRate: 0.8, companyPerAllowed: false, ir: true };
+    const a = projectYear(sasu, none);
+    const b = projectYear(sasu, { ...none, retainedProfit: 18_000 });
+    expect(b.corporateTax).toBe(0);
+    expect(b.treasury).toBe(18_000);
+    expect(b.treasuryTaxed).toBe(true);
+    expect(b.quotaLevies).toBeCloseTo(18_000 * 0.186, 6);
+    expect(b.taxable).toBeCloseTo(a.taxable - (a.remuneration - b.remuneration) * 0.9 + 18_000, 0);
+    expect(b.cafResources).toBeCloseTo(a.cafResources - (a.remuneration - b.remuneration) * 0.9 + 18_000, 0);
+    // Déjà imposée, la trésorerie compte pour elle-même dans la valeur finale.
+    expect(finalValue(b, 0.8, { payout: 0.11, retirement: 0.11 }).treasury).toBe(18_000);
+  });
+
+  it('pas de dividendes à l’IR : le bénéfice est déjà imposé', () => {
+    const d = dividendTax({ gross: 10_000, legalForm: 'SASU', capital: 0, currentAccount: 0, progressive: false, socialRate: 0.8, year: 2026 });
+    const r = projectYear({ ...p, companyPerAllowed: false, ir: true, dividends: d }, none);
+    expect(r.dividends).toBe(0);
+  });
+
+  it('EURL à l’IR : le plafond CAF se calcule sur le bénéfice sans abattement', () => {
+    const o = { charges: 10_000, socialRate: 0.46, partnerIncome: 20_000, allowance: tax.allowance };
+    expect(maxRevenueUnder(80_000, { ...o, ownFree: true })).toBeLessThan(maxRevenueUnder(80_000, o));
   });
 });

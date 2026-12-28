@@ -108,6 +108,94 @@ export function corporateTax(profit: number) {
   );
 }
 
+/** Forme de la société : EURL (gérant associé unique TNS) ou SASU (président assimilé salarié). */
+export type LegalForm = 'EURL' | 'SASU';
+/**
+ * Régime fiscal de la société : IS, ou IR (bénéfice imposé chez l'associé, au barème). EURL à
+ * l'IR : tout le bénéfice est imposé en BIC/BNC, sans abattement, cotisations TNS dessus.
+ * SASU à l'IR (option de 5 exercices au plus) : la rémunération reste un salaire, le reste du
+ * bénéfice est imposé chez l'associé, même laissé dans la société, avec les prélèvements sociaux.
+ */
+export type TaxRegime = 'IS' | 'IR';
+
+/**
+ * Bénéfice laissé dans la société qui économise quelque chose : à l'IS (IS au lieu de
+ * cotisations et d'impôt) et en SASU à l'IR (prélèvements sociaux au lieu de cotisations).
+ * En EURL à l'IR, tout le bénéfice est imposé et soumis aux cotisations, versé ou non.
+ */
+export const retainedAllowed = (p: { selfEmployed: number | null; ir?: boolean; companyPerAllowed?: boolean }) =>
+  p.selfEmployed === null && !(p.ir && p.companyPerAllowed !== false);
+
+/** Prélèvements sociaux sur les revenus du capital : 17,2 %, puis 18,6 % à partir des revenus 2026. */
+export const capitalLevyRate = (year: number) => (year >= 2026 ? 0.186 : 0.172);
+/** Part impôt sur le revenu du prélèvement forfaitaire unique, et taux de l'acompte retenu au versement. */
+export const DIVIDEND_FLAT_TAX = 0.128;
+/** Abattement sur les dividendes imposés au barème (option globale du foyer). */
+export const DIVIDEND_ALLOWANCE = 0.4;
+/** CSG déductible du revenu imposable, l'année du versement, quand les dividendes vont au barème. */
+export const DEDUCTIBLE_CSG = 0.068;
+/** EURL : part du capital, des primes et du compte courant au-delà de laquelle les dividendes paient des cotisations TNS. */
+export const DIVIDEND_TNS_THRESHOLD = 0.1;
+
+/**
+ * Dividendes versés dans l'année à l'associé unique, et ce qu'ils coûtent :
+ * - SASU : prélèvements sociaux sur tout le montant, jamais de cotisations ;
+ * - EURL (gérant TNS) : prélèvements sociaux jusqu'à 10 % du capital social, des primes
+ *   d'émission et du compte courant d'associé ; au-delà, cotisations TNS (sans droits) au taux
+ *   de l'année, appelées par l'URSSAF avec les autres et payées par la société.
+ * Impôt : prélèvement forfaitaire de 12,8 % (retenu dès le versement comme acompte), ou, sur
+ * option, barème après abattement de 40 %, une part de la CSG étant alors déductible.
+ * Ressources CAF : le montant brut au prélèvement forfaitaire, après abattement au barème.
+ */
+export function dividendTax(o: {
+  gross: number;
+  legalForm: LegalForm;
+  /** EURL : capital social et primes d'émission. */
+  capital: number;
+  /** EURL : compte courant d'associé, moyen sur l'année. */
+  currentAccount: number;
+  /** Imposés au barème (option pour tous les revenus du capital du foyer). */
+  progressive: boolean;
+  /** Taux des cotisations TNS de l'année (cotisations ÷ rémunération nette). */
+  socialRate: number;
+  year: number;
+}) {
+  const gross = Math.max(0, o.gross);
+  const threshold =
+    o.legalForm === 'EURL'
+      ? DIVIDEND_TNS_THRESHOLD * (Math.max(0, o.capital) + Math.max(0, o.currentAccount))
+      : null;
+  const excess = threshold === null ? 0 : Math.max(0, gross - threshold);
+  const levied = gross - excess;
+  const socialLevies = levied * capitalLevyRate(o.year);
+  const withheld = gross * DIVIDEND_FLAT_TAX;
+  const taxable = o.progressive ? gross * (1 - DIVIDEND_ALLOWANCE) : 0;
+  return {
+    gross,
+    /** EURL : montant jusqu'auquel les dividendes échappent aux cotisations ; null en SASU. */
+    threshold,
+    /** EURL : part au-delà du seuil, soumise aux cotisations TNS. */
+    excess,
+    /** Prélèvements sociaux, retenus au versement. */
+    socialLevies,
+    /** Cotisations TNS sur la part au-delà du seuil, payées par la société. */
+    contributions: excess * Math.max(0, o.socialRate),
+    /** Acompte d'impôt de 12,8 %, retenu au versement et déduit de l'impôt de l'année. */
+    withheld,
+    /** Impôt forfaitaire de 12,8 %, hors barème ; 0 au barème. */
+    flatTax: o.progressive ? 0 : withheld,
+    /** Montant ajouté au revenu imposable (barème, après abattement) ; 0 sinon. */
+    taxable,
+    /** CSG déductible du revenu imposable (barème) ; 0 sinon. */
+    deductible: o.progressive ? levied * DEDUCTIBLE_CSG : 0,
+    cafResources: o.progressive ? taxable : gross,
+    /** Versé sur ton compte : brut moins prélèvements sociaux et acompte. */
+    received: gross - socialLevies - withheld,
+  };
+}
+
+export type Dividends = ReturnType<typeof dividendTax>;
+
 /** IS d'un exercice au-delà duquel l'exercice suivant paie des acomptes trimestriels. */
 export const IS_INSTALLMENT_THRESHOLD = 3_000;
 /** Mois des acomptes d'IS (le 15) et du solde de l'exercice précédent (15 mai, exercice civil). */
@@ -140,6 +228,8 @@ export type CashMonth = {
   companyPer: number;
   /** Assurance vie à ton nom payée par l'EURL (part de la rémunération, hors pay). */
   companyLifeInsurance: number;
+  /** Dividendes versés (brut : prélèvements et acompte d'impôt compris, retenus par la société). */
+  dividends: number;
   contributions: number;
   /** Acomptes d'IS, et solde de l'exercice précédent en mai (négatif : remboursement). */
   corporateTax: number;
@@ -265,6 +355,8 @@ export function cashFlow(o: {
   companyPerPayments?: (number | null)[] | null;
   /** Assurance vie réellement payée par l'EURL, de janvier à décembre : un montant remplace le calcul du mois. */
   companyLifeInsurancePayments?: (number | null)[] | null;
+  /** Dividendes bruts versés, de janvier à décembre (null : rien) ; absents : aucun. */
+  dividends?: (number | null)[] | null;
   /**
    * Mois écoulés figés : leurs montants restent ceux du moment où ils se sont clos. Les
    * totaux de l'année moins ces mois (et les versements saisis) sont répartis sur les autres.
@@ -304,6 +396,12 @@ export function cashFlow(o: {
       pay: pays.values[i],
       companyPer: pers.values[i],
       companyLifeInsurance: lives.values[i],
+      // Versé avant l'ouverture du compte : impossible, compté à l'ouverture.
+      dividends: active
+        ? i + 1 === start
+          ? (o.dividends ?? []).slice(0, start).reduce<number>((t, d) => t + (d ?? 0), 0)
+          : (o.dividends?.[i] ?? 0)
+        : 0,
       contributions: debits
         ? // Prélevé avant l'ouverture du compte : à l'ouverture.
           i + 1 === start
@@ -344,7 +442,9 @@ export function cashFlow(o: {
   let deferred = previousLeft + pays.over;
   const floor = o.floor ?? null;
   const minPay = Math.max(0, o.minPay ?? 0);
-  const others = months.map((m) => m.receipts - m.charges - m.companyPer - m.companyLifeInsurance - m.contributions - m.corporateTax);
+  const others = months.map(
+    (m) => m.receipts - m.charges - m.companyPer - m.companyLifeInsurance - m.dividends - m.contributions - m.corporateTax,
+  );
   // Rémunération prévue de chaque mois : saisie ou figée, sinon répartie.
   const planned = months.map((m) => m.pay);
   const result: CashMonth[] = months.map((m, i) => {
@@ -472,6 +572,8 @@ export function incomeTax(
     incomes: number[];
     freeIncomes?: number[];
     perDeduction: number;
+    /** Autres déductions du revenu global (CSG déductible des dividendes au barème). */
+    deductions?: number;
     reductions?: number;
     /** Crédits d'impôt : remboursés s'ils dépassent l'impôt. */
     credits?: number;
@@ -479,7 +581,7 @@ export function incomeTax(
 ): IncomeTax {
   const allowance = h.incomes.reduce((s, i) => s + allowanceOf(i, t.allowance), 0);
   const gross = [...h.incomes, ...(h.freeIncomes ?? [])].reduce((s, i) => s + Math.max(0, i), 0);
-  const taxable = Math.max(0, gross - allowance - h.perDeduction);
+  const taxable = Math.max(0, gross - allowance - h.perDeduction - Math.max(0, h.deductions ?? 0));
   const baseParts = h.couple ? 2 : 1;
   const parts = Math.max(baseParts, h.parts);
   const beforeCap = taxForParts(taxable, parts, t.brackets);
@@ -556,9 +658,16 @@ export function maxRevenueUnder(
     retained?: number;
     /** PER payé par l'EURL : pris sur la rémunération, hors ressources CAF. */
     companyPer?: number;
+    /** Autres ressources de l'année, hors abattement (dividendes, bénéfice d'une SASU à l'IR). */
+    otherResources?: number;
+    /** EURL à l'IR : le bénéfice compte sans l'abattement de 10 %. */
+    ownFree?: boolean;
   },
 ) {
-  const resources = (net: number) => cafResources([net, o.partnerIncome], o.allowance);
+  const resources = (net: number) =>
+    o.ownFree
+      ? cafResources([o.partnerIncome], o.allowance, [net, o.otherResources ?? 0])
+      : cafResources([net, o.partnerIncome], o.allowance, [o.otherResources ?? 0]);
   const kept = o.retained ?? 0;
   const per = o.companyPer ?? 0;
   if (resources(0) > ceiling) return o.charges + kept;
@@ -586,6 +695,8 @@ type TradeoffInput = {
   retained?: number;
   /** PER payé par l'EURL (hors perDeduction, qui ne compte que les versements personnels). */
   companyPer?: number;
+  /** Dividendes de l'année : ils ne dépendent pas du chiffre d'affaires. */
+  dividends?: Dividends | null;
   /** Allocations mensuelles à taux plein. */
   full: number;
   ceilings: { tier1: number; tier2: number };
@@ -593,21 +704,25 @@ type TradeoffInput = {
 
 function householdAt(revenue: number, o: TradeoffInput) {
   const pay = remuneration(revenue, o.charges, o.socialRate, o.retained, o.companyPer).net;
-  const tax = incomeTax(o.tax, {
-    couple: o.couple,
-    parts: o.parts,
-    incomes: [pay, o.partnerIncome],
-    perDeduction: o.perDeduction,
-    reductions: o.reductions,
-  }).tax;
-  const resources = cafResources([pay, o.partnerIncome], o.tax.allowance);
+  const d = o.dividends ?? null;
+  const tax =
+    incomeTax(o.tax, {
+      couple: o.couple,
+      parts: o.parts,
+      incomes: [pay, o.partnerIncome],
+      freeIncomes: d ? [d.taxable] : [],
+      perDeduction: o.perDeduction,
+      deductions: d?.deductible ?? 0,
+      reductions: o.reductions,
+    }).tax + Math.round(d?.flatTax ?? 0);
+  const resources = cafResources([pay, o.partnerIncome], o.tax.allowance, [d?.cafResources ?? 0]);
   const allowances = 12 * cafMonthly(o.full, resources, o.ceilings).monthly;
   return {
     revenue,
     remuneration: pay,
     tax,
     allowances,
-    net: pay + o.partnerIncome - tax + allowances,
+    net: pay + o.partnerIncome + (d ? d.gross - d.socialLevies : 0) - tax + allowances,
   };
 }
 
@@ -630,8 +745,10 @@ export function cafTradeoff(revenue: number, o: TradeoffInput) {
       allowance: o.tax.allowance,
       retained: o.retained,
       companyPer: o.companyPer,
+      otherResources: o.dividends?.cafResources ?? 0,
     });
-  if (cafResources([0, o.partnerIncome], o.tax.allowance) > o.ceilings.tier1) return null;
+  const others = cafResources([0, o.partnerIncome], o.tax.allowance, [o.dividends?.cafResources ?? 0]);
+  if (others > o.ceilings.tier1) return null;
   const ceilingRevenue = under(o.ceilings.tier1);
   const atCeiling = householdAt(ceilingRevenue, o);
   // Fin du complément dégressif : allocations à la moitié (ressources = plafond + 6 mois).
@@ -737,6 +854,17 @@ export type ProjectionInput = {
   received?: number;
   /** EURL : assurance vie à ton nom payée par la société, par an ; absente : 0. */
   companyLifeInsurance?: number;
+  /**
+   * PER pro payé par la société et déduit de la rémunération (article 154 bis) : réservé au
+   * gérant TNS (EURL) ; faux en SASU. Absent : permis.
+   */
+  companyPerAllowed?: boolean;
+  /** Dividendes versés dans l'année (ils ne dépendent pas des leviers) ; absents : aucun. */
+  dividends?: Dividends | null;
+  /** Société à l'IR (bénéfice imposé chez l'associé) ; absent : à l'IS. */
+  ir?: boolean;
+  /** Taux des prélèvements sociaux de l'année (bénéfice laissé d'une SASU à l'IR). */
+  levyRate?: number;
 };
 
 export type Levers = TaxBreakInput & {
@@ -792,18 +920,27 @@ export function estimatePerCeiling(o: {
  */
 export function projectYear(p: ProjectionInput, l: Levers) {
   const eurl = p.selfEmployed === null;
+  const tns = eurl && p.companyPerAllowed !== false;
+  const ir = eurl && !!p.ir;
+  // EURL à l'IR : bénéfice de l'entreprise, imposé comme celui d'une entreprise individuelle.
+  const irProfit = ir && tns;
   const pay = remuneration(
     p.revenue,
     p.charges,
     p.socialRate,
-    eurl ? l.retainedProfit : 0,
-    eurl ? l.perCompany : 0,
+    retainedAllowed(p) ? l.retainedProfit : 0,
+    tns ? l.perCompany : 0,
     eurl ? (p.companyLifeInsurance ?? 0) : 0,
   );
-  const corporate = eurl ? corporateTax(pay.retained) : 0;
+  const corporate = eurl && !ir ? corporateTax(pay.retained) : 0;
+  // SASU à l'IR : le bénéfice laissé est imposé chez toi (barème, sans abattement) avec les
+  // prélèvements sociaux, payés par le foyer ; la société garde tout l'argent.
+  const quotaShare = ir && !tns ? pay.retained : 0;
+  const quotaLevies = quotaShare * (p.levyRate ?? capitalLevyRate(9999));
   // PER payé par l'EURL : déduit de la rémunération dans son plafond (154 bis) ; l'excédent
   // reste imposable et compte dans les ressources CAF.
-  const companyCeiling = eurl ? companyPerCeiling(pay.gross, p.pass ?? passOf(9999)) : null;
+  const companyCeiling = tns ? companyPerCeiling(pay.gross, p.pass ?? passOf(9999)) : null;
+  const d = eurl && !ir ? (p.dividends ?? null) : null;
   const companyExcess = companyCeiling === null ? 0 : Math.max(0, pay.companyPer - companyCeiling);
   const own = eurl ? pay.net : p.selfEmployed!;
   const taxedOwn = own + companyExcess;
@@ -812,20 +949,24 @@ export function projectYear(p: ProjectionInput, l: Levers) {
   const per = pay.companyPer + personal;
   // Au-delà du plafond, les versements ne sont pas déductibles.
   const perDeduction = p.perCeiling === null ? personal : Math.min(personal, p.perCeiling);
-  const incomes = eurl
-    ? { incomes: [taxedOwn, p.partnerIncome] }
-    : { incomes: [p.partnerIncome], freeIncomes: [own] };
-  const base = { couple: p.couple, parts: p.parts, ...incomes, perDeduction };
+  const incomes =
+    eurl && !irProfit
+      ? { incomes: [taxedOwn, p.partnerIncome], freeIncomes: [...(d ? [d.taxable] : []), quotaShare] }
+      : { incomes: [p.partnerIncome], freeIncomes: [taxedOwn] };
+  const base = { couple: p.couple, parts: p.parts, ...incomes, perDeduction, deductions: d?.deductible ?? 0 };
   const taxable = incomeTax(p.tax, base).taxable;
   const breaks = taxBreaks(l, taxable, p.children);
-  const tax = incomeTax(p.tax, {
+  const scale = incomeTax(p.tax, {
     ...base,
     reductions: breaks.reductions + l.otherReductions,
     credits: breaks.credits,
   });
-  const resources = eurl
-    ? cafResources([taxedOwn, p.partnerIncome], p.tax.allowance)
-    : cafResources([p.partnerIncome], p.tax.allowance, [own]);
+  // Dividendes au prélèvement forfaitaire : 12,8 % en plus du barème.
+  const tax = { ...scale, tax: scale.tax + Math.round(d?.flatTax ?? 0) };
+  const resources =
+    eurl && !irProfit
+      ? cafResources([taxedOwn, p.partnerIncome], p.tax.allowance, [d?.cafResources ?? 0, quotaShare])
+      : cafResources([p.partnerIncome], p.tax.allowance, [taxedOwn]);
   const allowances =
     p.caf === null
       ? null
@@ -839,13 +980,19 @@ export function projectYear(p: ProjectionInput, l: Levers) {
   // Le PER payé par l'EURL ne passe pas par le foyer : seuls les versements personnels sortent.
   // L'assurance vie payée par l'EURL, imposable, va à l'assureur : épargne, pas disponible.
   const lifeInsurance = pay.companyLifeInsurance;
+  // Dividendes : brut moins prélèvements sociaux ; leur impôt est dans tax.
+  const dividends = d ? d.gross - d.socialLevies : 0;
   const available =
-    own - lifeInsurance + p.partnerIncome + (p.received ?? 0) - tax.tax - personal - spending;
+    own - lifeInsurance + p.partnerIncome + dividends + (p.received ?? 0) - tax.tax - quotaLevies - personal - spending;
   return {
     margin: pay.margin,
     retained: pay.retained,
     corporateTax: corporate,
     treasury,
+    /** SASU à l'IR : prélèvements sociaux sur le bénéfice laissé, payés par le foyer. */
+    quotaLevies,
+    /** Trésorerie déjà imposée (société à l'IR) : la sortir ne coûte plus rien. */
+    treasuryTaxed: ir,
     remuneration: own,
     contributions: pay.contributions,
     per,
@@ -857,6 +1004,8 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     companyPerCeiling: companyCeiling,
     /** Assurance vie payée par l'EURL : comprise dans remuneration, mise de côté. */
     companyLifeInsurance: lifeInsurance,
+    /** Dividendes de l'année, nets de prélèvements sociaux (avant impôt) ; 0 sans dividendes. */
+    dividends,
     taxable: tax.taxable,
     breaks,
     reductions: tax.reductions,
@@ -952,7 +1101,8 @@ function smallest(lo: number, hi: number, ok: (v: number) => boolean) {
 export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
   const steps: OptimizationStep[] = [];
   const base = projectYear(p, current);
-  const eurl = p.selfEmployed === null;
+  // Leviers du bénéfice laissé (CAF, nécessaire) : société où le laisser économise quelque chose.
+  const eurl = retainedAllowed(p);
   const maxRetained = Math.max(0, Math.floor(base.margin));
   const tier1 = p.caf?.ceilings?.tier1;
   const sizeCaf = goals.caf && eurl && tier1 !== undefined;
@@ -1065,7 +1215,8 @@ export function finalValue(
   socialRate: number,
   rates: { payout: number; retirement: number; lock?: number },
 ) {
-  const treasury = (r.treasury / (1 + socialRate)) * (1 - rates.payout);
+  // À l'IR, le bénéfice laissé a déjà payé son impôt : il sort sans autre coût.
+  const treasury = r.treasuryTaxed ? r.treasury : (r.treasury / (1 + socialRate)) * (1 - rates.payout);
   const per = r.per * (1 - rates.retirement) * (1 - (rates.lock ?? 0));
   return {
     available: r.available,
@@ -1082,7 +1233,8 @@ export function finalValue(
  */
 export function perLast(p: ProjectionInput, l: Levers) {
   const per = l.perCompany + l.perSelf + l.perPartner;
-  const eurl = p.selfEmployed === null;
+  // PER pro possible : gérant d'EURL (154 bis).
+  const eurl = p.selfEmployed === null && p.companyPerAllowed !== false;
   if (per <= 0) {
     // Sans versement : économie qu'auraient les premiers euros (1 000, ou le plafond), sur
     // le PER pro en EURL, sinon sur le PER personnel.
@@ -1130,7 +1282,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     retirement: goals.retirementRate ?? 0.11,
     lock: goals.lockRate ?? 0.1,
   };
-  const eurl = p.selfEmployed === null;
+  const eurl = retainedAllowed(p);
   const needMonthly = goals.needMonthly ?? 0;
   const need = needMonthly * 12;
   // Pendant l'intercontrat, le salaire du conjoint et les allocations (ressources de N − 2)

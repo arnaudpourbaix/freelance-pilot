@@ -384,9 +384,13 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           <Row label="Marge" value={miss('CHARGES') ? NA : euros(s.margin)} strong />
           {s.retained > 0 && (
             <Row
-              label="Bénéfice laissé dans l’EURL"
+              label={`Bénéfice laissé dans la société`}
               value={`− ${euros(s.retained)}`}
-              hint={`Non versé : impôt sur les sociétés ${euros(s.corporateTax)}, trésorerie ${euros(s.treasury)}`}
+              hint={
+                s.taxRegime === 'IR'
+                  ? `Non versé mais imposé chez toi (barème, sans abattement), avec ${euros(s.quotaLevies)} de prélèvements sociaux payés par le foyer ; il reste dans la société`
+                  : `Non versé : impôt sur les sociétés ${euros(s.corporateTax)}, trésorerie ${euros(s.treasury)}`
+              }
             />
           )}
           <Row
@@ -406,7 +410,11 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             />
           )}
           <Row
-            label="Rémunération nette (avant impôt)"
+            label={
+              s.taxRegime === 'IR' && s.legalForm === 'EURL'
+                ? 'Bénéfice imposable (EURL à l’IR, sans abattement de 10 %)'
+                : 'Rémunération nette (avant impôt)'
+            }
             value={pay ? euros(s.remuneration) : NA}
             strong
             hint={
@@ -416,6 +424,26 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             }
           />
           </>
+          )}
+          {s.dividends && (
+            <Row
+              label="Dividendes, nets de prélèvements sociaux"
+              value={`+ ${euros(s.dividends.net)}`}
+              hint={
+                `${euros(s.dividends.gross)} bruts, ${euros(s.dividends.socialLevies)} de prélèvements sociaux` +
+                (s.dividends.excess > 0.5
+                  ? ` ; ${euros(s.dividends.excess)} au-delà du seuil de ${euros(s.dividends.threshold ?? 0)}, cotisations TNS ${euros(s.dividends.contributions)} payées par l’EURL`
+                  : '') +
+                (s.dividends.progressive ? ' ; imposés au barème' : ' ; prélèvement forfaitaire de 12,8 % dans l’impôt')
+              }
+            />
+          )}
+          {s.quotaShare > 0 && (
+            <Row
+              label="Prélèvements sociaux sur le bénéfice laissé"
+              value={`− ${euros(s.quotaLevies)}`}
+              hint={`SASU à l’IR : ${euros(s.quotaShare)} imposés chez toi, payés par le foyer`}
+            />
           )}
           <Row
             label="Revenus du conjoint"
@@ -454,7 +482,8 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
                   (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
                   (s.tax.reductions
                     ? `, réductions ${euros(s.tax.reductions)} sur ${euros(s.tax.beforeReductions)}`
-                    : '')
+                    : '') +
+                  (s.tax.dividendFlatTax ? `, dont ${euros(s.tax.dividendFlatTax)} de prélèvement forfaitaire sur les dividendes` : '')
                 : miss('TAX')
                   ? `Barème des revenus ${s.year} non saisi`
                   : 'Foyer, charges et cotisations nécessaires'

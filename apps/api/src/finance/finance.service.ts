@@ -18,6 +18,11 @@ import {
   cafResources,
   corporateTax,
   compareStrategies,
+  dividendTax,
+  capitalLevyRate,
+  retainedAllowed,
+  type LegalForm,
+  type TaxRegime,
   optimize,
   projectYear,
   type Goals,
@@ -88,7 +93,81 @@ export type HouseholdInput = {
   payments?: (number | null)[] | null;
   companyPerPayments?: (number | null)[] | null;
   companyLifeInsurancePayments?: (number | null)[] | null;
+  legalForm?: LegalForm;
+  taxRegime?: TaxRegime;
+  shareCapital?: number;
+  currentAccount?: number;
+  dividends?: (number | null)[] | null;
+  dividendsProgressive?: boolean;
 };
+
+type HouseholdRow = {
+  selfEmployedIncome: number | null;
+  legalForm: string;
+  taxRegime: string;
+  shareCapital: number;
+  currentAccount: number;
+  dividends: unknown;
+  dividendsProgressive: boolean;
+  perCompany: number;
+};
+
+/** Forme de la société d'une année ; null en entreprise individuelle. */
+function legalFormOf(h: Pick<HouseholdRow, 'selfEmployedIncome' | 'legalForm'>): LegalForm | null {
+  if (h.selfEmployedIncome !== null) return null;
+  return h.legalForm === 'SASU' ? 'SASU' : 'EURL';
+}
+
+/** Société à l'IR (bénéfice imposé chez l'associé) ; faux à l'IS et en entreprise individuelle. */
+const irOf = (h: Pick<HouseholdRow, 'selfEmployedIncome' | 'taxRegime'>) =>
+  h.selfEmployedIncome === null && h.taxRegime === 'IR';
+
+/**
+ * Régime d'une année pour le calcul : société ou non, gérant TNS (EURL), IR, et si le bénéfice
+ * laissé compte (pas en EURL à l'IR, où tout le bénéfice est imposé).
+ */
+function regimeOf(h: HouseholdRow | null) {
+  const company = !h || h.selfEmployedIncome === null;
+  const tns = !h || legalFormOf(h) === 'EURL';
+  const ir = !!h && irOf(h);
+  return {
+    company,
+    tns,
+    ir,
+    /** EURL à l'IR : bénéfice imposé sans abattement, comme en entreprise individuelle. */
+    irProfit: ir && tns,
+    retained: retainedAllowed({ selfEmployed: company ? null : 0, ir, companyPerAllowed: tns }),
+  };
+}
+
+/** PER pro payé par la société (154 bis) : réservé au gérant TNS, donc à l'EURL. */
+const companyPerOf = (h: HouseholdRow) => (legalFormOf(h) === 'EURL' ? h.perCompany : 0);
+
+/** Dividendes bruts versés chaque mois (0 : rien), lus du champ JSON. */
+function dividendMonths(v: unknown): number[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const x = Array.isArray(v) ? v[i] : null;
+    return typeof x === 'number' && x > 0 ? x : 0;
+  });
+}
+
+/** Dividendes de l'année et ce qu'ils coûtent ; null sans dividendes ou en entreprise individuelle. */
+function dividendsOf(h: HouseholdRow | null, socialRate: number, year: number) {
+  const form = h && legalFormOf(h);
+  // À l'IR, le bénéfice est déjà imposé chez l'associé : le distribuer ne coûte rien de plus.
+  if (!h || !form || irOf(h)) return null;
+  const gross = dividendMonths(h.dividends).reduce((t, x) => t + x, 0);
+  if (gross <= 0) return null;
+  return dividendTax({
+    gross,
+    legalForm: form,
+    capital: h.shareCapital,
+    currentAccount: h.currentAccount,
+    progressive: h.dividendsProgressive,
+    socialRate,
+    year,
+  });
+}
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
 function householdPerCeiling(h: { perCeiling: number | null; perCeilingPartner: number | null }) {
@@ -425,6 +504,8 @@ export class FinanceService {
       throw new BadRequestException('PER pro versé invalide (un montant ou rien par mois)');
     if (!monthly(input.companyLifeInsurancePayments))
       throw new BadRequestException('Assurance vie versée invalide (un montant ou rien par mois)');
+    if (!monthly(input.dividends))
+      throw new BadRequestException('Dividendes invalides (un montant ou rien par mois)');
     // Les mois écoulés gardent les montants d'avant le changement (réoptimisation…).
     await this.freezeClosedMonths(userId);
     const data = {
@@ -432,6 +513,7 @@ export class FinanceService {
       payments: input.payments ?? Prisma.DbNull,
       companyPerPayments: input.companyPerPayments ?? Prisma.DbNull,
       companyLifeInsurancePayments: input.companyLifeInsurancePayments ?? Prisma.DbNull,
+      dividends: input.dividends ?? Prisma.DbNull,
     };
     await this.prisma.household.upsert({
       where: { userId_year: { userId, year } },
@@ -514,28 +596,41 @@ export class FinanceService {
     const partnerIncome = household?.partnerIncome ?? 0;
     // Année en entreprise individuelle : bénéfice déclaré, sans abattement de 10 %.
     const selfEmployed = household?.selfEmployedIncome ?? null;
-    // EURL : bénéfice laissé dans la société, soumis à l'IS au lieu d'être versé.
-    const retained = selfEmployed === null ? (household?.retainedProfit ?? 0) : 0;
+    const regime = regimeOf(household);
+    // Bénéfice laissé dans la société : IS au lieu d'être versé (à l'IR, imposé chez toi).
+    const retained = regime.retained ? (household?.retainedProfit ?? 0) : 0;
     // PER payé par l'EURL (154 bis) : pris sur ta rémunération, hors versements personnels.
-    const companyPer = selfEmployed === null ? (household?.perCompany ?? 0) : 0;
+    const companyPer = household ? companyPerOf(household) : 0;
+    const legalForm = household ? legalFormOf(household) : 'EURL';
+    // Dividendes versés dans l'année : prélèvements, impôt, ressources CAF.
+    const dividends = dividendsOf(household, socialRate, year);
     // Assurance vie à ton nom payée par l'EURL : rémunération imposable, versée à l'assureur.
     const lifeInsurance = selfEmployed === null ? (household?.companyLifeInsurance ?? 0) : 0;
     const personalPer = household ? household.perSelf + household.perPartner : 0;
     const pay = remuneration(revenue, chargesTotal, socialRate, retained, companyPer, lifeInsurance);
-    const corporate = corporateTax(pay.retained);
+    const corporate = regime.ir ? 0 : corporateTax(pay.retained);
+    // SASU à l'IR : le bénéfice laissé est imposé chez toi, avec les prélèvements sociaux.
+    const quotaShare = regime.ir && !regime.tns ? pay.retained : 0;
+    const quotaLevies = quotaShare * capitalLevyRate(year);
     const own = selfEmployed ?? pay.net;
+    // Revenus sans abattement : bénéfice d'entreprise individuelle ou d'EURL à l'IR.
+    const freeOwn = selfEmployed !== null || regime.irProfit;
     const tax =
       taxP && household
         ? incomeTax(taxP.value, {
             couple: household.couple,
             parts: household.taxParts,
-            ...(selfEmployed === null
-              ? { incomes: [pay.net, partnerIncome] }
-              : { incomes: [partnerIncome], freeIncomes: [selfEmployed] }),
+            ...(!freeOwn
+              ? { incomes: [pay.net, partnerIncome], freeIncomes: [...(dividends ? [dividends.taxable] : []), quotaShare] }
+              : { incomes: [partnerIncome], freeIncomes: [own] }),
             perDeduction: personalPer,
+            deductions: dividends?.deductible ?? 0,
             reductions: household.taxReductions,
           })
         : null;
+    // Dividendes au prélèvement forfaitaire : 12,8 % en plus du barème.
+    const flatTax = Math.round(dividends?.flatTax ?? 0);
+    const dividendsNet = dividends ? dividends.gross - dividends.socialLevies : 0;
     // Sans cotisations ni charges de l'année, la rémunération n'est pas calculable
     // (sauf en entreprise individuelle : le bénéfice est saisi).
     const payKnown = selfEmployed !== null || (!!socialP && !!chargesP);
@@ -546,7 +641,12 @@ export class FinanceService {
       now,
     );
     const net =
-      own + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
+      own +
+      partnerIncome +
+      dividendsNet -
+      quotaLevies -
+      (tax ? tax.tax + flatTax : 0) +
+      (allowances.available ? allowances.annual : 0);
 
     // TJM de référence pour les jours restants : mission en cours à une date de l'année
     // affichée (aujourd'hui pour l'année en cours, le 1er janvier pour une année à venir,
@@ -590,9 +690,33 @@ export class FinanceService {
       /** Versée sur ton compte : remuneration moins l'assurance vie payée par l'EURL. */
       remunerationPaid: round2(own - pay.companyLifeInsurance),
       selfEmployed: selfEmployed !== null,
+      /** Forme de la société ; null en entreprise individuelle. */
+      legalForm,
+      /** Régime fiscal de la société (IS ou IR) ; null en entreprise individuelle. */
+      taxRegime: selfEmployed !== null ? null : regime.ir ? ('IR' as const) : ('IS' as const),
+      /** SASU à l'IR : bénéfice laissé imposé chez toi, et ses prélèvements sociaux. */
+      quotaShare: round2(quotaShare),
+      quotaLevies: round2(quotaLevies),
+      /** Dividendes versés dans l'année ; null : aucun. */
+      dividends: dividends && {
+        gross: round2(dividends.gross),
+        threshold: dividends.threshold === null ? null : round2(dividends.threshold),
+        excess: round2(dividends.excess),
+        socialLevies: round2(dividends.socialLevies),
+        contributions: round2(dividends.contributions),
+        withheld: round2(dividends.withheld),
+        flatTax,
+        taxable: round2(dividends.taxable),
+        deductible: round2(dividends.deductible),
+        cafResources: round2(dividends.cafResources),
+        received: round2(dividends.received),
+        /** Brut moins prélèvements sociaux, avant impôt : compté dans le revenu du foyer. */
+        net: round2(dividendsNet),
+        progressive: household!.dividendsProgressive,
+      },
       household,
       partnerIncome,
-      householdIncome: round2(own + partnerIncome),
+      householdIncome: round2(own + partnerIncome + dividendsNet),
       tax: tax && {
         year: taxP!.year,
         allowance: round2(tax.allowance),
@@ -601,7 +725,9 @@ export class FinanceService {
         decote: Math.round(tax.decote),
         beforeReductions: tax.beforeReductions,
         reductions: tax.reductions,
-        amount: tax.tax,
+        /** Impôt forfaitaire de 12,8 % sur les dividendes, compris dans amount. */
+        dividendFlatTax: flatTax,
+        amount: tax.tax + flatTax,
       },
       allowances,
       net: round2(net),
@@ -622,6 +748,9 @@ export class FinanceService {
         socialRate,
         retained: pay.retained,
         companyPer: pay.companyPer,
+        dividends,
+        freeOwn,
+        quotaShare,
         household,
         allowance: taxP?.value.allowance ?? null,
         taxValue: taxP?.value ?? null,
@@ -643,6 +772,11 @@ export class FinanceService {
       socialRate: number;
       retained: number;
       companyPer: number;
+      dividends: ReturnType<typeof dividendsOf>;
+      /** Revenu sans abattement (EURL à l'IR) ; le bénéfice d'entreprise individuelle passe par selfEmployed. */
+      freeOwn: boolean;
+      /** SASU à l'IR : bénéfice laissé, imposé chez toi. */
+      quotaShare: number;
       household: Awaited<ReturnType<FinanceService['household']>>;
       allowance: ParameterValues['TAX']['allowance'] | null;
       taxValue: ParameterValues['TAX'] | null;
@@ -670,9 +804,11 @@ export class FinanceService {
     }
     const partnerIncome = o.household.partnerIncome;
     const resources =
-      o.selfEmployed === null
-        ? cafResources([o.net, partnerIncome], o.allowance)
-        : cafResources([partnerIncome], o.allowance, [o.selfEmployed]);
+      o.selfEmployed !== null
+        ? cafResources([partnerIncome], o.allowance, [o.selfEmployed])
+        : o.freeOwn
+          ? cafResources([partnerIncome], o.allowance, [o.net])
+          : cafResources([o.net, partnerIncome], o.allowance, [o.dividends?.cafResources ?? 0, o.quotaShare]);
     // Marge en chiffre d'affaires : calcul propre à l'EURL, sans objet en entreprise individuelle.
     const margin =
       o.selfEmployed === null
@@ -683,6 +819,8 @@ export class FinanceService {
             allowance: o.allowance,
             retained: o.retained,
             companyPer: o.companyPer,
+            otherResources: (o.dividends?.cafResources ?? 0) + o.quotaShare,
+            ownFree: o.freeOwn,
           }) - o.revenue
         : null;
     const tier = resources <= ceilings.tier1 ? 0 : resources <= ceilings.tier2 ? 1 : 2;
@@ -693,8 +831,10 @@ export class FinanceService {
     const estimate = full === null ? null : cafMonthly(full, resources, ceilings);
     // Dépasser le plafond : bilan pour le foyer (calcul propre à l'EURL).
     const h = o.household;
+    // Calcul propre à la société à l'IS : rémunération abattue, bénéfice laissé soumis à l'IS.
+    const isCompany = o.selfEmployed === null && !o.freeOwn && o.quotaShare === 0 && o.household.taxRegime !== 'IR';
     const tradeoff =
-      o.selfEmployed === null && full !== null && o.taxValue
+      isCompany && full !== null && o.taxValue
         ? cafTradeoff(o.revenue, {
             tax: o.taxValue,
             couple: h.couple,
@@ -706,6 +846,7 @@ export class FinanceService {
             socialRate: o.socialRate,
             retained: o.retained,
             companyPer: o.companyPer,
+            dividends: o.dividends,
             full,
             ceilings,
           })
@@ -817,6 +958,9 @@ export class FinanceService {
         active: m.active,
         companyPer: round2(m.companyPer),
         companyLifeInsurance: round2(m.companyLifeInsurance),
+        dividends: round2(m.dividends),
+        /** Dividendes arrivés sur ton compte : brut moins prélèvements sociaux et acompte d'impôt. */
+        dividendsReceived: round2(s.dividends && s.dividends.gross > 0 ? (m.dividends * s.dividends.received) / s.dividends.gross : 0),
         contributions: round2(m.contributions),
         corporateTax: round2(m.corporateTax),
         flow: round2(m.flow),
@@ -927,7 +1071,9 @@ export class FinanceService {
       pay: s.remuneration - s.companyLifeInsurance,
       companyPer: s.companyPer,
       companyLifeInsurance: s.companyLifeInsurance,
-      contributions: s.contributions,
+      dividends: s.household ? dividendMonths(s.household.dividends) : null,
+      // Cotisations TNS sur les dividendes (EURL, au-delà du seuil) : appelées par l'URSSAF avec les autres.
+      contributions: s.contributions + (s.dividends?.contributions ?? 0),
       corporateTax: s.corporateTax,
       corporateTaxPrevious: previous,
       corporateTaxBeforePrevious: beforePrevious,
@@ -942,16 +1088,17 @@ export class FinanceService {
       contributionDebits: debits,
       contributionsCatchUp: catchUp,
     });
+    const due = s.contributions + (s.dividends?.contributions ?? 0);
     const contributions = {
-      /** Cotisations de l'année, calculées sur la rémunération. */
-      due: s.contributions,
+      /** Cotisations de l'année, calculées sur la rémunération (et les dividendes au-delà du seuil). */
+      due,
       /** Régularisation de N − 1 (négative : trop prélevé). */
       previous: catchUp,
       /** Prélèvements URSSAF saisis pour l'année. */
       debits: debits !== null,
       paid: c.months.reduce((t, m) => t + m.contributions, 0),
       /** Reste à régulariser en N + 1 (négatif : trop prélevé) ; 0 sans prélèvements saisis. */
-      gap: debits ? s.contributions + catchUp - debits.reduce((t, d) => t + d, 0) : 0,
+      gap: debits ? due + catchUp - debits.reduce((t, d) => t + d, 0) : 0,
     };
     return {
       available: true,
@@ -983,13 +1130,13 @@ export class FinanceService {
       h.accountOpenMonth == null && depth < 5
         ? await this.contributionGap(userId, year - 1, now, depth + 1)
         : 0;
-    return s.contributions + before - debits.reduce((t, d) => t + d, 0);
+    return s.contributions + (s.dividends?.contributions ?? 0) + before - debits.reduce((t, d) => t + d, 0);
   }
 
   /** IS d'un exercice : celui du bénéfice laissé dans l'EURL ; 0 sans foyer ou en entreprise individuelle. */
   private async corporateTaxOf(userId: number, year: number, now: Date) {
     const h = await this.household(userId, year);
-    if (!h || h.selfEmployedIncome !== null || !h.retainedProfit) return 0;
+    if (!h || h.selfEmployedIncome !== null || irOf(h) || !h.retainedProfit) return 0;
     const [days, chargesP, socialP] = await Promise.all([
       this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
       this.parameter(userId, 'CHARGES', year, now),
@@ -1052,15 +1199,17 @@ export class FinanceService {
     if (past.selfEmployedIncome !== null) {
       resources = cafResources([past.partnerIncome], taxP.value.allowance, [past.selfEmployedIncome]);
     } else {
-      const pastNet = await this.remunerationOf(
-        userId,
-        incomeYear,
-        now,
-        past.retainedProfit,
-        past.perCompany,
-      );
+      const r = regimeOf(past);
+      const pastRetained = r.retained ? past.retainedProfit : 0;
+      const pastNet = await this.remunerationOf(userId, incomeYear, now, pastRetained, companyPerOf(past));
       if (pastNet === null) return missing('INCOME_YEAR');
-      resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
+      // Dividendes de N − 2 : seules leurs ressources CAF comptent ici (taux de cotisations sans effet).
+      const pastDividends = dividendsOf(past, 0, incomeYear)?.cafResources ?? 0;
+      // SASU à l'IR : le bénéfice laissé compte (borné à la marge, comme dans la synthèse : approché ici).
+      const quota = r.ir && !r.tns ? pastRetained : 0;
+      resources = r.irProfit
+        ? cafResources([past.partnerIncome], taxP.value.allowance, [pastNet])
+        : cafResources([pastNet, past.partnerIncome], taxP.value.allowance, [pastDividends, quota]);
     }
     const r = cafMonthly(cafP.value.monthly, resources, ceilings);
     return {
@@ -1090,13 +1239,14 @@ export class FinanceService {
         userId,
         previous,
         now,
-        past.retainedProfit,
-        past.perCompany,
+        regimeOf(past).retained ? past.retainedProfit : 0,
+        companyPerOf(past),
       ));
     if (own === null) return null;
     const net = (salary: number) => salary - allowanceOf(salary, taxP.value.allowance);
+    // Bénéfice (entreprise individuelle, EURL à l'IR) : sans abattement.
     const incomes = [
-      past.selfEmployedIncome !== null ? own : net(own),
+      past.selfEmployedIncome !== null || regimeOf(past).irProfit ? own : net(own),
       ...(past.couple ? [net(past.partnerIncome)] : []),
     ];
     return {
@@ -1313,12 +1463,16 @@ export class FinanceService {
       pass: passOf(year),
       received: received.available ? received.annual : 0,
       companyLifeInsurance: selfEmployed === null ? household.companyLifeInsurance : 0,
+      companyPerAllowed: legalFormOf(household) === 'EURL',
+      dividends: dividendsOf(household, socialP?.value.rate ?? 0, year),
+      ir: irOf(household),
+      levyRate: capitalLevyRate(year),
     };
     const currentLevers: Levers = {
       perSelf: household.perSelf,
       perPartner: household.perPartner,
-      perCompany: selfEmployed === null ? household.perCompany : 0,
-      retainedProfit: selfEmployed === null ? household.retainedProfit : 0,
+      perCompany: companyPerOf(household),
+      retainedProfit: regimeOf(household).retained ? household.retainedProfit : 0,
       otherReductions: household.taxReductions,
       donations: 0,
       donationsAid: 0,
@@ -1376,6 +1530,14 @@ export class FinanceService {
       year,
       available: true as const,
       eurl: selfEmployed === null,
+      /** PER pro payé par la société (154 bis) : gérant d'EURL seulement. */
+      companyPerAllowed: input.companyPerAllowed,
+      /** Société à l'IR : pas d'IS, bénéfice imposé chez toi. */
+      ir: input.ir,
+      /** Bénéfice laissé dans la société utile (pas en EURL à l'IR). */
+      retainedAllowed: retainedAllowed(input),
+      /** Dividendes bruts versés dans l'année, comptés tels quels dans chaque scénario. */
+      dividends: round2(input.dividends?.gross ?? 0),
       revenue: round2(revenue),
       allowanceYear: year + 2,
       /** Allocations perçues dans l'année (ressources de N − 2), comptées dans le disponible. */

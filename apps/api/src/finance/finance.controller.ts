@@ -227,6 +227,42 @@ class HouseholdBody {
   @ArrayMinSize(12)
   @ArrayMaxSize(12)
   companyLifeInsurancePayments?: (number | null)[] | null;
+
+  /** Forme de la société à l'IS. */
+  @IsOptional()
+  @IsIn(['EURL', 'SASU'], { message: 'La forme de la société est EURL ou SASU' })
+  legalForm?: 'EURL' | 'SASU';
+
+  /** Régime fiscal de la société. */
+  @IsOptional()
+  @IsIn(['IS', 'IR'], { message: 'Le régime fiscal est IS ou IR' })
+  taxRegime?: 'IS' | 'IR';
+
+  /** EURL : capital social et primes d'émission. */
+  @IsOptional()
+  @IsInt({ message: 'Le capital est un nombre entier d’euros' })
+  @Min(0)
+  @Max(100_000_000)
+  shareCapital?: number;
+
+  /** EURL : compte courant d'associé, moyen sur l'année. */
+  @IsOptional()
+  @IsInt({ message: 'Le compte courant est un nombre entier d’euros' })
+  @Min(0)
+  @Max(100_000_000)
+  currentAccount?: number;
+
+  /** Dividendes bruts versés chaque mois (null : rien) ; vérifiés par le service. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
+  dividends?: (number | null)[] | null;
+
+  /** Dividendes imposés au barème plutôt qu'au prélèvement forfaitaire. */
+  @IsOptional()
+  @IsBoolean()
+  dividendsProgressive?: boolean;
 }
 
 const euroField = () => (target: object, key: string) => {

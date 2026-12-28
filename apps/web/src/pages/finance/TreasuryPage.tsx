@@ -75,6 +75,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const per = c.months.some((m) => m.companyPer > 0)
   const lifeInsurance = c.months.some((m) => m.companyLifeInsurance > 0)
+  const dividends = c.months.some((m) => m.dividends > 0)
   const sum = (
     k: Exclude<keyof CashMonth, 'active' | 'payEntered' | 'frozen' | 'companyPerEntered' | 'companyLifeInsuranceEntered'>,
   ) =>
@@ -158,6 +159,15 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
                 out(m.companyLifeInsurance)
               ),
             total: out(sum('companyLifeInsurance')),
+          },
+        ]
+      : []),
+    ...(dividends
+      ? [
+          {
+            label: 'Dividendes',
+            value: (m: CashMonth) => out(m.dividends),
+            total: out(sum('dividends')),
           },
         ]
       : []),
@@ -398,8 +408,15 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           .
         </Note>
         <Note term="Cotisations">
-          les prélèvements URSSAF saisis avec le taux de l’année, sinon les cotisations de l’année lissées.
+          les prélèvements URSSAF saisis avec le taux de l’année, sinon les cotisations de l’année lissées
+          {dividends && ', cotisations sur les dividendes au-delà du seuil comprises'}.
         </Note>
+        {dividends && (
+          <Note term="Dividendes">
+            montant brut, saisi dans Charges et cotisations : la société en retient les prélèvements sociaux et
+            l’acompte d’impôt, et les reverse à l’administration.
+          </Note>
+        )}
         <Note term="Rémunération">
           le montant de l’année, lissé, sauf là où la réserve l’ajuste. Le total de l’année ne change pas.
         </Note>
@@ -464,8 +481,10 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
     )
   // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
   const { others, scheduled, lifeInsurance, per } = hm!
+  const dividends = c.months.some((m) => m.dividendsReceived > 0)
   const rows = c.months.reduce<{ month: number; pay: number; savings: number; cum: number }[]>((acc, m) => {
-    const pay = Math.round(m.pay)
+    // Rémunération et dividendes arrivés sur ton compte ce mois-là.
+    const pay = Math.round(m.pay + m.dividendsReceived)
     const savings = pay + others - need - scheduled
     return [...acc, { month: m.month, pay, savings, cum: (acc.at(-1)?.cum ?? 0) + savings }]
   }, [])
@@ -492,7 +511,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Mois</Table.Th>
-              <Table.Th ta="right">Rémunération versée</Table.Th>
+              <Table.Th ta="right">{dividends ? 'Rémunération et dividendes' : 'Rémunération versée'}</Table.Th>
               <Table.Th ta="right">Autres revenus, impôt déduit</Table.Th>
               <Table.Th ta="right">Train de vie</Table.Th>
               <Table.Th ta="right">Épargne programmée</Table.Th>
@@ -538,6 +557,11 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
       </Table.ScrollContainer>
       <Notes mt="xs">
         <Note term="Rémunération">ce qui sort du compte de l’EURL ce mois-là, tableau du dessus.</Note>
+        {dividends && (
+          <Note term="Dividendes">
+            ce qui arrive sur ton compte, prélèvements sociaux et acompte d’impôt déjà retenus.
+          </Note>
+        )}
         <Note term="Autres revenus">
           salaire net imposable du conjoint et allocations familiales, moins l’impôt sur le revenu {c.year}{' '}
           (prélèvement à la source), répartis sur 12 mois.

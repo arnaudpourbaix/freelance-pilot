@@ -64,9 +64,10 @@ Pour l'année choisie :
 |---|---|
 | Chiffre d'affaires HT | jours (faits + prévus) × TJM de la mission du jour |
 | Marge | CA − charges de la société |
-| Rémunération nette | (marge − bénéfice laissé dans l'EURL) ÷ (1 + taux de cotisations), sans dividendes ; en entreprise individuelle, le bénéfice déclaré |
+| Rémunération nette | (marge − bénéfice laissé dans l'EURL) ÷ (1 + taux de cotisations) ; en entreprise individuelle, le bénéfice déclaré |
 | Cotisations sociales | marge − rémunération nette |
-| Revenu du foyer | rémunération nette + revenus du conjoint |
+| Dividendes | versés dans l'année (voir [Dividendes](#dividendes)), nets de prélèvements sociaux |
+| Revenu du foyer | rémunération nette + dividendes + revenus du conjoint |
 | Revenu net imposable | revenu du foyer − abattement de 10 % sur les salaires − versements PER : la ligne « Revenu imposable » de l'avis d'impôt de l'année suivante |
 | Impôt sur le revenu | voir ci-dessous |
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
@@ -364,9 +365,15 @@ Avant de compter des dons ou des frais de scolarité, vérifier qu'ils ne sont p
   retraite, sauf pour l'achat de la résidence principale, et elle est imposée à la sortie.
 - **« IS à 0 »**, le conseil de Hiway : verser toute la marge en rémunération. C'est ce qui donne
   le plus de revenu disponible tout de suite et le plus de droits à la retraite. Laisser du
-  bénéfice dans l'EURL ne sert qu'à garder une trésorerie ou à rester sous le plafond CAF. Le
-  sortir plus tard en dividendes coûte des cotisations (au-delà de 10 % du capital et du compte
-  courant), puis 31,4 % de prélèvements.
+  bénéfice dans l'EURL ne sert qu'à garder une trésorerie ou à rester sous le plafond CAF.
+- **Dividendes** : ceux saisis comptent dans chaque scénario, tels quels (voir
+  [Dividendes](#dividendes)). L'optimisation ne les propose pas : la valeur finale compte la
+  trésorerie reprise en rémunération. En EURL, sous 10 % du capital, des primes d'émission et
+  du compte courant d'associé, ils ne paient que la flat tax (31,4 %) ou le barème après
+  abattement de 40 %, et battraient la rémunération. Au-delà, des cotisations TNS, sans droits,
+  remplacent les 18,6 % de prélèvements sociaux, en plus de l'impôt. Après l'IS, 1 € de bénéfice
+  garde alors environ 0,45 €, contre 0,52 € repris en rémunération (tranche à 11 %, 46 % de
+  cotisations). Avec 100 € de capital et sans compte courant, le seuil est de 10 € par an.
 
 ### Réoptimiser en cours d'année : les mois écoulés sont figés
 
@@ -648,6 +655,28 @@ laissé dans l'EURL, après IS, et ne se saisit pas ici.
 retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par
 défaut 0 : toute la marge est versée, l'IS est nul.
 
+**Forme et régime de la société** : EURL (gérant associé unique, travailleur non salarié) ou
+SASU (président assimilé salarié), à l'IS ou à l'IR, choisis par année avec le statut.
+
+| | À l'IS | À l'IR |
+|---|---|---|
+| EURL | rémunération imposée après abattement de 10 % ; bénéfice laissé soumis à l'IS | **tout le bénéfice** imposé chez toi en BIC ou BNC, **sans abattement**, prélevé ou non ; cotisations TNS dessus ; ni IS, ni bénéfice laissé, ni dividendes |
+| SASU | rémunération (salaire) après abattement ; bénéfice laissé soumis à l'IS | rémunération (salaire) après abattement ; **bénéfice laissé imposé chez toi** au barème, sans abattement, avec 18,6 % de prélèvements sociaux payés par le foyer ; l'argent reste dans la société et en sort ensuite sans autre coût |
+
+À l'IR, les ressources CAF comptent le bénéfice de la même façon, sans abattement : laisser du
+bénéfice dans une SASU à l'IR ne les fait pas baisser. La SASU ne peut opter pour l'IR que
+5 exercices au plus ; en SASU à l'IR, l'assujettissement du bénéfice aux prélèvements sociaux
+est la position de l'administration, contestée : à confirmer avec l'expert-comptable. La carte
+« Dépasser le plafond » de la synthèse n'est calculée qu'à l'IS.
+
+En SASU :
+
+- le **taux de cotisations** de l'année est celui d'un assimilé salarié, bien plus lourd
+  (environ 75 à 80 % du net) : à saisir comme en EURL, cotisations ÷ rémunération nette ;
+- pas de **PER pro** déduit de la rémunération (article 154 bis, réservé au gérant non
+  salarié) : le champ disparaît, l'optimisation ne le propose pas ;
+- les **dividendes** ne paient jamais de cotisations.
+
 **Salaire du conjoint** : le **net imposable annuel**, c'est-à-dire le cumul « net imposable »
 de la fiche de paie de décembre, ou le montant des salaires prérempli sur la déclaration de
 revenus. Ni le brut (qui comprend les cotisations salariales), ni le net à payer (qui exclut la
@@ -657,6 +686,46 @@ ne pas le retirer. En cours d'année, une estimation suffit (dernier cumul × 12
 
 Au premier accès, l'application crée le barème des revenus 2024 et les charges et le taux de
 cotisations du simulateur Hiway 2026 ; plafonds et montants CAF sont à saisir.
+
+## Dividendes
+
+Uniquement pour une société **à l'IS** : à l'IR, le bénéfice est imposé chez toi l'année où il
+est fait, et le sortir ensuite ne coûte rien de plus.
+
+Saisis dans **Charges et cotisations**, mois par mois : le montant **brut** décidé par
+l'associé unique, le mois du virement. Avant de les verser : comptes de l'exercice approuvés
+(dans les 6 mois de la clôture), procès-verbal, puis versement au plus tard 9 mois après la
+clôture. Ils viennent du bénéfice laissé les années précédentes ; l'application ne vérifie pas
+qu'il y en a assez.
+
+| | EURL (gérant TNS) | SASU |
+|---|---|---|
+| Jusqu'à 10 % du capital, des primes et du compte courant moyen | prélèvements sociaux | prélèvements sociaux, sur tout le montant |
+| Au-delà | cotisations TNS au taux de l'année, sans droits, à la place des prélèvements | — |
+| Impôt | prélèvement forfaitaire de 12,8 %, ou barème sur option | idem |
+
+- **Prélèvements sociaux** : 18,6 % à partir des revenus 2026 (17,2 % avant). La société les
+  retient au versement, avec un **acompte d'impôt de 12,8 %** (formulaire 2777), et les reverse
+  à l'administration. Sur ton compte arrive le reste.
+- **Cotisations TNS** (EURL, au-delà du seuil) : appelées par l'URSSAF avec tes autres
+  cotisations et payées par la société. La trésorerie les ajoute aux cotisations de l'année,
+  et les compare aux prélèvements URSSAF saisis.
+- **Capital et compte courant** : saisis avec l'entreprise de l'année. Le compte courant est
+  la somme que tu as laissée ou apportée à la société, en moyenne sur l'année.
+- **Impôt** : au prélèvement forfaitaire, 12,8 % du brut s'ajoutent à l'impôt du barème. Au
+  barème (case de l'entreprise de l'année), 60 % du brut entrent dans le revenu imposable, et
+  6,8 % des montants soumis aux prélèvements sociaux en sortent (CSG déductible). L'option vaut
+  pour **tous** les revenus du capital du foyer de l'année. Dans les deux cas, l'acompte est
+  déduit de l'impôt : le prélèvement à la source mensuel ne compte pas la part déjà retenue.
+- **CAF** : ils comptent dans les ressources de l'année (allocations de N + 2) : le brut au
+  prélèvement forfaitaire, 60 % du brut au barème. À vérifier sur l'attestation CAF.
+- **Où ils apparaissent** : synthèse (ligne Dividendes, impôt, revenu net), trésorerie (sortie
+  du compte de la société le mois du versement ; côté foyer, ce qui arrive sur ton compte),
+  budget (rentrées), page Optimisation (dans chaque scénario).
+
+Non compté : la CSG déductible sur les cotisations TNS des dividendes, la dispense d'acompte
+(revenu fiscal de référence sous 50 000 € pour une personne seule, 75 000 € pour un couple), et
+l'effet des cotisations sur les dividendes sur l'IS.
 
 ## Partage
 

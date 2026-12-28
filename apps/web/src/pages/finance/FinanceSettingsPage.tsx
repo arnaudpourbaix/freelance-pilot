@@ -1137,6 +1137,12 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   minPay: 0,
   accountOpenMonth: null,
   payments: null,
+  legalForm: 'EURL',
+  taxRegime: 'IS',
+  shareCapital: 0,
+  currentAccount: 0,
+  dividends: null,
+  dividendsProgressive: false,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
@@ -1233,6 +1239,9 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
   const [h, setH] = useState(household)
   const set = (patch: Partial<Household>) => setH({ ...h, ...patch })
   const eurl = h.selfEmployedIncome === null
+  const sasu = eurl && h.legalForm === 'SASU'
+  const ir = eurl && h.taxRegime === 'IR'
+  const company = sasu ? 'la SASU' : 'l’EURL'
   return (
     <Modal opened onClose={onClose} title={`Entreprise (exercice ${h.year})`}>
       <Stack>
@@ -1242,13 +1251,62 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
           </Text>
           <SegmentedControl
             fullWidth
-            value={h.selfEmployedIncome === null ? 'eurl' : 'ei'}
-            onChange={(v) => set({ selfEmployedIncome: v === 'eurl' ? null : (h.selfEmployedIncome ?? 0) })}
+            value={h.selfEmployedIncome !== null ? 'ei' : sasu ? 'sasu' : 'eurl'}
+            onChange={(v) =>
+              set(
+                v === 'ei'
+                  ? { selfEmployedIncome: h.selfEmployedIncome ?? 0 }
+                  : { selfEmployedIncome: null, legalForm: v === 'sasu' ? 'SASU' : 'EURL' },
+              )
+            }
             data={[
-              { value: 'eurl', label: 'EURL à l’IS' },
+              { value: 'eurl', label: 'EURL' },
+              { value: 'sasu', label: 'SASU' },
               { value: 'ei', label: 'Entreprise individuelle' },
             ]}
           />
+          {eurl && (
+            <SegmentedControl
+              fullWidth
+              mt="xs"
+              value={ir ? 'IR' : 'IS'}
+              onChange={(v) => set({ taxRegime: v === 'IR' ? 'IR' : 'IS' })}
+              data={[
+                { value: 'IS', label: 'Impôt sur les sociétés (IS)' },
+                { value: 'IR', label: 'Impôt sur le revenu (IR)' },
+              ]}
+            />
+          )}
+          {sasu && (
+            <Notes mt={4}>
+              <Note term="Président assimilé salarié">
+                cotisations bien plus lourdes sur la rémunération (environ 75 à 80 % du net) : saisis le taux de
+                cotisations {h.year} en conséquence.
+              </Note>
+              {!ir && <Note term="Dividendes">jamais de cotisations, seulement les prélèvements sociaux et l’impôt.</Note>}
+              <Note term="PER pro">pas de déduction du 154 bis, réservée au gérant non salarié.</Note>
+            </Notes>
+          )}
+          {ir && (
+            <Notes mt={4}>
+              {sasu ? (
+                <>
+                  <Note term="SASU à l’IR">
+                    option de 5 exercices au plus. Ta rémunération reste un salaire (abattement de 10 %) ; le reste du
+                    bénéfice est imposé chez toi au barème, même laissé dans la société, avec 18,6 % de prélèvements
+                    sociaux (position de l’administration, contestée) et sans cotisations.
+                  </Note>
+                  <Note term="Ensuite">ce bénéfice, déjà imposé, sort de la société sans autre coût.</Note>
+                </>
+              ) : (
+                <Note term="EURL à l’IR">
+                  tout le bénéfice est imposé chez toi en BIC ou BNC, sans abattement de 10 %, prélevé ou non, et les
+                  cotisations TNS portent dessus. Ni IS, ni bénéfice laissé, ni dividendes : ce que tu prélèves ne
+                  coûte rien de plus.
+                </Note>
+              )}
+            </Notes>
+          )}
         </div>
         {h.selfEmployedIncome !== null && (
           <Amount
@@ -1265,20 +1323,22 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
         )}
         {eurl && (
           <>
+            {!sasu && (
+              <Amount
+                label="PER pro payé par l’EURL"
+                description={
+                  <Notes inline>
+                    <Note>Contrat au nom de la société, cotisations comptabilisées par l’expert-comptable.</Note>
+                    <Note term="Effet">prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF.</Note>
+                    <Note term="Plafond">propre, calculé sur ta rémunération ; ton PER perso reste dans le foyer.</Note>
+                  </Notes>
+                }
+                value={h.perCompany}
+                onChange={(perCompany) => set({ perCompany })}
+              />
+            )}
             <Amount
-              label="PER pro payé par l’EURL"
-              description={
-                <Notes inline>
-                  <Note>Contrat au nom de la société, cotisations comptabilisées par l’expert-comptable.</Note>
-                  <Note term="Effet">prises sur ta rémunération de gérant et déduites de tes revenus professionnels (article 154 bis), donc aussi des ressources CAF.</Note>
-                  <Note term="Plafond">propre, calculé sur ta rémunération ; ton PER perso reste dans le foyer.</Note>
-                </Notes>
-              }
-              value={h.perCompany}
-              onChange={(perCompany) => set({ perCompany })}
-            />
-            <Amount
-              label="Assurance vie payée par l’EURL"
+              label={`Assurance vie payée par ${company}`}
               description={
                 <Notes inline>
                   <Note>Versements de l’année sur une assurance vie à ton nom, payés par la société. À retirer des charges de la société : ce n’en est pas une.</Note>
@@ -1288,20 +1348,60 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
               value={h.companyLifeInsurance}
               onChange={(companyLifeInsurance) => set({ companyLifeInsurance })}
             />
-            <Amount
-              label="Bénéfice laissé dans l’EURL"
-              description={
-                <Notes inline>
-                  <Note>Part de la marge non versée en rémunération (bénéfice avant IS).</Note>
-                  <Note term="Coût">ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €).</Note>
-                  <Note term="0">toute la marge est versée, IS nul.</Note>
+            {!(ir && !sasu) && (
+              <Amount
+                label={`Bénéfice laissé dans ${company}`}
+                description={
+                  ir ? (
+                    <Notes inline>
+                      <Note>Part de la marge non versée en rémunération.</Note>
+                      <Note term="Coût">pas de cotisations, mais l’impôt sur le revenu (barème) et 18,6 % de prélèvements sociaux, payés par le foyer ; l’argent reste dans la société.</Note>
+                    </Notes>
+                  ) : (
+                    <Notes inline>
+                      <Note>Part de la marge non versée en rémunération (bénéfice avant IS).</Note>
+                      <Note term="Coût">ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €).</Note>
+                      <Note term="0">toute la marge est versée, IS nul.</Note>
+                    </Notes>
+                  )
+                }
+                value={h.retainedProfit}
+                onChange={(retainedProfit) => set({ retainedProfit })}
+              />
+            )}
+            {!sasu && !ir && (
+              <div>
+                <SimpleGrid cols={2}>
+                  <Amount
+                    label="Capital social et primes d’émission"
+                    value={h.shareCapital ?? 0}
+                    onChange={(shareCapital) => set({ shareCapital })}
+                  />
+                  <Amount
+                    label="Compte courant d’associé, moyen sur l’année"
+                    value={h.currentAccount ?? 0}
+                    onChange={(currentAccount) => set({ currentAccount })}
+                  />
+                </SimpleGrid>
+                <Notes mt={4}>
+                  <Note term="Dividendes">
+                    jusqu’à 10 % de leur somme ({euros(0.1 * ((h.shareCapital ?? 0) + (h.currentAccount ?? 0)))}), ils ne
+                    paient que les prélèvements sociaux ; au-delà, des cotisations TNS, sans droits.
+                  </Note>
+                  <Note term="Compte courant">l’argent que tu as laissé ou apporté à la société, remboursable à tout moment.</Note>
                 </Notes>
-              }
-              value={h.retainedProfit}
-              onChange={(retainedProfit) => set({ retainedProfit })}
-            />
+              </div>
+            )}
+            {!ir && (
+              <Switch
+                label="Dividendes imposés au barème"
+                description="Abattement de 40 % et une part de la CSG déductible, au lieu de 12,8 %. L’option vaut pour tous les revenus du capital du foyer de l’année (intérêts, plus-values…). Les dividendes se saisissent mois par mois dans Charges et cotisations."
+                checked={h.dividendsProgressive ?? false}
+                onChange={(e) => set({ dividendsProgressive: e.currentTarget.checked })}
+              />
+            )}
             <Select
-              label="Compte de l’EURL ouvert"
+              label={`Compte de ${company} ouvert`}
               description="Première année : mois où le compte pro est devenu actif. Rien n’entre ni ne sort avant ; ce qui était payé plus tôt est encaissé ce mois-là."
               data={[
                 { value: '', label: 'Toute l’année' },
@@ -1312,7 +1412,7 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
               allowDeselect={false}
             />
             <Euros
-              label={h.accountOpenMonth ? 'Solde du compte à son ouverture' : 'Solde du compte de l’EURL au 1er janvier'}
+              label={h.accountOpenMonth ? 'Solde du compte à son ouverture' : `Solde du compte de ${company} au 1er janvier`}
               description={
                 <Notes inline>
                   <Note>Point de départ de la page Trésorerie (capital déposé, la première année).</Note>
@@ -1365,7 +1465,7 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
     <Card withBorder>
       <YearCardHeader
         title="Entreprise"
-        help="Statut de l’année, bénéfice laissé dans l’EURL et compte de la société (trésorerie). Enregistré avec le foyer de la même année : supprimer le foyer efface aussi ces valeurs."
+        help="Statut de l’année (EURL, SASU ou entreprise individuelle), bénéfice laissé dans la société, capital et dividendes, compte de la société (trésorerie). Enregistré avec le foyer de la même année : supprimer le foyer efface aussi ces valeurs."
         year={year}
         state={current && { own, from: current.row.year }}
         actions={<EditButton own={own} year={year} onClick={() => setEditing(true)} />}
@@ -1376,7 +1476,10 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
             [
               'Statut',
               h.selfEmployedIncome === null ? (
-                'EURL à l’IS (rémunération calculée d’après le calendrier)'
+                `${h.legalForm === 'SASU' ? 'SASU' : 'EURL'} à l’${h.taxRegime === 'IR' ? 'IR' : 'IS'} ` +
+                (h.taxRegime === 'IR' && h.legalForm !== 'SASU'
+                  ? '(bénéfice calculé d’après le calendrier)'
+                  : '(rémunération calculée d’après le calendrier)')
               ) : (
                 <>
                   Entreprise individuelle, bénéfice <b>{euros(h.selfEmployedIncome)}</b>
@@ -1385,9 +1488,26 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
             ],
             ...(h.selfEmployedIncome === null
               ? ([
-                  ['PER pro payé par l’EURL', euros(h.perCompany ?? 0)],
-                  ['Assurance vie payée par l’EURL', euros(h.companyLifeInsurance ?? 0)],
-                  ['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)],
+                  ...(h.legalForm === 'SASU' || h.taxRegime === 'IR'
+                    ? []
+                    : ([
+                        ['PER pro payé par l’EURL', euros(h.perCompany ?? 0)],
+                        [
+                          'Capital et compte courant',
+                          `${euros(h.shareCapital ?? 0)} + ${euros(h.currentAccount ?? 0)} : dividendes sans cotisations jusqu’à ${euros(0.1 * ((h.shareCapital ?? 0) + (h.currentAccount ?? 0)))}`,
+                        ],
+                      ] as [string, ReactNode][])),
+                  ['Assurance vie payée par la société', euros(h.companyLifeInsurance ?? 0)],
+                  ...(h.taxRegime === 'IR'
+                    ? ([
+                        ...(h.legalForm === 'SASU'
+                          ? ([['Bénéfice laissé dans la société', `${euros(h.retainedProfit ?? 0)}, imposé chez toi`]] as [string, ReactNode][])
+                          : []),
+                      ] as [string, ReactNode][])
+                    : ([
+                        ['Bénéfice laissé dans la société', euros(h.retainedProfit ?? 0)],
+                        ['Dividendes', h.dividendsProgressive ? 'imposés au barème' : 'prélèvement forfaitaire (12,8 %)'],
+                      ] as [string, ReactNode][])),
                   ...(h.accountOpenMonth
                     ? ([['Compte ouvert', `en ${MONTHS[h.accountOpenMonth - 1].toLowerCase()}`]] as [string, ReactNode][])
                     : []),

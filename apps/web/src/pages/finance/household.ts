@@ -8,7 +8,10 @@ export type HouseholdMonthly = {
   partner: number
   /** Allocations familiales, par mois (0 si non calculables). */
   allowances: number
-  /** Impôt sur le revenu de l'année (prélèvement à la source), par mois. */
+  /**
+   * Impôt sur le revenu de l'année (prélèvement à la source), par mois, hors acompte retenu sur
+   * les dividendes (déjà déduit du dividende versé).
+   */
   tax: number
   /** Autres revenus du foyer, impôt déduit : conjoint + allocations − impôt. */
   others: number
@@ -27,7 +30,7 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
   if (!h || !s.tax) return null
   const partner = monthly(s.partnerIncome)
   const allowances = monthly(s.allowances.available ? s.allowances.annual : 0)
-  const tax = monthly(s.tax.amount)
+  const tax = monthly(s.tax.amount - (s.dividends?.withheld ?? 0))
   const lifeInsurance = Math.round(h.scheduledSavings ?? 0)
   const per = monthly(h.perSelf + h.perPartner)
   return {
