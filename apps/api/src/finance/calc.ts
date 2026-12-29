@@ -210,6 +210,8 @@ export type CashMonth = {
   month: number;
   /** Factures encaissées dans le mois. */
   receipts: number;
+  /** Les mêmes, par mois de travail (année, mois), dans l'ordre. */
+  receiptsFrom: { year: number; month: number; amount: number }[];
   charges: number;
   /** Rémunération versée au gérant (hors PER payé par l'EURL). */
   pay: number;
@@ -392,6 +394,7 @@ export function cashFlow(o: {
       month: i + 1,
       active,
       receipts: 0,
+      receiptsFrom: [] as { year: number; month: number; amount: number }[],
       charges: 0,
       pay: pays.values[i],
       companyPer: pers.values[i],
@@ -420,7 +423,13 @@ export function cashFlow(o: {
     const cash = cashMonth(inv.year, inv.month, inv.paymentDays);
     const y = cash.year;
     // Payé avant l'ouverture du compte : encaissé à son ouverture.
-    if (y === o.year) months[Math.max(cash.month, start) - 1].receipts += inv.amount;
+    if (y === o.year) {
+      const m = months[Math.max(cash.month, start) - 1];
+      m.receipts += inv.amount;
+      const from = m.receiptsFrom.find((f) => f.year === inv.year && f.month === inv.month);
+      if (from) from.amount += inv.amount;
+      else m.receiptsFrom.push({ year: inv.year, month: inv.month, amount: inv.amount });
+    }
     else if (y > o.year && inv.year === o.year) receivables += inv.amount;
   }
   for (const c of o.charges) {

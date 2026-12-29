@@ -22,13 +22,11 @@ import {
   decimal,
   euros,
   percent,
-  useCashFlow,
   useFinanceSummary,
   type CafPoint,
   type CafStatus,
   type FinanceSummary,
 } from '../../finance.ts'
-import { useGoals } from './goals.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useYear } from './useYear.ts'
 
@@ -497,247 +495,6 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
   )
 }
 
-const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
-
-/** Le mois type : du chiffre d’affaires au revenu net du foyer, puis l’épargne libre. */
-function PlanCard({ s }: { s: FinanceSummary }) {
-  const [goals] = useGoals()
-  // Versements ajustés au seuil de trésorerie de la page Trésorerie (pas de découvert).
-  const floorOn = !s.selfEmployed
-  const { data: cash } = useCashFlow(s.year, floorOn)
-  const c = floorOn && cash?.available ? cash : null
-  // Mois écoulés figés (année en cours) : le mois type devient celui des mois restants, le
-  // reste de l'année moins ce qui est déjà passé.
-  const closed = c ? c.frozenMonth : (s.household?.frozen?.month ?? 0)
-  const restMode = closed > 0 && closed < 12
-  const upcoming = (m: { month: number }) => m.month > (restMode ? closed : 0)
-  const adjusted =
-    c && c.months.some((m) => upcoming(m) && m.active && Math.abs(m.pay - m.previousPay - c.basePay) >= 0.5)
-      ? c
-      : null
-  const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
-  const pay = s.selfEmployed || (!miss('CHARGES') && !miss('SOCIAL'))
-  const net = pay && !!s.household && !!s.tax
-  const h = s.household
-  // Le PER pro payé par l'EURL ne sort pas du foyer : seuls les versements personnels se déduisent.
-  const personal = h ? h.perSelf + h.perPartner : 0
-  // Montants du mois arrondis à l'euro, pour que chaque sous-total soit la somme des lignes
-  // affichées : les cotisations absorbent l'écart d'arrondi de la rémunération.
-  const r = (x: number) => Math.round(x / 12)
-  // PER perso des mois restants : le total moins les mois figés, réparti sur les autres.
-  const personalFrozen = restMode && h?.frozen ? h.frozen.perPersonal.reduce((t, x) => t + x, 0) : null
-  const mo = {
-    margin: r(s.margin),
-    retained: r(s.retained),
-    companyPer: restMode && c ? Math.round(c.basePer) : r(s.companyPer),
-    lifeInsurance: r(s.companyLifeInsurance),
-    pay: restMode && c ? Math.round(c.basePay) : r(s.remunerationPaid),
-    partner: r(s.partnerIncome),
-    tax: r(s.tax?.amount ?? 0),
-    allowances: r(s.allowances.available ? s.allowances.annual : 0),
-    personal:
-      personalFrozen === null ? r(personal) : Math.round(Math.max(0, personal - personalFrozen) / (12 - closed)),
-  }
-  // Mois restants : les cotisations de la Trésorerie, et ce qui reste de la marge est laissé
-  // dans l'EURL (rattrape ce qui a été versé en plus les mois écoulés).
-  if (restMode && c && !miss('CHARGES'))
-    mo.retained = mo.margin - Math.round(c.baseContributions) - mo.companyPer - mo.lifeInsurance - mo.pay
-  const contributions = s.selfEmployed || miss('CHARGES')
-    ? r(s.contributions)
-    : mo.margin - mo.retained - mo.companyPer - mo.lifeInsurance - mo.pay
-  const past = restMode && c ? c.months.filter((m) => !upcoming(m)) : []
-  const pastPay = past.reduce((t, m) => t + m.pay - m.previousPay, 0)
-  const pastPer = past.reduce((t, m) => t + m.companyPer, 0)
-  const left = mo.pay + mo.partner - mo.tax + mo.allowances - mo.personal
-  const toTreasury = (
-    <Anchor component={Link} to="/finances/tresorerie" size="xs">
-      Trésorerie
-    </Anchor>
-  )
-  const need = goals.needOn ? goals.need : 0
-  const toOptimization = (
-    <Anchor component={Link} to="/finances/optimisation" size="xs">
-      Optimisation
-    </Anchor>
-  )
-  return (
-    <Card withBorder>
-      <Title order={4} mb="xs">
-        {!restMode ? 'Chaque mois' : closed === 11 ? 'En décembre' : `Chaque mois, de ${MONTHS[closed].toLowerCase()} à décembre`}
-      </Title>
-      {restMode && (
-        <Text size="sm" c="dimmed" mb="xs">
-          {closed === 1 ? 'Janvier est écoulé' : `Janvier à ${MONTHS[closed - 1].toLowerCase()} sont écoulés`}
-          {c && (
-            <>
-              {' '}
-              : {euros(pastPay)} versés
-              {pastPer > 0.5 && <>, {euros(pastPer)} de PER pro</>}
-            </>
-          )}
-          . Ces mois sont figés ; les montants ci-dessous {closed === 11 ? 'portent' : 'répartissent'} ce qui reste de
-          l’année sur {closed === 11 ? 'le dernier mois' : `les ${12 - closed} mois restants`}, pour tenir le plan de l’année.
-        </Text>
-      )}
-      <Table>
-        <Table.Tbody>
-          {s.selfEmployed ? (
-            <Row
-              label="Bénéfice (entreprise individuelle)"
-              value={euros(mo.pay)}
-              strong
-              hint="Déclaré dans le foyer, sans abattement de 10 %"
-            />
-          ) : (
-            <>
-              <Row
-                label="Marge de l’EURL, lissée"
-                value={miss('CHARGES') ? NA : euros(mo.margin)}
-                strong
-                hint={
-                  miss('CHARGES')
-                    ? `Charges ${s.year} non saisies`
-                    : 'Chiffre d’affaires moins charges sur l’année, divisé par 12 : la même somme chaque mois, quel que soit le nombre de jours travaillés'
-                }
-              />
-              {(restMode ? mo.retained !== 0 : s.retained > 0) && (
-                <Row
-                  label="Laissé dans l’EURL"
-                  value={mo.retained < 0 ? `+ ${euros(-mo.retained)}` : `− ${euros(mo.retained)}`}
-                  hint={
-                    <>
-                      Réserve pour l’intercontrat, à ne pas prélever une année travaillée (ressources CAF)
-                      {s.corporateTax > 0 && (
-                        <>
-                          , et de quoi payer l’impôt sur les sociétés {s.year} ({euros(s.corporateTax)}) :
-                          acomptes trimestriels s’il y a lieu et solde le 15 mai {s.year + 1}, mois par mois
-                          dans {toTreasury}
-                        </>
-                      )}
-                    </>
-                  }
-                />
-              )}
-              <Row
-                label="Cotisations sociales"
-                value={pay ? `− ${euros(contributions)}` : NA}
-                hint={miss('SOCIAL') ? `Taux ${s.year} non saisi` : 'Prélevées par l’URSSAF'}
-              />
-              {s.companyPer > 0 && (
-                <Row
-                  label="PER pro payé par l’EURL"
-                  value={`− ${euros(mo.companyPer)}`}
-                  hint="Pris sur ta rémunération, bloqué jusqu’à la retraite"
-                />
-              )}
-              {s.companyLifeInsurance > 0 && (
-                <Row
-                  label="Assurance vie payée par l’EURL"
-                  value={`− ${euros(mo.lifeInsurance)}`}
-                  hint="Prise sur ta rémunération, versée à l’assureur : imposable et comptée pour la CAF"
-                />
-              )}
-              <Row
-                label="À te verser par l’EURL"
-                value={pay ? euros(mo.pay) : NA}
-                strong
-                hint={
-                  adjusted
-                    ? 'En moyenne : le montant de chaque mois est ajusté pour la trésorerie, ci-dessous'
-                    : 'Virement mensuel vers ton compte, avant impôt sur le revenu'
-                }
-              />
-              {adjusted && (
-                <Row
-                  label="Versements ajustés, mois par mois"
-                  value=""
-                  hint={
-                    <>
-                      {adjusted.months
-                        .filter((m) => upcoming(m) && m.active)
-                        .map((m) => `${SHORT_MONTHS[m.month - 1]} ${euros(m.pay - m.previousPay)}`)
-                        .join(' · ')}
-                      {adjusted.payDeferred > 0.5 && ` · ${euros(adjusted.payDeferred)} versés début ${s.year + 1}`}
-                      . Pour garder au moins {euros(adjusted.floor)} sur le compte de
-                      l’EURL : voir {toTreasury}.
-                    </>
-                  }
-                />
-              )}
-            </>
-          )}
-          <Row
-            label="Revenus du conjoint"
-            value={h ? `+ ${euros(mo.partner)}` : NA}
-            hint={h ? undefined : `Foyer ${s.year} non saisi`}
-          />
-          <Row
-            label={
-              <>
-                Impôt sur le revenu
-                {s.tax && provisional(s.tax.year, s.year)}
-              </>
-            }
-            value={net ? `− ${euros(mo.tax)}` : NA}
-            hint={net ? `Impôt sur les revenus ${s.year}, réparti sur 12 mois` : undefined}
-          />
-          <Row
-            label="Allocations familiales"
-            value={s.allowances.available ? `+ ${euros(mo.allowances)}` : NA}
-            hint={s.allowances.available ? undefined : ALLOWANCES_MISSING[s.allowances.reason](s.allowances.incomeYear)}
-          />
-          {personal > 0 && (
-            <Row
-              label="Versements PER perso"
-              value={`− ${euros(mo.personal)}`}
-              hint={
-              personalFrozen === null
-                ? `Depuis vos comptes : toi ${euros(h!.perSelf / 12)} · conjoint ${euros(h!.perPartner / 12)}, bloqués jusqu’à la retraite`
-                : `Depuis vos comptes : ${euros(personal)} sur l’année, dont ${euros(personalFrozen)} les mois écoulés ; bloqués jusqu’à la retraite`
-            }
-            />
-          )}
-          <Row
-            label={personal > 0 ? 'Revenu net du foyer, PER perso déduit' : 'Revenu net du foyer'}
-            value={net ? euros(left) : NA}
-            strong
-            hint="Ce qui reste au foyer chaque mois pour vivre et épargner"
-          />
-          {need > 0 ? (
-            <>
-              <Row label="Revenu nécessaire pour vivre" value={`− ${euros(need)}`} hint={<>Fixé dans {toOptimization}</>} />
-              <Row
-                label="Épargne libre à constituer"
-                value={net ? euros(Math.max(0, left - need)) : NA}
-                strong
-                hint={
-                  net && left < need ? (
-                    <Text span size="xs" c="orange">
-                      Il manque {euros(need - left)} par mois pour atteindre le revenu nécessaire
-                    </Text>
-                  ) : (
-                    'Assurance vie, livrets : disponible à tout moment'
-                  )
-                }
-              />
-            </>
-          ) : (
-            <Row
-              label="Épargne libre à constituer"
-              value="—"
-              hint={<>Fixe le revenu nécessaire pour vivre dans {toOptimization} pour la calculer</>}
-            />
-          )}
-        </Table.Tbody>
-      </Table>
-      <Text size="xs" c="dimmed" mt="xs">
-        D’après le foyer et l’entreprise {s.year} : pour changer le PER ou le bénéfice laissé dans l’EURL, applique un
-        scénario depuis {toOptimization}.
-      </Text>
-    </Card>
-  )
-}
-
 function MonthsCard({ s }: { s: FinanceSummary }) {
   const current = s.today.startsWith(String(s.year)) ? Number(s.today.slice(5, 7)) : null
   return (
@@ -776,15 +533,14 @@ function MonthsCard({ s }: { s: FinanceSummary }) {
   )
 }
 
-export type SummaryView = 'month' | 'year' | 'caf'
+export type SummaryView = 'year' | 'caf'
 
 const VIEW_TITLE: Record<SummaryView, string> = {
-  month: 'Synthèse mensuelle',
   year: 'Synthèse annuelle',
   caf: 'Plafond CAF',
 }
 
-/** Synthèse des finances de l'année choisie : le mois type, l'année détaillée ou le plafond CAF. */
+/** Synthèse des finances de l'année choisie : l'année détaillée ou le plafond CAF. */
 export function FinanceSummaryPage({ view }: { view: SummaryView }) {
   const [year] = useYear()
   const { data, isPending, isError, error } = useFinanceSummary(year)
@@ -809,7 +565,6 @@ export function FinanceSummaryPage({ view }: { view: SummaryView }) {
               {toParameters}
             </Alert>
           )}
-          {view === 'month' && <PlanCard s={data} />}
           {view === 'year' && (
             <>
               <SimpleGrid cols={{ base: 1, md: 2 }}>

@@ -948,6 +948,9 @@ export class FinanceService {
       months: c.months.map((m) => ({
         month: m.month,
         receipts: round2(m.receipts),
+        receiptsFrom: m.receiptsFrom
+          .map((f) => ({ ...f, amount: round2(f.amount) }))
+          .sort((a, b) => a.year - b.year || a.month - b.month),
         charges: round2(m.charges),
         pay: round2(m.pay),
         previousPay: round2(m.previousPay),

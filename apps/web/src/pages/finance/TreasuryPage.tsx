@@ -77,7 +77,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
   const lifeInsurance = c.months.some((m) => m.companyLifeInsurance > 0)
   const dividends = c.months.some((m) => m.dividends > 0)
   const sum = (
-    k: Exclude<keyof CashMonth, 'active' | 'payEntered' | 'frozen' | 'companyPerEntered' | 'companyLifeInsuranceEntered'>,
+    k: Exclude<keyof CashMonth, 'receiptsFrom' | 'active' | 'payEntered' | 'frozen' | 'companyPerEntered' | 'companyLifeInsuranceEntered'>,
   ) =>
     c.months.reduce((s, m) => s + m[k], 0)
   const { refreeze } = useFinanceMutations()
@@ -345,7 +345,9 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
                 m.active ? (
                   <Table.Tr key={m.month}>
                     <Table.Td>
-                      {MONTHS[m.month - 1]}
+                      <Anchor component={Link} to={`/finances?mois=${m.month}`} size="sm" c="inherit">
+                        {MONTHS[m.month - 1]}
+                      </Anchor>
                       {m.frozen && (
                         <Tooltip label="Mois écoulé, figé">
                           <IconLock size={12} style={{ marginLeft: 4, verticalAlign: 'middle', opacity: 0.5 }} />

@@ -73,18 +73,6 @@ Pour l'année choisie :
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
 | Revenu net | revenu du foyer − impôt + allocations familiales |
 
-La carte **Chaque mois**, en tête de la synthèse (le plafond CAF vient après les revenus), traduit le foyer de l'année en virements :
-
-| Ligne | Calcul |
-|---|---|
-| À te verser par l'EURL | rémunération nette ÷ 12 ; les cotisations, payées par l'EURL, sont en plus |
-| Versements PER | PER du foyer (toi, conjoint) ÷ 12 |
-| Revenu net du foyer, PER déduit | (revenu net − PER) ÷ 12 |
-| Épargne libre à constituer | ce revenu − revenu nécessaire pour vivre (fixé sur la page Optimisation) ; sans revenu nécessaire, non calculée |
-| Réserve laissée dans l'EURL | trésorerie après IS ÷ 12, si du bénéfice est laissé dans l'EURL |
-
-Pour changer ce plan, applique un scénario de la page Optimisation au foyer.
-
 Les **charges** se saisissent hors TVA récupérable (l'EURL facture la TVA et récupère celle de
 ses achats) : HT pour les factures avec TVA (Hiway, expert-comptable, matériel, logiciels),
 montant payé pour l'assurance RC Pro, la mutuelle et la prévoyance, qui n'ont pas de TVA.
@@ -137,6 +125,36 @@ réductions 500 €, **1 213 €**.
 
 Le simulateur Hiway 2026 n'applique pas la décote : pour 105 000 € de CA, il affiche 1 412 €
 d'impôt, l'application 581 € (1 412 − décote de 831 €).
+
+## Synthèse mensuelle
+
+Page **Synthèse mensuelle** (`/finances`) : les chiffres d'**un mois donné**, pas un mois moyen. Le
+mois se choisit en haut (flèches ou liste) et se garde dans l'adresse (`/finances?mois=3`) ; par
+défaut, le mois en cours pour l'année en cours, sinon janvier. Chaque mois de la Trésorerie mène à
+sa synthèse. Un badge dit si le mois est **écoulé**, **en cours** ou **prévu**.
+
+En tête : chiffre d'affaires du mois, compte de l'EURL en fin de mois, ce qui est arrivé sur ton
+compte, ce qui va sur les livrets.
+
+- **Travail du mois** : jours travaillés, chiffre d'affaires HT, date de facturation (le 1er du mois
+  suivant) et mois où il est encaissé, d'après le délai de paiement de la mission (ou l'année
+  suivante).
+- **Compte de l'EURL** : les montants du mois de la page Trésorerie, détaillés : solde
+  de départ, factures encaissées (par mois de travail payé), charges (une par une), rémunération
+  (lissée, réduite ou rattrapée pour la réserve, saisie ou figée ; part de N − 1), PER pro,
+  assurance vie, dividendes bruts, cotisations (prélèvement saisi ou lissées, régularisation de
+  N − 1), IS (acompte, solde de N − 1), solde de fin de mois face à la réserve de sécurité.
+- **Ton foyer** : rémunération et dividendes reçus ce mois-là, revenus du conjoint et allocations
+  (÷ 12), impôt sur le revenu (prélèvement à la source, ÷ 12, hors acompte retenu sur les
+  dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie et PER perso) et les
+  **dépenses du foyer** : l'estimé du [Budget](#budget) s'il est tenu (réel des relevés, prévu
+  ensuite), sinon le revenu nécessaire pour vivre d'Optimisation. Le reste va **sur les livrets**
+  (négatif : il y est pris), avec son cumul depuis janvier : le même que le « Reste du mois » du
+  Budget.
+
+Une personne invitée sans accès au Budget voit les dépenses d'après le revenu nécessaire pour vivre.
+Le plan de l'année (marge, bénéfice laissé dans l'EURL, cotisations) est dans la Synthèse
+annuelle ; pour le changer, applique un scénario de la page Optimisation au foyer.
 
 ## Plafond CAF
 
@@ -389,8 +407,8 @@ qui vient de se clore, et juste avant tout changement du foyer, des charges ou d
   cotisations l'emportent toujours sur le mois figé. L'assurance vie payée par l'EURL se saisit
   de même (elle n'a pas de mois figés) : un contrat commencé en cours d'année, avec 0 sur les
   mois d'avant, voit son montant annuel réparti sur les mois suivants.
-- **Synthèse mensuelle** : en cours d'année, elle montre les montants des mois restants et
-  rappelle ce qui a déjà été versé.
+- **Synthèse mensuelle** : un mois écoulé montre ses montants figés, un mois restant sa part du
+  reste de l'année.
 - **Trésorerie** : les mois figés portent un cadenas. « Recalculer les mois écoulés » les
   recalcule avec les données et le plan actuels (après une correction d'un mois passé), puis
   les refige.
@@ -632,7 +650,7 @@ versements (champ « PER toi ») sont alors :
   PASS, au moins 10 % du PASS ; au-delà, l'excédent reste imposable. Le plafond de l'avis
   ne vaut alors que pour le PER du conjoint, toujours personnel.
 
-Ils ne sortent pas du revenu net du foyer : la carte Chaque mois ne déduit que les
+Ils ne sortent pas du revenu du foyer : la Synthèse mensuelle ne déduit que les
 versements personnels, et la page Optimisation dose le PER jusqu'au plafond du 154 bis.
 
 **Assurance vie payée par l'EURL** : versements de l'année sur une assurance vie **à ton nom**

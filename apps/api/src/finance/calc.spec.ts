@@ -600,6 +600,9 @@ describe('trésorerie mois par mois', () => {
       ],
     });
     expect(c.months.slice(0, 4).map((m) => m.receipts)).toEqual([1_000, 2_000, 4_000, 4_000]);
+    // Chaque encaissement garde le mois du travail payé.
+    expect(c.months[1].receiptsFrom).toEqual([{ year: 2026, month: 12, amount: 2_000 }]);
+    expect(c.months[3].receiptsFrom).toEqual([{ year: 2027, month: 2, amount: 4_000 }]);
     expect(c.receivables).toBe(16_000);
     expect(c.closing).toBe(21_000);
   });

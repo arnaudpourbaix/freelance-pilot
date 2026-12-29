@@ -357,6 +357,8 @@ export const useFinanceSummary = (year: number) =>
 export type CashMonth = {
   month: number
   receipts: number
+  /** Les mêmes, par mois de travail payé. */
+  receiptsFrom: { year: number; month: number; amount: number }[]
   charges: number
   pay: number
   /** Part de pay qui solde la rémunération de l'année précédente. */
