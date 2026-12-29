@@ -21,17 +21,14 @@ import {
   MONTHS,
   decimal,
   euros,
-  useBudget,
   useCashFlow,
   useFinanceSummary,
-  type Budget,
   type CashFlow,
   type FinanceSummary,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
-import { useActing } from '../../sharing.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
-import { useGoals } from './goals.ts'
+import { EXPENSE_HINT, useExpenses, type Expense } from './expenses.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { chargeMonths } from './pro.ts'
 import { useYear } from './useYear.ts'
@@ -112,38 +109,6 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 /** Mois de travail : « janvier », ou « décembre 2025 » s'il est d'une autre année. */
 const workMonth = (f: { year: number; month: number }, year: number) =>
   f.year === year ? lower(f.month) : `${lower(f.month)} ${f.year}`
-
-// ---------------------------------------------------------------- Dépenses du foyer
-
-type Expense = {
-  amount: number
-  /** D'où vient le montant : relevés, budget prévu, ou revenu nécessaire d'Optimisation. */
-  source: 'actual' | 'current' | 'planned' | 'need'
-  planned?: number
-  actual?: number
-}
-
-/**
- * Dépenses du foyer d'un mois : l'estimé du Budget s'il est tenu (réel des relevés, prévu
- * ensuite), sinon le revenu nécessaire pour vivre ; null sans l'un ni l'autre.
- */
-function expenseOf(budget: Budget | null, need: number, year: number, month: number): Expense | null {
-  const t = budget?.totals[month - 1]
-  const kept = budget && (budget.lines.length > 0 || budget.lastDay !== null)
-  if (!t || !kept) return need > 0 ? { amount: need, source: 'need' } : null
-  const last = budget.lastDay ? Number(budget.lastDay.slice(0, 4)) * 12 + Number(budget.lastDay.slice(5, 7)) : null
-  const at = year * 12 + month
-  const source = last === null || at > last ? 'planned' : at < last ? 'actual' : 'current'
-  return { amount: t.estimated, source, planned: t.planned, actual: t.actual }
-}
-
-const EXPENSE_HINT: Record<Expense['source'], (e: Expense) => ReactNode> = {
-  actual: () => 'Réel, d’après les relevés du compte du foyer',
-  current: (e) =>
-    `Mois en cours dans les relevés : le plus grand du réel (${euros(e.actual ?? 0)}) et du prévu (${euros(e.planned ?? 0)})`,
-  planned: () => 'Prévu au budget',
-  need: () => 'Revenu nécessaire pour vivre, fixé dans Optimisation (pas de budget tenu)',
-}
 
 // ---------------------------------------------------------------- Cartes
 
@@ -446,12 +411,9 @@ export function MonthSummaryPage() {
   const month = Number.isInteger(asked) && asked >= 1 && asked <= 12 ? asked : year === currentYear ? currentMonth : 1
   const go = (m: number) => setParams({ mois: String(m) }, { replace: true })
 
-  const acting = useActing()
-  const budgetShown = !acting || !!acting.access.budget || !!acting.access.operations
   const summary = useFinanceSummary(year)
   const cash = useCashFlow(year)
-  const budget = useBudget(year)
-  const [goals] = useGoals()
+  const { expenses, need, budgetShown } = useExpenses(year)
 
   const status =
     year < currentYear || (year === currentYear && month < currentMonth)
@@ -502,9 +464,6 @@ export function MonthSummaryPage() {
   const s = summary.data
   const c = cash.data?.available ? cash.data : null
   const hm = householdMonthly(s)
-  const need = goals.need
-  const b = budgetShown && budget.data ? budget.data : null
-  const expenses = MONTHS.map((_, i) => expenseOf(b, need, year, i + 1))
   const m = c?.months[month - 1]
   const x = hm ? householdMonth(c, hm, expenses[month - 1], month) : null
 
@@ -551,7 +510,7 @@ export function MonthSummaryPage() {
         </Note>
         <Note term="Revenus du conjoint, allocations, impôt">montants de l’année répartis sur 12 mois.</Note>
         <Note term="Pour les livrets">
-          rentrées − épargne programmée − dépenses ; avec un budget tenu, le même reste que le{' '}
+          rentrées − épargne programmée − dépenses ; le même reste que la Trésorerie et, avec un budget tenu, que le{' '}
           {link('/finances/budget', 'Budget')}.
         </Note>
         <Note>

@@ -795,10 +795,11 @@ export type BudgetLineInput = Pick<BudgetLine, 'label' | 'category' | 'rhythm' |
 }
 export type OneOffInput = { label: string; category: string; month: number; amount: number; paid: boolean }
 
-export const useBudget = (year: number) =>
+export const useBudget = (year: number, enabled = true) =>
   useQuery({
     queryKey: [...KEY, 'budget', year],
     queryFn: () => api.get<Budget>(`/finance/budget?year=${year}`),
+    enabled,
   })
 
 /** Modifications du budget : la réponse remplace le budget de l'année, puis tout est rafraîchi. */

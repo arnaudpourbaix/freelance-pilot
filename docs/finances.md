@@ -152,6 +152,9 @@ compte, ce qui va sur les livrets.
   (négatif : il y est pris), avec son cumul depuis janvier : le même que le « Reste du mois » du
   Budget.
 
+Le tableau **Côté foyer** de la Trésorerie compte les mêmes dépenses, mois par mois : Synthèse
+mensuelle, Trésorerie et Budget donnent le même reste pour les livrets.
+
 Une personne invitée sans accès au Budget voit les dépenses d'après le revenu nécessaire pour vivre.
 Le plan de l'année (marge, bénéfice laissé dans l'EURL, cotisations) est dans la Synthèse
 annuelle ; pour le changer, applique un scénario de la page Optimisation au foyer.

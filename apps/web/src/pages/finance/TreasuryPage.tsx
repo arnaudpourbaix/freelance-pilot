@@ -26,7 +26,7 @@ import {
   type CashMonth,
 } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
-import { useGoals } from './goals.ts'
+import { useExpenses } from './expenses.ts'
 import { householdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
 import { useActing } from '../../sharing.ts'
@@ -450,11 +450,12 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
 
 /**
  * Côté foyer, mois par mois : la rémunération réellement versée ce mois-là, plus les autres
- * revenus du foyer (lissés), moins le train de vie et l'épargne programmée ; le reste va
- * sur les livrets, ou y est pris. Pas de solde : seulement ce que l'année ajoute ou retire.
+ * revenus du foyer (lissés), moins l'épargne programmée et les dépenses (Budget s'il est tenu,
+ * sinon revenu nécessaire pour vivre) ; le reste va sur les livrets, ou y est pris. Pas de
+ * solde : seulement ce que l'année ajoute ou retire.
  */
 function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) {
-  const [goals] = useGoals()
+  const { expenses, kept, budgetShown } = useExpenses(c.year)
   const { data: s } = useFinanceSummary(c.year)
   if (!s) return null
   const toOptimization = (
@@ -463,20 +464,26 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
     </Anchor>
   )
   const hm = householdMonthly(s)
-  const need = goals.need
   const missing = !hm ? 'Saisis le foyer de l’année dans les paramètres pour le calculer.' : null
   const header = (
     <Title order={4} mb="xs">
       Côté foyer : épargne du mois
     </Title>
   )
-  if (missing || need <= 0)
+  if (missing || expenses.some((e) => e === null))
     return (
       <Card withBorder>
         {header}
         <Text size="sm" c="dimmed">
           {missing ?? (
-            <>Fixe le revenu nécessaire pour vivre dans {toOptimization} pour voir ce que chaque mois laisse à épargner.</>
+            <>
+              Tiens le{' '}
+              <Anchor component={Link} to="/finances/budget" size="xs">
+                Budget
+              </Anchor>{' '}
+              ou fixe le revenu nécessaire pour vivre dans {toOptimization} pour voir ce que chaque mois laisse à
+              épargner.
+            </>
           )}
         </Text>
       </Card>
@@ -484,12 +491,16 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
   // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
   const { others, scheduled, lifeInsurance, per } = hm!
   const dividends = c.months.some((m) => m.dividendsReceived > 0)
-  const rows = c.months.reduce<{ month: number; pay: number; savings: number; cum: number }[]>((acc, m) => {
-    // Rémunération et dividendes arrivés sur ton compte ce mois-là.
-    const pay = Math.round(m.pay + m.dividendsReceived)
-    const savings = pay + others - need - scheduled
-    return [...acc, { month: m.month, pay, savings, cum: (acc.at(-1)?.cum ?? 0) + savings }]
-  }, [])
+  const rows = c.months.reduce<{ month: number; pay: number; spent: number; savings: number; cum: number }[]>(
+    (acc, m) => {
+      // Rémunération et dividendes arrivés sur ton compte ce mois-là.
+      const pay = Math.round(m.pay + m.dividendsReceived)
+      const spent = expenses[m.month - 1]!.amount
+      const savings = pay + others - spent - scheduled
+      return [...acc, { month: m.month, pay, spent, savings, cum: (acc.at(-1)?.cum ?? 0) + savings }]
+    },
+    [],
+  )
   const cum = rows[11].cum
   const lowest = rows.reduce((a, b) => (b.cum < a.cum ? b : a))
   const total = (f: (x: (typeof rows)[number]) => number) => rows.reduce((t, x) => t + f(x), 0)
@@ -515,7 +526,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               <Table.Th>Mois</Table.Th>
               <Table.Th ta="right">{dividends ? 'Rémunération et dividendes' : 'Rémunération versée'}</Table.Th>
               <Table.Th ta="right">Autres revenus, impôt déduit</Table.Th>
-              <Table.Th ta="right">Train de vie</Table.Th>
+              <Table.Th ta="right">{kept ? 'Dépenses' : 'Train de vie'}</Table.Th>
               <Table.Th ta="right">Épargne programmée</Table.Th>
               <Table.Th ta="right">Livrets, du mois</Table.Th>
               <Table.Th ta="right">Livrets, depuis janvier</Table.Th>
@@ -529,7 +540,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
                 <Table.Td ta="right">
                   <Signed value={others} />
                 </Table.Td>
-                <Table.Td ta="right">{out(need)}</Table.Td>
+                <Table.Td ta="right">{out(x.spent)}</Table.Td>
                 <Table.Td ta="right">{out(scheduled)}</Table.Td>
                 <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                   {x.savings > 0.5 ? `+ ${euros(x.savings)}` : <Signed value={x.savings} />}
@@ -547,7 +558,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               <Table.Td ta="right">
                 <Signed value={others * 12} strong />
               </Table.Td>
-              <Table.Td ta="right">{out(need * 12)}</Table.Td>
+              <Table.Td ta="right">{out(total((x) => x.spent))}</Table.Td>
               <Table.Td ta="right">{out(scheduled * 12)}</Table.Td>
               <Table.Td ta="right">
                 <Signed value={cum} strong />
@@ -568,7 +579,20 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           salaire net imposable du conjoint et allocations familiales, moins l’impôt sur le revenu {c.year}{' '}
           (prélèvement à la source), répartis sur 12 mois.
         </Note>
-        <Note term="Train de vie">le revenu nécessaire pour vivre de la page {toOptimization}.</Note>
+        {kept ? (
+          <Note term="Dépenses">
+            celles du{' '}
+            <Anchor component={Link} to="/finances/budget" size="xs">
+              Budget
+            </Anchor>
+            : le réel des relevés, puis le prévu (mois en cours : le plus grand des deux).
+          </Note>
+        ) : (
+          <Note term="Train de vie">
+            le revenu nécessaire pour vivre de la page {toOptimization}
+            {budgetShown ? ', faute de budget tenu' : ''}.
+          </Note>
+        )}
         <Note term="Épargne programmée">
           assurances vie ({euros(lifeInsurance)} par mois) et PER perso ({euros(per)} par mois), saisis avec le
           foyer.
