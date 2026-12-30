@@ -77,7 +77,7 @@ export class BudgetService {
       this.prisma.bankTransaction.count({
         where: { userId, account: 'PERSO', category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
       }),
-      this.prisma.exceptionalCategory.findMany({ where: { userId }, select: { category: true } }),
+      this.prisma.householdCategory.findMany({ where: { userId, exceptional: true }, select: { category: true } }),
     ]);
     const exceptional = exceptionalRows.map((r) => r.category);
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {

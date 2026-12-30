@@ -41,8 +41,11 @@ export function useCategories(year: number) {
   const budget = useBudget(year)
   const rules = useCategoryRules()
   // Catégories de départ renommées dans les Paramètres : proposées sous leur nouveau nom.
-  const renames = useCategoryList().data?.renames ?? {}
-  const used = [...(budget.data?.categories ?? []), ...(rules.data ?? []).map((r) => r.category)]
+  const categoryList = useCategoryList().data
+  const renames = categoryList?.renames ?? {}
+  // Catégories utilisées, et celles créées dans les Paramètres même sans usage.
+  const list = categoryList?.categories.filter((c) => !c.fixed).map((c) => c.name) ?? []
+  const used = [...(budget.data?.categories ?? []), ...(rules.data ?? []).map((r) => r.category), ...list]
   const defaults = CATEGORIES.map((c) => renames[c] ?? c)
   return [...new Set([...defaults, ...used].filter((c) => c !== OUTSIDE)), OUTSIDE]
 }

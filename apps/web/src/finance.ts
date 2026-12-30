@@ -932,6 +932,26 @@ export function useRenameCategory() {
   })
 }
 
+/** Crée une catégorie du foyer, sans usage pour l'instant ; supprime une catégorie inutilisée. */
+export function useCategoryMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => {
+    void qc.invalidateQueries({ queryKey: BANK })
+    void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+  }
+  return {
+    create: useMutation({
+      mutationFn: (body: { name: string; exceptional: boolean }) =>
+        api.post<{ category: string; exceptional: boolean }>('/finance/bank/categories', body),
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: (name: string) => api.delete(`/finance/bank/categories?name=${encodeURIComponent(name)}`),
+      onSuccess,
+    }),
+  }
+}
+
 /** Marque une catégorie du foyer exceptionnelle (financée par l'épargne), ou la démarque. */
 export function useSetExceptional() {
   const qc = useQueryClient()

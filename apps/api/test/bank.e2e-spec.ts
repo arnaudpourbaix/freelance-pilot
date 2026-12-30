@@ -261,6 +261,31 @@ describe('Opérations du compte (e2e)', () => {
     await mark('Courses', false).expect(200);
   });
 
+  it('crée une catégorie sans usage, la renomme et la supprime', async () => {
+    const list = async () => (await http().get('/finance/bank/categories').expect(200)).body as Categories;
+    const create = (name: string, exceptional?: boolean) =>
+      http().post('/finance/bank/categories').send({ name, exceptional });
+    const remove = (name: string) => http().delete(`/finance/bank/categories?name=${encodeURIComponent(name)}`);
+    await create('Hors budget').expect(400);
+    await create('Courses').expect(409);
+    await create('  Voyages   lointains ', true).expect(201);
+    expect((await list()).categories.find((c) => c.name === 'Voyages lointains')).toMatchObject({
+      transactions: 0,
+      lines: 0,
+      exceptional: true,
+    });
+    await create('Voyages lointains').expect(409);
+    // Sans usage, elle se renomme (et garde sa marque), puis se supprime.
+    await http().post('/finance/bank/categories/rename').send({ from: 'Voyages lointains', to: 'Vacances' }).expect(200);
+    const b = (await http().get('/finance/budget?year=2026').expect(200)).body as { exceptional: string[] };
+    expect(b.exceptional).toEqual(['Vacances']);
+    await remove('Courses').expect(409);
+    await remove('Vacances').expect(204);
+    await remove('Vacances').expect(404);
+    expect((await list()).categories.map((c) => c.name)).not.toContain('Vacances');
+    expect((await other().get('/finance/bank/categories').expect(200)).body.categories).toEqual([]);
+  });
+
   it('isole les opérations de chaque utilisateur', async () => {
     const [mine] = await december();
     expect((await month(2026, 12, other)).transactions).toEqual([]);

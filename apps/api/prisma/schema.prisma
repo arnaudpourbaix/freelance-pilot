@@ -76,7 +76,7 @@ model User {
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
   categoryRenames   CategoryRename[]
-  exceptionalCategories ExceptionalCategory[]
+  householdCategories HouseholdCategory[]
   sharesGiven       Share[]
   financeGoals      FinanceGoals?
 }
@@ -751,11 +751,14 @@ model CategoryRename {
   @@unique([userId, from])
 }
 
-/// Catégorie du foyer exceptionnelle (Paramètres) : ses dépenses (vacances, gros achats) sont
-/// financées par l'épargne, pas par le revenu nécessaire pour vivre. Elle suit les renommages.
-model ExceptionalCategory {
+/// Catégorie du foyer créée ou marquée dans les Paramètres : elle existe même sans usage
+/// (opération, règle, ligne du budget). Elle suit les renommages.
+model HouseholdCategory {
   id       Int    @id @default(autoincrement())
   category String
+  /// Exceptionnelle : ses dépenses (vacances, gros achats) sont financées par l'épargne, pas
+  /// par le revenu nécessaire pour vivre.
+  exceptional Boolean @default(false)
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

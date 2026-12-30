@@ -517,6 +517,10 @@ relevé, qui donnent le réel du budget.
 - **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
   épargne, virements entre comptes) ; ne compte pas dans le budget.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
+- **Créer une catégorie** : onglet **Catégories** des Paramètres, bouton « Nouvelle catégorie »
+  (exceptionnelle ou non). Elle existe sans usage et est proposée partout où l'on choisit une
+  catégorie. Une catégorie sans opération, règle ni ligne du budget se supprime (corbeille) ;
+  utilisée, on la renomme vers une autre pour la fusionner.
 - **Renommer une catégorie** : onglet **Catégories** des Paramètres (toutes
   années, avec ce qui utilise chacune). Le nouveau nom remplace l'ancien partout à la fois :
   opérations, règles des commerces, lignes du budget de toutes les années. Vers un nom qui

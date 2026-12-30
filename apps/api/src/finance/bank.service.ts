@@ -1,10 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OUTSIDE, defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
-import { cents } from './budget.js';
+import { TO_CLASSIFY, cents } from './budget.js';
 import { FinanceService } from './finance.service.js';
 
 /** Qui a classé une opération. */
@@ -183,7 +183,7 @@ export class BankService {
    * lignes du budget), et les renommages, que les catégories proposées appliquent aussi.
    */
   async categories(userId: number) {
-    const [txs, rules, lines, renames, exceptional] = await Promise.all([
+    const [txs, rules, lines, renames, created] = await Promise.all([
       this.prisma.bankTransaction.groupBy({
         by: ['category'],
         where: { userId, account: 'PERSO', category: { not: null } },
@@ -192,8 +192,9 @@ export class BankService {
       this.prisma.categoryRule.groupBy({ by: ['category'], where: { userId, account: 'PERSO' }, _count: { _all: true } }),
       this.prisma.budgetLine.groupBy({ by: ['category'], where: { userId }, _count: { _all: true } }),
       this.renames(userId),
-      this.exceptional(userId),
+      this.prisma.householdCategory.findMany({ where: { userId } }),
     ]);
+    const exceptional = created.filter((c) => c.exceptional).map((c) => c.category);
     const use = new Map<string, { transactions: number; rules: number; lines: number }>();
     const of = (name: string) => {
       if (!use.has(name)) use.set(name, { transactions: 0, rules: 0, lines: 0 });
@@ -202,8 +203,8 @@ export class BankService {
     for (const t of txs) of(t.category!).transactions = t._count._all;
     for (const r of rules) of(r.category).rules = r._count._all;
     for (const l of lines) of(l.category).lines = l._count._all;
-    // Une catégorie marquée reste listée sans usage, pour pouvoir la démarquer.
-    for (const c of exceptional) of(c);
+    // Une catégorie créée ou marquée reste listée sans usage.
+    for (const c of created) of(c.category);
     return {
       categories: [...use]
         .map(([name, u]) => ({
@@ -217,24 +218,48 @@ export class BankService {
     };
   }
 
-  /** Catégories du foyer exceptionnelles : financées par l'épargne, hors du nécessaire pour vivre. */
-  async exceptional(userId: number): Promise<string[]> {
-    const rows = await this.prisma.exceptionalCategory.findMany({ where: { userId }, orderBy: { category: 'asc' } });
-    return rows.map((r) => r.category);
-  }
-
   /** Marque une catégorie du foyer exceptionnelle, ou la démarque. */
   async setExceptional(userId: number, category: string, exceptional: boolean) {
     if (FIXED_CATEGORIES.includes(category))
       throw new BadRequestException(`« ${category} » est traitée à part : elle ne se marque pas`);
-    if (exceptional)
-      await this.prisma.exceptionalCategory.upsert({
-        where: { userId_category: { userId, category } },
-        create: { userId, category },
-        update: {},
-      });
-    else await this.prisma.exceptionalCategory.deleteMany({ where: { userId, category } });
+    await this.prisma.householdCategory.upsert({
+      where: { userId_category: { userId, category } },
+      create: { userId, category, exceptional },
+      update: { exceptional },
+    });
     return { category, exceptional };
+  }
+
+  /** Usages d'une catégorie du foyer : opérations, règles, lignes du budget. */
+  private uses(userId: number, category: string) {
+    const p = this.prisma;
+    return Promise.all([
+      p.bankTransaction.count({ where: { userId, account: 'PERSO', category } }),
+      p.categoryRule.count({ where: { userId, account: 'PERSO', category } }),
+      p.budgetLine.count({ where: { userId, category } }),
+    ]);
+  }
+
+  /** Crée une catégorie du foyer, sans usage pour l'instant ; exceptionnelle si demandé. */
+  async createCategory(userId: number, category: string, exceptional: boolean) {
+    if (FIXED_CATEGORIES.includes(category) || category === TO_CLASSIFY)
+      throw new BadRequestException(`« ${category} » est traitée à part : choisis un autre nom`);
+    const [used, existing] = await Promise.all([
+      this.uses(userId, category),
+      this.prisma.householdCategory.count({ where: { userId, category } }),
+    ]);
+    if (existing > 0 || used.some((n) => n > 0)) throw new ConflictException(`« ${category} » existe déjà`);
+    await this.prisma.householdCategory.create({ data: { userId, category, exceptional } });
+    return { category, exceptional };
+  }
+
+  /** Supprime une catégorie du foyer inutilisée (créée ou marquée, sans opération, règle ni ligne). */
+  async removeCategory(userId: number, category: string) {
+    const used = await this.uses(userId, category);
+    if (used.some((n) => n > 0))
+      throw new ConflictException(`« ${category} » est utilisée : renomme-la vers une autre pour la fusionner`);
+    const { count } = await this.prisma.householdCategory.deleteMany({ where: { userId, category } });
+    if (count === 0) throw new NotFoundException('Catégorie introuvable');
   }
 
   /**
@@ -251,6 +276,8 @@ export class BankService {
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: from } }),
       p.categoryRule.count({ where: { userId, account: 'PERSO', category: from } }),
       p.budgetLine.count({ where: { userId, category: from } }),
+      // Créée dans les Paramètres, sans usage encore.
+      p.householdCategory.count({ where: { userId, category: from } }),
     ]);
     if (used.every((n) => n === 0)) throw new NotFoundException('Catégorie introuvable');
     // Fusion dans une catégorie existante : elle garde sa marque d'exceptionnelle ; un nouveau
@@ -259,7 +286,7 @@ export class BankService {
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: to } }),
       p.categoryRule.count({ where: { userId, account: 'PERSO', category: to } }),
       p.budgetLine.count({ where: { userId, category: to } }),
-      p.exceptionalCategory.count({ where: { userId, category: to } }),
+      p.householdCategory.count({ where: { userId, category: to } }),
     ]);
     const merge = target.some((n) => n > 0);
     // « from » n'existe que par un renommage (X → from) : ces renommages mènent maintenant à
@@ -281,8 +308,8 @@ export class BankService {
             update: { to },
           }),
       merge
-        ? p.exceptionalCategory.deleteMany({ where: { userId, category: from } })
-        : p.exceptionalCategory.updateMany({ where: { userId, category: from }, data: { category: to } }),
+        ? p.householdCategory.deleteMany({ where: { userId, category: from } })
+        : p.householdCategory.updateMany({ where: { userId, category: from }, data: { category: to } }),
     ]);
     return { transactions: transactions.count, rules: rules.count, lines: lines.count };
   }

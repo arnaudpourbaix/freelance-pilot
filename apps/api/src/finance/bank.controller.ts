@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -141,6 +142,18 @@ class CashBody {
   category!: string;
 }
 
+class CreateCategoryBody {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Le nom est vide' })
+  @MaxLength(40, { message: 'Catégorie trop longue (40 caractères au plus)' })
+  name!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  exceptional?: boolean;
+}
+
 class ExceptionalCategoryBody {
   @Trim()
   @IsString()
@@ -237,6 +250,20 @@ export class BankController {
   @HttpCode(200)
   renameCategory(@UserId() userId: number, @Body() body: RenameCategoryBody) {
     return this.bank.renameCategory(userId, body.from, body.to);
+  }
+
+  @Post('categories')
+  @HttpCode(201)
+  createCategory(@UserId() userId: number, @Body() body: CreateCategoryBody) {
+    return this.bank.createCategory(userId, body.name.replace(/\s+/g, ' '), body.exceptional ?? false);
+  }
+
+  /** Supprime une catégorie inutilisée ; son nom passe en paramètre (il peut contenir « / »). */
+  @Delete('categories')
+  @HttpCode(204)
+  removeCategory(@UserId() userId: number, @Query('name') name: string) {
+    if (!name?.trim()) throw new BadRequestException('Catégorie manquante');
+    return this.bank.removeCategory(userId, name.trim());
   }
 
   @Post('categories/exceptional')

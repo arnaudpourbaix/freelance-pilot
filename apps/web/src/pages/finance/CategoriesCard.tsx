@@ -4,6 +4,7 @@ import {
   Autocomplete,
   Button,
   Card,
+  Checkbox,
   Group,
   Loader,
   Modal,
@@ -11,13 +12,15 @@ import {
   Switch,
   Table,
   Text,
+  TextInput,
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import {
   useCategoryList,
+  useCategoryMutations,
   useRenameCategory,
   useSetExceptional,
   type CategoryUse,
@@ -44,9 +47,21 @@ export function CategoriesCard() {
   const { data, isPending, isError, error } = useCategoryList();
   const [renaming, setRenaming] = useState<CategoryUse | null>(null);
   const setExceptional = useSetExceptional();
+  const { remove } = useCategoryMutations();
+  const [creating, setCreating] = useState(false);
   return (
     <Card withBorder>
-      <Title order={4}>Catégories du budget</Title>
+      <Group justify="space-between" align="flex-start">
+        <Title order={4}>Catégories du budget</Title>
+        <Button
+          size="xs"
+          variant="light"
+          leftSection={<IconPlus size={14} />}
+          onClick={() => setCreating(true)}
+        >
+          Nouvelle catégorie
+        </Button>
+      </Group>
       <Text size="sm" c="dimmed" mt={4}>
         Toutes années. Renommer change les opérations, les règles des commerces
         et les lignes du budget ; les prochains relevés classent d’office sous
@@ -65,8 +80,8 @@ export function CategoriesCard() {
         </Alert>
       ) : data.categories.length === 0 ? (
         <Text size="sm" c="dimmed" mt="sm">
-          Aucune catégorie : elles apparaissent en classant des opérations ou en
-          remplissant le budget.
+          Aucune catégorie : crée-en une, ou elles apparaîtront en classant des
+          opérations ou en remplissant le budget.
         </Text>
       ) : (
         <Table mt="xs" verticalSpacing={4}>
@@ -79,6 +94,7 @@ export function CategoriesCard() {
                   Exceptionnelle
                 </Text>
               </Table.Th>
+              <Table.Th />
               <Table.Th />
             </Table.Tr>
           </Table.Thead>
@@ -134,11 +150,48 @@ export function CategoriesCard() {
                     </ActionIcon>
                   )}
                 </Table.Td>
+                <Table.Td w={40}>
+                  {!c.fixed && !c.transactions && !c.rules && !c.lines && (
+                    <ActionIcon
+                      variant="subtle"
+                      color="red"
+                      aria-label={`Supprimer ${c.name}`}
+                      loading={remove.isPending && remove.variables === c.name}
+                      onClick={() =>
+                        remove.mutate(c.name, {
+                          onSuccess: () =>
+                            notifications.show({
+                              message: `« ${c.name} » supprimée.`,
+                            }),
+                          onError: (err) =>
+                            notifications.show({
+                              color: "red",
+                              message: err.message,
+                            }),
+                        })
+                      }
+                    >
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  )}
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
+      <Modal
+        opened={creating}
+        onClose={() => setCreating(false)}
+        title="Nouvelle catégorie"
+      >
+        {creating && data && (
+          <CreateForm
+            existing={data.categories.map((c) => c.name)}
+            onClose={() => setCreating(false)}
+          />
+        )}
+      </Modal>
       <Modal
         opened={renaming !== null}
         onClose={() => setRenaming(null)}
@@ -160,6 +213,79 @@ export function CategoriesCard() {
         )}
       </Modal>
     </Card>
+  );
+}
+
+/** Création d'une catégorie : proposée ensuite partout où l'on classe ou budgète. */
+function CreateForm({
+  existing,
+  onClose,
+}: {
+  existing: string[];
+  onClose: () => void;
+}) {
+  const { create } = useCategoryMutations();
+  const [name, setName] = useState("");
+  const [exceptional, setExceptional] = useState(false);
+  const value = name.trim().replace(/\s+/g, " ");
+  const taken = existing.some(
+    (c) => c.localeCompare(value, "fr", { sensitivity: "base" }) === 0,
+  );
+  const reserved = ["Hors budget", "Inconnu", "À classer"].includes(value);
+  const valid = value !== "" && !taken && !reserved;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid) return;
+        create.mutate(
+          { name: value, exceptional },
+          {
+            onSuccess: () => {
+              notifications.show({ message: `« ${value} » créée.` });
+              onClose();
+            },
+            onError: (err) =>
+              notifications.show({ color: "red", message: err.message }),
+          },
+        );
+      }}
+    >
+      <Stack>
+        <TextInput
+          label="Nom"
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          maxLength={40}
+          data-autofocus
+          required
+          error={
+            taken
+              ? `« ${value} » existe déjà`
+              : reserved
+                ? `« ${value} » est traitée à part : choisis un autre nom`
+                : undefined
+          }
+        />
+        <Checkbox
+          label="Exceptionnelle : vacances, gros achats, payés par l’épargne"
+          checked={exceptional}
+          onChange={(e) => setExceptional(e.currentTarget.checked)}
+        />
+        <Text size="xs" c="dimmed">
+          Elle est ensuite proposée pour classer les opérations et dans le
+          budget. Sans usage, elle peut être supprimée.
+        </Text>
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" disabled={!valid} loading={create.isPending}>
+            Créer
+          </Button>
+        </Group>
+      </Stack>
+    </form>
   );
 }
 
