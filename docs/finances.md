@@ -160,6 +160,30 @@ Une personne invitée sans accès au Budget voit les dépenses d'après le reven
 Le plan de l'année (marge, bénéfice laissé dans l'EURL, cotisations) est dans la Synthèse
 annuelle ; pour le changer, applique un scénario de la page Optimisation au foyer.
 
+## Synthèse annuelle
+
+Page **Synthèse annuelle** (`/finances/annuelle`) : la vue d'ensemble de l'année, de l'entreprise
+jusqu'à l'épargne.
+
+En tête : chiffre d'affaires HT, revenu net du foyer (après impôt), dépenses du foyer (dont hors
+train de vie) et **épargne de l'année**, avec sa part dans ce qui revient au foyer.
+
+- **Ton foyer sur l'année** : la colonne « Ton foyer » de la Synthèse mensuelle sur les 12 mois.
+  Rémunération et dividendes reçus dans l'année (Trésorerie, reste de N − 1 compris), revenus du
+  conjoint, allocations, impôt sur le revenu ; rentrées du foyer ; épargne programmée ; dépenses du
+  train de vie et hors train de vie ; ce qui va **sur les livrets**, le même que le reste cumulé
+  fin décembre du Budget.
+- **Épargne de l'année** : livrets + assurances vie et PER perso (épargne programmée) + PER pro et
+  assurance vie payés par l'EURL. Sa part se calcule sur ce qui revient au foyer : rentrées, PER
+  pro et assurance vie de l'EURL. Le **bénéfice laissé dans la société** est affiché à part, non
+  compté : il reste dans l'EURL.
+- **Entreprise et impôt** : du chiffre d'affaires au revenu net du foyer (charges, marge,
+  cotisations, rémunération, dividendes, revenu imposable, impôt, allocations), et le chiffre
+  d'affaires par mois.
+
+Sans foyer ou barème de l'impôt de l'année, ou sans dépenses connues (ni budget tenu ni revenu
+nécessaire pour vivre), les montants du foyer et de l'épargne s'affichent « — ».
+
 ## Plafond CAF
 
 Les allocations familiales d'une année dépendent des **ressources de deux ans avant** : les

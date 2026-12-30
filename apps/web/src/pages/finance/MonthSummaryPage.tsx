@@ -29,7 +29,7 @@ import {
 import { today } from '../../format.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { EXPENSE_HINT, useExpenses, type Expense } from './expenses.ts'
-import { householdMonthly, type HouseholdMonthly } from './household.ts'
+import { householdMonth, householdMonthly, type HouseholdMonthly } from './household.ts'
 import { chargeMonths } from './pro.ts'
 import { useYear } from './useYear.ts'
 
@@ -283,17 +283,6 @@ function CompanyCard({ c, month }: { c: Cash; month: number }) {
       </Table>
     </Card>
   )
-}
-
-/** Rentrées du foyer d'un mois, et ce qui va sur les livrets une fois l'épargne et les dépenses payées. */
-function householdMonth(c: Cash | null, hm: HouseholdMonthly, expense: Expense | null, month: number) {
-  const m = c?.months[month - 1]
-  const pay = m ? Math.round(m.pay) : 0
-  const dividends = m ? Math.round(m.dividendsReceived) : 0
-  // Arrondi comme le Budget : rémunération et dividendes ensemble.
-  const income = (m ? Math.round(m.pay + m.dividendsReceived) : 0) + hm.others
-  const rest = expense ? income - hm.scheduled - expense.amount : null
-  return { pay, dividends, income, rest }
 }
 
 function HouseholdCard({

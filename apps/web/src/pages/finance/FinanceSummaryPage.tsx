@@ -22,12 +22,16 @@ import {
   decimal,
   euros,
   percent,
+  useCashFlow,
   useFinanceSummary,
   type CafPoint,
+  type CashFlow,
   type CafStatus,
   type FinanceSummary,
 } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
+import { useExpenses, type Expense } from './expenses.ts'
+import { householdMonth, householdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -533,6 +537,236 @@ function MonthsCard({ s }: { s: FinanceSummary }) {
   )
 }
 
+// ---------------------------------------------------------------- Vue d'ensemble
+
+type Cash = Extract<CashFlow, { available: true }>
+
+const add = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
+const plus = (v: number) => `+ ${euros(v)}`
+const minus = (v: number) => (v < -0.5 ? `+ ${euros(-v)}` : `− ${euros(v)}`)
+const signed = (v: number) => (v < -0.5 ? `− ${euros(-v)}` : euros(v))
+
+/** L'année côté foyer : rentrées, dépenses, épargne ; null sans foyer ni impôt saisis. */
+function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | null)[]) {
+  const hm = householdMonthly(s)
+  if (!hm) return null
+  const months = MONTHS.map((_, i) => householdMonth(c, hm, expenses[i], i + 1))
+  const known = expenses.every((e) => e !== null)
+  const livrets = known ? add(months.map((m) => m.rest!)) : null
+  const companyPer = c ? add(c.months.map((m) => m.companyPer)) : s.companyPer
+  const companyLifeInsurance = c ? add(c.months.map((m) => m.companyLifeInsurance)) : s.companyLifeInsurance
+  const lifeInsurance = hm.lifeInsurance * 12
+  const per = hm.per * 12
+  const income = add(months.map((m) => m.income))
+  const saved = livrets === null ? null : livrets + lifeInsurance + per + companyPer + companyLifeInsurance
+  return {
+    hm,
+    pay: add(months.map((m) => m.pay)),
+    dividends: add(months.map((m) => m.dividends)),
+    income,
+    expenses: known ? add(expenses.map((e) => e!.amount)) : null,
+    exceptional: known ? add(expenses.map((e) => e!.exceptional)) : 0,
+    fromNeed: expenses.some((e) => e?.source === 'need'),
+    livrets,
+    lifeInsurance,
+    per,
+    companyPer,
+    companyLifeInsurance,
+    saved,
+    // Part de l'épargne dans ce qui revient au foyer : rentrées et versements de l'EURL pour lui.
+    rate: saved === null ? null : saved / (income + companyPer + companyLifeInsurance),
+  }
+}
+
+type HouseholdYear = NonNullable<ReturnType<typeof householdYear>>
+
+function KeyFigure({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <Card withBorder padding="sm">
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text size="lg" fw={700}>
+        {value}
+      </Text>
+      {hint && (
+        <Text size="xs" c="dimmed">
+          {hint}
+        </Text>
+      )}
+    </Card>
+  )
+}
+
+function KeyFigures({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
+  const net = !s.missing.includes('CHARGES') && !s.missing.includes('SOCIAL') && !!s.household && !!s.tax
+  return (
+    <SimpleGrid cols={{ base: 2, md: 4 }}>
+      <KeyFigure
+        label="Chiffre d’affaires HT"
+        value={euros(s.revenue.total)}
+        hint={`${decimal(s.revenue.done.days + s.revenue.planned.days)} jours`}
+      />
+      <KeyFigure label="Revenu net du foyer" value={net ? euros(s.net) : '—'} hint="Après impôt, allocations comprises" />
+      <KeyFigure
+        label="Dépenses du foyer"
+        value={y?.expenses == null ? '—' : euros(y.expenses)}
+        hint={
+          y?.expenses == null
+            ? undefined
+            : y.exceptional > 0.5
+              ? `Dont ${euros(y.exceptional)} hors train de vie`
+              : y.fromNeed
+                ? 'D’après le revenu nécessaire pour vivre'
+                : undefined
+        }
+      />
+      <KeyFigure
+        label="Épargne de l’année"
+        value={y?.saved == null ? '—' : signed(y.saved)}
+        hint={y?.rate == null ? undefined : `${percent(Math.max(0, y.rate), 0)} de ce qui revient au foyer`}
+      />
+    </SimpleGrid>
+  )
+}
+
+const budgetLink = (
+  <Anchor component={Link} to="/finances/budget" size="xs">
+    Budget
+  </Anchor>
+)
+
+function HouseholdYearCard({ s, c, y }: { s: FinanceSummary; c: Cash | null; y: HouseholdYear | null }) {
+  const header = (
+    <Title order={4} mb="xs">
+      Ton foyer sur l’année
+    </Title>
+  )
+  if (!y)
+    return (
+      <Card withBorder>
+        {header}
+        <Text size="sm" c="dimmed">
+          Foyer ou barème de l’impôt {s.year} non saisi : à compléter dans les {toParameters}.
+        </Text>
+      </Card>
+    )
+  const { hm } = y
+  return (
+    <Card withBorder>
+      {header}
+      <Table>
+        <Table.Tbody>
+          <Row
+            label="Rémunération reçue"
+            value={c ? plus(y.pay) : '—'}
+            hint={
+              c
+                ? `Virements de l’EURL en ${s.year}${c.previousPay ? `, reste de ${s.year - 1} compris` : ''} (Trésorerie)`
+                : s.selfEmployed
+                  ? 'Entreprise individuelle : pas de virement mensuel suivi'
+                  : 'Trésorerie non calculable'
+            }
+          />
+          {y.dividends > 0 && (
+            <Row label="Dividendes reçus" value={plus(y.dividends)} hint="Prélèvements sociaux et acompte d’impôt retenus" />
+          )}
+          <Row label="Revenus du conjoint" value={plus(hm.partner * 12)} />
+          {hm.allowances > 0 && <Row label="Allocations familiales" value={plus(hm.allowances * 12)} />}
+          <Row label="Impôt sur le revenu" value={minus(hm.tax * 12)} hint="Prélèvement à la source" />
+          <Row label="Rentrées du foyer" value={euros(y.income)} strong />
+          {hm.scheduled > 0 && (
+            <Row
+              label="Épargne programmée"
+              value={minus(hm.scheduled * 12)}
+              hint={`Assurances vie ${euros(y.lifeInsurance)} · PER perso ${euros(y.per)}`}
+            />
+          )}
+          <Row
+            label={y.exceptional > 0.5 ? 'Dépenses du train de vie' : 'Dépenses du foyer'}
+            value={y.expenses === null ? '—' : minus(y.expenses - y.exceptional)}
+            hint={
+              y.expenses === null ? (
+                <>Tiens le {budgetLink} ou fixe le revenu nécessaire pour vivre dans Optimisation</>
+              ) : y.fromNeed ? (
+                'Revenu nécessaire pour vivre × 12 (pas de budget tenu)'
+              ) : (
+                <>Estimé du {budgetLink} : réel des relevés, prévu ensuite</>
+              )
+            }
+          />
+          {y.exceptional > 0.5 && (
+            <Row label="Dépenses hors train de vie" value={minus(y.exceptional)} hint="Payées par l’épargne" />
+          )}
+          <Row
+            label="Pour les livrets"
+            value={y.livrets === null ? '—' : signed(y.livrets)}
+            strong
+            hint={y.livrets !== null && y.livrets < -0.5 ? 'Pris sur les livrets sur l’année' : 'Le reste du Budget, sur 12 mois'}
+          />
+        </Table.Tbody>
+      </Table>
+    </Card>
+  )
+}
+
+function SavingsCard({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Épargne de l’année
+      </Title>
+      {!y ? (
+        <Text size="sm" c="dimmed">
+          Foyer ou barème de l’impôt {s.year} non saisi.
+        </Text>
+      ) : (
+        <Table>
+          <Table.Tbody>
+            <Row label="Livrets" value={y.livrets === null ? '—' : signed(y.livrets)} hint="Ce qui reste une fois tout payé" />
+            {y.lifeInsurance > 0 && <Row label="Assurances vie" value={euros(y.lifeInsurance)} hint="Épargne programmée du foyer" />}
+            {y.per > 0 && <Row label="PER perso" value={euros(y.per)} hint="Épargne programmée du foyer" />}
+            {y.companyPer > 0.5 && <Row label="PER pro" value={euros(y.companyPer)} hint="Payé par l’EURL, pris sur ta rémunération" />}
+            {y.companyLifeInsurance > 0.5 && (
+              <Row label="Assurance vie payée par l’EURL" value={euros(y.companyLifeInsurance)} hint="Prise sur ta rémunération" />
+            )}
+            <Row
+              label="Épargne de l’année"
+              value={y.saved === null ? '—' : signed(y.saved)}
+              strong
+              hint={
+                y.rate === null
+                  ? 'Dépenses inconnues : tiens le Budget ou fixe le revenu nécessaire pour vivre'
+                  : `${percent(Math.max(0, y.rate), 1)} de ce qui revient au foyer (rentrées, PER pro et assurance vie de l’EURL)`
+              }
+            />
+            {s.retained > 0.5 && (
+              <Row
+                label="Bénéfice laissé dans la société"
+                value={euros(s.retained)}
+                hint="À part : il reste dans l’EURL, il n’est pas à toi directement"
+              />
+            )}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Card>
+  )
+}
+
+function YearOverview({ s, c, expenses }: { s: FinanceSummary; c: Cash | null; expenses: (Expense | null)[] }) {
+  const y = householdYear(s, c, expenses)
+  return (
+    <>
+      <KeyFigures s={s} y={y} />
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        <HouseholdYearCard s={s} c={c} y={y} />
+        <SavingsCard s={s} y={y} />
+      </SimpleGrid>
+    </>
+  )
+}
+
 export type SummaryView = 'year' | 'caf'
 
 const VIEW_TITLE: Record<SummaryView, string> = {
@@ -544,13 +778,16 @@ const VIEW_TITLE: Record<SummaryView, string> = {
 export function FinanceSummaryPage({ view }: { view: SummaryView }) {
   const [year] = useYear()
   const { data, isPending, isError, error } = useFinanceSummary(year)
+  const cash = useCashFlow(year)
+  const { expenses } = useExpenses(year)
+  const c = cash.data?.available ? cash.data : null
 
   return (
     <Stack>
       <Title order={2}>
         {VIEW_TITLE[view]} {year}
       </Title>
-      {isPending ? (
+      {isPending || (view === 'year' && cash.isPending) ? (
         <Center p="xl">
           <Loader />
         </Center>
@@ -567,6 +804,10 @@ export function FinanceSummaryPage({ view }: { view: SummaryView }) {
           )}
           {view === 'year' && (
             <>
+              <YearOverview s={data} c={c} expenses={expenses} />
+              <Title order={3} mt="md">
+                Entreprise et impôt
+              </Title>
               <SimpleGrid cols={{ base: 1, md: 2 }}>
                 <IncomeCard s={data} />
                 <MonthsCard s={data} />
