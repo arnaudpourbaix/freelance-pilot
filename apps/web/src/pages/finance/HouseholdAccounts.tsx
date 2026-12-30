@@ -1,37 +1,21 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Collapse,
-  Group,
-  Modal,
-  NumberInput,
-  SimpleGrid,
-  Stack,
-  Table,
-  Text,
-  Title,
-} from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
-import { notifications } from '@mantine/notifications'
-import { IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react'
+import { Alert, Anchor, Button, Card, Collapse, Group, Stack, Table, Text, Title } from '@mantine/core'
+import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useState } from 'react'
-import {
-  MONTHS,
-  euros,
-  useCashFlow,
-  useFinanceSummary,
-  useSaveSavings,
-  useSavings,
-  type CashFlow,
-  type FinanceSummary,
-  type Savings,
-} from '../../finance.ts'
+import { Link } from 'react-router'
+import { MONTHS, euros, type CashFlow, type FinanceSummary } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useCanWrite } from '../../sharing.ts'
-import { ACCOUNTS, ACCOUNT_LABEL, balances, flowsOf, openingOf, yearFlow, type Account, type Opening } from './accounts.ts'
-import { useExpenses, type Expense } from './expenses.ts'
-import { MonthAmounts } from './MonthAmounts.tsx'
+import {
+  ACCOUNTS,
+  ACCOUNT_LABEL,
+  balances,
+  flowsOf,
+  openingsOf,
+  useSavingsWithPrevious,
+  yearFlow,
+  type Account,
+} from './accounts.ts'
+import type { Expense } from './expenses.ts'
 
 type Cash = Extract<CashFlow, { available: true }>
 
@@ -49,7 +33,7 @@ function Amount({ value, strong }: { value: number | null; strong?: boolean }) {
 
 /**
  * Comptes du foyer : soldes au 1er janvier, mouvements de l'année et 31 décembre projeté,
- * avec le détail mois par mois et la saisie des soldes et des virements vers les livrets.
+ * avec le détail mois par mois. Les soldes se saisissent dans les Paramètres (Foyer).
  */
 export function HouseholdAccounts({
   s,
@@ -61,22 +45,19 @@ export function HouseholdAccounts({
   expenses: (Expense | null)[]
 }) {
   const year = s.year
-  const savings = useSavings(year)
   // Année précédente : pour reprendre son 31 décembre projeté quand un solde n'est pas saisi.
-  const prevSummary = useFinanceSummary(year - 1)
-  const prevCash = useCashFlow(year - 1)
-  const prevExpenses = useExpenses(year - 1).expenses
-  const canWrite = useCanWrite('summary')
-  const [editing, setEditing] = useState(false)
+  const { savings, prevFlows } = useSavingsWithPrevious(year)
+  // Les Paramètres ne se partagent pas : le lien est pour le propriétaire.
+  const own = useCanWrite('summary')
   const [detailed, setDetailed] = useState(false)
 
   const header = (
     <Group justify="space-between" mb="xs">
       <Title order={4}>Comptes du foyer</Title>
-      {canWrite && savings.data && (
-        <Button size="xs" variant="light" leftSection={<IconPencil size={14} />} onClick={() => setEditing(true)}>
-          Soldes et virements
-        </Button>
+      {own && (
+        <Anchor component={Link} to="/finances/parametres?onglet=foyer" size="sm">
+          Saisir les soldes
+        </Anchor>
       )}
     </Group>
   )
@@ -91,13 +72,8 @@ export function HouseholdAccounts({
     )
 
   const { current, previous } = savings.data
-  const flows = flowsOf(s, c, expenses, current.transfers)
-  const prevC = prevCash.data?.available ? prevCash.data : null
-  const prevFlows = prevSummary.data ? flowsOf(prevSummary.data, prevC, prevExpenses, previous.transfers) : null
-  const openings = Object.fromEntries(ACCOUNTS.map((a) => [a, openingOf(a, current, previous, prevFlows)])) as Record<
-    Account,
-    Opening
-  >
+  const flows = flowsOf(s, c, expenses)
+  const openings = openingsOf(current, previous, prevFlows)
   const monthly = Object.fromEntries(
     ACCOUNTS.map((a) => [a, flows ? balances(openings[a].amount, flows[a]) : Array<null>(12).fill(null)]),
   ) as Record<Account, (number | null)[]>
@@ -111,7 +87,7 @@ export function HouseholdAccounts({
     ? checking.reduce<{ m: number; v: number }>((lo, v, m) => (v! < lo.v ? { m, v: v! } : lo), { m: 0, v: checking[0]! })
     : null
   const anyEntered = ACCOUNTS.some((a) => openings[a].source !== null)
-  const transferred = current.transfers.reduce((t, x) => t + x, 0)
+  const transferred = flows ? flows.savings.reduce<number>((t, x) => t + (x ?? 0), 0) : 0
 
   return (
     <Card withBorder>
@@ -125,8 +101,8 @@ export function HouseholdAccounts({
           {!anyEntered && (
             <Alert color="blue" p="xs">
               <Text size="sm">
-                Saisis les soldes au 1er janvier {year} de tes comptes pour suivre l’épargne constituée, pas seulement
-                celle de l’année.
+                Saisis les soldes au 1er janvier {year} de tes comptes, dans les Paramètres (Foyer), pour suivre
+                l’épargne constituée, pas seulement celle de l’année.
               </Text>
             </Alert>
           )}
@@ -187,7 +163,7 @@ export function HouseholdAccounts({
             <Alert color="orange" p="xs">
               <Text size="sm">
                 Le compte courant passe à {signed(lowest.v)} fin {short(lowest.m)} : prévois de quoi le couvrir, ou
-                réduis les virements vers les livrets.
+                réduis les versements vers les livrets.
               </Text>
             </Alert>
           )}
@@ -236,114 +212,17 @@ export function HouseholdAccounts({
 
           <Notes>
             <Note term="Compte courant">
-              reçoit le reste de chaque mois (rentrées − épargne programmée − dépenses) ; en partent les virements vers
-              les livrets{transferred > 0 ? ` (${euros(transferred)} sur l’année)` : ', aucun saisi'}.
+              reçoit le reste de chaque mois : rentrées − épargne programmée − dépenses.
             </Note>
-            <Note term="Assurances vie et PER">
-              l’épargne programmée du foyer et ce que l’EURL y verse.
+            <Note term="Livrets, assurances vie, PER">
+              l’épargne programmée du foyer (livrets{transferred > 0 ? ` ${euros(transferred)} sur l’année` : ' : aucun versement saisi'}),
+              et ce que l’EURL verse en assurance vie et PER pro.
             </Note>
             <Note>Sans intérêts ni rendement : saisis les vrais soldes au 1er janvier suivant pour recaler.</Note>
           </Notes>
         </Stack>
       )}
-      <SavingsEditor
-        opened={editing}
-        onClose={() => setEditing(false)}
-        current={current}
-        suggested={Object.fromEntries(
-          ACCOUNTS.map((a) => {
-            const o = openingOf(a, { ...current, [a]: null }, previous, prevFlows)
-            return [a, o.amount]
-          }),
-        ) as Record<Account, number | null>}
-      />
     </Card>
   )
 }
 
-function SavingsEditor({
-  opened,
-  onClose,
-  current,
-  suggested,
-}: {
-  opened: boolean
-  onClose: () => void
-  current: Savings
-  /** Soldes repris du 31 décembre projeté de l'année précédente, proposés si rien n'est saisi. */
-  suggested: Record<Account, number | null>
-}) {
-  const phone = useMediaQuery('(max-width: 48em)')
-  return (
-    <Modal opened={opened} onClose={onClose} title={`Comptes du foyer ${current.year}`} fullScreen={phone} size="lg">
-      {opened && <SavingsForm key={current.year} current={current} suggested={suggested} onClose={onClose} />}
-    </Modal>
-  )
-}
-
-function SavingsForm({
-  current,
-  suggested,
-  onClose,
-}: {
-  current: Savings
-  suggested: Record<Account, number | null>
-  onClose: () => void
-}) {
-  const save = useSaveSavings()
-  const [d, setD] = useState(current)
-  const year = current.year
-  return (
-    <Stack>
-      <Text size="sm" fw={600}>
-        Soldes au 1er janvier {year}
-      </Text>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        {ACCOUNTS.map((a) => (
-          <NumberInput
-            key={a}
-            label={ACCOUNT_LABEL[a]}
-            description={
-              suggested[a] !== null ? `Vide : ${signed(suggested[a]!)}, le 31 décembre ${year - 1} projeté` : 'Vide : inconnu'
-            }
-            value={d[a] ?? ''}
-            onChange={(v) => setD({ ...d, [a]: v === '' ? null : Math.round(Number(v)) })}
-            suffix=" €"
-            thousandSeparator=" "
-            decimalSeparator=","
-            allowDecimal={false}
-            allowNegative={a === 'checking'}
-          />
-        ))}
-      </SimpleGrid>
-      <div>
-        <Text size="sm" fw={600}>
-          Virements du compte courant vers les livrets
-        </Text>
-        <Text size="xs" c="dimmed" mb="xs">
-          Le reste de chaque mois s’accumule sur le compte courant ; seuls ces virements alimentent les livrets.
-        </Text>
-        <MonthAmounts initial={current.transfers} onChange={(transfers) => setD((x) => ({ ...x, transfers }))} />
-      </div>
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
-          Annuler
-        </Button>
-        <Button
-          loading={save.isPending}
-          onClick={() =>
-            save.mutate(d, {
-              onSuccess: () => {
-                notifications.show({ message: 'Comptes du foyer enregistrés' })
-                onClose()
-              },
-              onError: (err) => notifications.show({ color: 'red', message: err.message }),
-            })
-          }
-        >
-          Enregistrer
-        </Button>
-      </Group>
-    </Stack>
-  )
-}

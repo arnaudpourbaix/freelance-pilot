@@ -165,6 +165,13 @@ class HouseholdBody {
   @Max(1_000_000)
   scheduledSavings?: number;
 
+  /** Versements vers les livrets chaque mois ; vérifiés par le service. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
+  savingsTransfers?: number[] | null;
+
   /** Plafond PER disponible du conjoint (avis d'impôt) ; null : inconnu. */
   @IsOptional()
   @IsInt({ message: 'Le plafond PER du conjoint est un nombre entier d’euros' })

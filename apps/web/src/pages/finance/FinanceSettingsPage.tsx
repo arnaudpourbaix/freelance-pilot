@@ -48,6 +48,8 @@ import { Note, Notes } from '../../components/Notes.tsx'
 import { SharesCard } from '../../components/SharesCard.tsx'
 import { useYear } from './useYear.ts'
 import { CategoriesCard } from './CategoriesCard.tsx'
+import { AccountsCard } from './AccountsCard.tsx'
+import { MonthAmounts } from './MonthAmounts.tsx'
 
 /** Simulateur officiel de revenus du dirigeant d'EURL (cotisations de l'année). */
 const URSSAF_EURL_SIMULATOR = 'https://mon-entreprise.urssaf.fr/simulateurs/eurl'
@@ -1090,17 +1092,30 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           value={h.taxReductions}
           onChange={(taxReductions) => set({ taxReductions })}
         />
+        <div>
+          <Text size="sm" fw={500}>
+            Épargne programmée
+          </Text>
+          <Notes inline>
+            <Note>Versements depuis le compte courant, retirés du reste du mois ; PER perso déjà saisi au-dessus.</Note>
+            <Note term="Le reste">s’accumule sur le compte courant : voir le Budget, la Trésorerie et les comptes du foyer de la Synthèse annuelle.</Note>
+          </Notes>
+        </div>
         <Amount
-          label="Épargne programmée, par mois"
-          description={
-            <Notes inline>
-              <Note>Versements automatiques chaque mois sur tes assurances vie (tous contrats), hors PER perso, déjà saisi au-dessus.</Note>
-              <Note term="Le reste">s’accumule sur le compte courant : voir « Côté foyer » dans la Trésorerie, le Budget et les comptes du foyer de la Synthèse annuelle.</Note>
-            </Notes>
-          }
+          label="Assurances vie, par mois"
+          description="Versements automatiques chaque mois sur tes assurances vie (tous contrats)."
           value={h.scheduledSavings}
           onChange={(scheduledSavings) => set({ scheduledSavings })}
         />
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            Livrets
+          </Text>
+          <MonthAmounts
+            initial={h.savingsTransfers ?? Array<number>(12).fill(0)}
+            onChange={(savingsTransfers) => set({ savingsTransfers })}
+          />
+        </div>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Annuler
@@ -1131,6 +1146,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   perCompany: 0,
   companyLifeInsurance: 0,
   scheduledSavings: 0,
+  savingsTransfers: null,
   retainedProfit: 0,
   openingCash: null,
   cashFloor: 0,
@@ -1189,7 +1205,14 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
                 : `toi ${h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)} · conjoint ${h.perCeilingPartner == null ? 'non saisi' : euros(h.perCeilingPartner)} · foyer ${euros((h.perCeiling ?? 0) + (h.perCeilingPartner ?? 0))}`,
             ],
             ['Réductions et crédits d’impôt', euros(h.taxReductions ?? 0)],
-            ['Épargne programmée', `${euros(h.scheduledSavings ?? 0)} par mois (assurances vie)`],
+            [
+              'Épargne programmée',
+              `assurances vie ${euros(h.scheduledSavings ?? 0)} par mois · livrets ${
+                h.savingsTransfers?.some((x) => x > 0)
+                  ? `${euros(h.savingsTransfers.reduce((t, x) => t + x, 0))} sur l’année`
+                  : 'aucun versement'
+              }`,
+            ],
           ]}
         />
       ) : (
@@ -1636,7 +1659,10 @@ export function FinanceSettingsPage() {
         </Tabs.List>
         <Tabs.Panel value="foyer">
           {loaded(() => (
-            <HouseholdCard households={data!.households} year={year} />
+            <Stack>
+              <HouseholdCard households={data!.households} year={year} />
+              <AccountsCard year={year} />
+            </Stack>
           ))}
         </Tabs.Panel>
         <Tabs.Panel value="entreprise">

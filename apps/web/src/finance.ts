@@ -91,6 +91,8 @@ export type Household = {
   companyLifeInsurance: number
   /** Épargne programmée chaque mois (assurances vie…), hors PER perso, en euros par mois. */
   scheduledSavings: number
+  /** Versements vers les livrets, de janvier à décembre ; null : aucun. Épargne programmée. */
+  savingsTransfers: number[] | null
   /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
   retainedProfit: number
   /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */
@@ -354,14 +356,13 @@ export const useFinanceSummary = (year: number) =>
     queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
   })
 
-/** Comptes du foyer d'une année : soldes au 1er janvier (null : non saisi) et virements vers les livrets. */
+/** Comptes du foyer d'une année : soldes au 1er janvier ; null : non saisi. */
 export type Savings = {
   year: number
   checking: number | null
   savings: number | null
   lifeInsurance: number | null
   per: number | null
-  transfers: number[]
 }
 
 export const useSavings = (year: number) =>

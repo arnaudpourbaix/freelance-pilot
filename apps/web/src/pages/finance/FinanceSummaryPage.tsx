@@ -32,7 +32,7 @@ import {
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useExpenses, type Expense } from './expenses.ts'
 import { HouseholdAccounts } from './HouseholdAccounts.tsx'
-import { householdMonth, householdMonthly } from './household.ts'
+import { householdMonth, householdMonthly, savingsYear, scheduledYear } from './household.ts'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -558,8 +558,9 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
   const companyLifeInsurance = c ? add(c.months.map((m) => m.companyLifeInsurance)) : s.companyLifeInsurance
   const lifeInsurance = hm.lifeInsurance * 12
   const per = hm.per * 12
+  const savings = savingsYear(hm)
   const income = add(months.map((m) => m.income))
-  const saved = rest === null ? null : rest + lifeInsurance + per + companyPer + companyLifeInsurance
+  const saved = rest === null ? null : rest + lifeInsurance + per + savings + companyPer + companyLifeInsurance
   return {
     hm,
     pay: add(months.map((m) => m.pay)),
@@ -571,6 +572,8 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
     rest,
     lifeInsurance,
     per,
+    savings,
+    scheduled: scheduledYear(hm),
     companyPer,
     companyLifeInsurance,
     saved,
@@ -676,11 +679,13 @@ function HouseholdYearCard({ s, c, y }: { s: FinanceSummary; c: Cash | null; y: 
           {hm.allowances > 0 && <Row label="Allocations familiales" value={plus(hm.allowances * 12)} />}
           <Row label="Impôt sur le revenu" value={minus(hm.tax * 12)} hint="Prélèvement à la source" />
           <Row label="Rentrées du foyer" value={euros(y.income)} strong />
-          {hm.scheduled > 0 && (
+          {y.scheduled > 0 && (
             <Row
               label="Épargne programmée"
-              value={minus(hm.scheduled * 12)}
-              hint={`Assurances vie ${euros(y.lifeInsurance)} · PER perso ${euros(y.per)}`}
+              value={minus(y.scheduled)}
+              hint={`Assurances vie ${euros(y.lifeInsurance)} · PER perso ${euros(y.per)}${
+                y.savings > 0 ? ` · livrets ${euros(y.savings)}` : ''
+              }`}
             />
           )}
           <Row
@@ -706,7 +711,7 @@ function HouseholdYearCard({ s, c, y }: { s: FinanceSummary; c: Cash | null; y: 
             hint={
               y.rest !== null && y.rest < -0.5
                 ? 'Pris sur le compte courant sur l’année'
-                : 'Sur le compte courant, avant les virements vers les livrets ; le reste fin décembre du Budget'
+                : 'Ce qui reste sur le compte courant ; le reste fin décembre du Budget'
             }
           />
         </Table.Tbody>
@@ -731,8 +736,9 @@ function SavingsCard({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
             <Row
               label="Reste de l’année"
               value={y.rest === null ? '—' : signed(y.rest)}
-              hint="Ce qui reste une fois tout payé, sur le compte courant ou viré vers les livrets"
+              hint="Ce qui reste sur le compte courant une fois tout payé"
             />
+            {y.savings > 0 && <Row label="Livrets" value={euros(y.savings)} hint="Versements programmés du foyer" />}
             {y.lifeInsurance > 0 && <Row label="Assurances vie" value={euros(y.lifeInsurance)} hint="Épargne programmée du foyer" />}
             {y.per > 0 && <Row label="PER perso" value={euros(y.per)} hint="Épargne programmée du foyer" />}
             {y.companyPer > 0.5 && <Row label="PER pro" value={euros(y.companyPer)} hint="Payé par l’EURL, pris sur ta rémunération" />}

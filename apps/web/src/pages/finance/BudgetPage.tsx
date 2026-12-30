@@ -50,7 +50,7 @@ import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
 import { EMPTY, OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
 import { useGoals } from './goals.ts'
-import { householdMonthly, type HouseholdMonthly } from './household.ts'
+import { householdMonthly, savingsYear, scheduledYear, type HouseholdMonthly } from './household.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
@@ -165,7 +165,7 @@ function results(budget: Budget, income: Income | null, need: number): MonthResu
   return budget.totals.map((t, i) => {
     const pay = income?.pay[i] ?? null
     const inc = pay !== null && h ? pay + h.others : null
-    const rest = inc !== null && h ? inc - t.estimated - h.scheduled : null
+    const rest = inc !== null && h ? inc - t.estimated - h.scheduled[i] : null
     cum = cum !== null && rest !== null ? cum + rest : null
     // Les dépenses exceptionnelles sont payées par l'épargne : hors du nécessaire pour vivre.
     const exceptional = budget.exceptionalTotals[i]?.estimated ?? 0
@@ -609,11 +609,12 @@ function MonthView({
               )}
             </Text>
           </Stat>
-          <Stat label="Épargne programmée" value={h ? money(h.scheduled) : '—'}>
+          <Stat label="Épargne programmée" value={h ? money(h.scheduled[month - 1]) : '—'}>
             {h && (
               <Notes>
                 <span>Assurances vie {money(h.lifeInsurance)}</span>
                 <span>PER perso {money(h.per)}</span>
+                {h.savings[month - 1] > 0 && <span>Livrets {money(h.savings[month - 1])}</span>}
               </Notes>
             )}
           </Stat>
@@ -919,7 +920,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Notes>
                   <Note>
                     Le nécessaire pour vivre ne comprend pas l’épargne programmée
-                    {h ? ` (${money(h.scheduled)} par mois)` : ''}, comptée à part.
+                    {h ? ` (${money(scheduledYear(h) / 12)} par mois en moyenne)` : ''}, comptée à part.
                   </Note>
                   <Note>
                     Il est gardé dans ce navigateur : saisi ailleurs, il faut le reporter ici dans {toOptimization}.
@@ -976,7 +977,9 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               <Note term="Reste">
                 ce qui reste sur le compte courant : rentrées − estimé − épargne programmée
                 {h
-                  ? ` (${money(h.scheduled)} par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)})`
+                  ? ` (par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)}${
+                      savingsYear(h) > 0 ? `, livrets ${money(savingsYear(h) / 12)} en moyenne` : ''
+                    })`
                   : ''}
                 .
               </Note>

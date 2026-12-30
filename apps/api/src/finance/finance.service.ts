@@ -85,6 +85,7 @@ export type HouseholdInput = {
   perCompany?: number;
   companyLifeInsurance?: number;
   scheduledSavings?: number;
+  savingsTransfers?: number[] | null;
   retainedProfit?: number;
   openingCash?: number | null;
   cashFloor?: number;
@@ -506,6 +507,8 @@ export class FinanceService {
       throw new BadRequestException('Assurance vie versée invalide (un montant ou rien par mois)');
     if (!monthly(input.dividends))
       throw new BadRequestException('Dividendes invalides (un montant ou rien par mois)');
+    if (!monthly(input.savingsTransfers) || input.savingsTransfers?.some((x) => x === null))
+      throw new BadRequestException('Versements vers les livrets invalides (un montant par mois)');
     // Les mois écoulés gardent les montants d'avant le changement (réoptimisation…).
     await this.freezeClosedMonths(userId);
     const data = {
@@ -514,6 +517,9 @@ export class FinanceService {
       companyPerPayments: input.companyPerPayments ?? Prisma.DbNull,
       companyLifeInsurancePayments: input.companyLifeInsurancePayments ?? Prisma.DbNull,
       dividends: input.dividends ?? Prisma.DbNull,
+      savingsTransfers: input.savingsTransfers?.some((x) => x > 0)
+        ? input.savingsTransfers.map((x) => Math.round(x * 100) / 100)
+        : Prisma.DbNull,
     };
     await this.prisma.household.upsert({
       where: { userId_year: { userId, year } },

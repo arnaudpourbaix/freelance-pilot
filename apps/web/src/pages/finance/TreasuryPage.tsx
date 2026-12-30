@@ -493,7 +493,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
       </Card>
     )
   // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
-  const { others, scheduled, lifeInsurance, per } = hm!
+  const { others, scheduled, lifeInsurance, per, savings: toSavings } = hm!
   const dividends = c.months.some((m) => m.dividendsReceived > 0)
   type SavingsRow = { month: number; pay: number; spent: number; exceptional: number; savings: number; cum: number }
   const rows = c.months.reduce<SavingsRow[]>((acc, m) => {
@@ -502,7 +502,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
     const e = expenses[m.month - 1]!
     // Dépenses ordinaires, puis exceptionnelles (payées par l'épargne) à part.
     const spent = e.amount - e.exceptional
-    const savings = pay + others - e.amount - scheduled
+    const savings = pay + others - e.amount - scheduled[m.month - 1]
     return [
       ...acc,
       { month: m.month, pay, spent, exceptional: e.exceptional, savings, cum: (acc.at(-1)?.cum ?? 0) + savings },
@@ -552,7 +552,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
                 </Table.Td>
                 <Table.Td ta="right">{out(x.spent)}</Table.Td>
                 {withExceptional && <Table.Td ta="right">{out(x.exceptional)}</Table.Td>}
-                <Table.Td ta="right">{out(scheduled)}</Table.Td>
+                <Table.Td ta="right">{out(scheduled[x.month - 1])}</Table.Td>
                 <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                   {x.savings > 0.5 ? `+ ${euros(x.savings)}` : <Signed value={x.savings} />}
                 </Table.Td>
@@ -571,7 +571,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               </Table.Td>
               <Table.Td ta="right">{out(total((x) => x.spent))}</Table.Td>
               {withExceptional && <Table.Td ta="right">{out(total((x) => x.exceptional))}</Table.Td>}
-              <Table.Td ta="right">{out(scheduled * 12)}</Table.Td>
+              <Table.Td ta="right">{out(scheduled.reduce((t, v) => t + v, 0))}</Table.Td>
               <Table.Td ta="right">
                 <Signed value={cum} strong />
               </Table.Td>
@@ -608,8 +608,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           </Note>
         )}
         <Note term="Épargne programmée">
-          assurances vie ({euros(lifeInsurance)} par mois) et PER perso ({euros(per)} par mois), saisis avec le
-          foyer.
+          assurances vie ({euros(lifeInsurance)} par mois), PER perso ({euros(per)} par mois)
+          {toSavings.some((v) => v > 0) ? ' et versements vers les livrets' : ''}, saisis avec le foyer.
         </Note>
         <Note term="Reste">
           il s’accumule sur le compte courant ; négatif, il y est pris. Les soldes des comptes et les virements vers les

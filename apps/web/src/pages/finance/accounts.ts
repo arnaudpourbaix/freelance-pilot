@@ -1,5 +1,13 @@
-import { MONTHS, type CashFlow, type FinanceSummary, type Savings } from '../../finance.ts'
-import type { Expense } from './expenses.ts'
+import {
+  MONTHS,
+  useCashFlow,
+  useFinanceSummary,
+  useSavings,
+  type CashFlow,
+  type FinanceSummary,
+  type Savings,
+} from '../../finance.ts'
+import { useExpenses, type Expense } from './expenses.ts'
 import { householdMonth, householdMonthly } from './household.ts'
 
 export const ACCOUNTS = ['checking', 'savings', 'lifeInsurance', 'per'] as const
@@ -19,22 +27,21 @@ const add = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
 
 /**
  * Mouvements des comptes du foyer sur l'année : le reste du mois s'accumule sur le compte
- * courant, d'où partent les virements vers les livrets ; assurances vie et PER reçoivent
- * l'épargne programmée et ce que l'EURL y verse. Sans intérêts. Null sans foyer ni impôt.
+ * courant ; livrets, assurances vie et PER reçoivent l'épargne programmée, et ce que l'EURL y
+ * verse. Sans intérêts. Null sans foyer ni impôt.
  */
 export function flowsOf(
   s: FinanceSummary,
   c: Extract<CashFlow, { available: true }> | null,
   expenses: (Expense | null)[],
-  transfers: number[],
 ): Flows | null {
   const hm = householdMonthly(s)
   if (!hm) return null
   const months = MONTHS.map((_, i) => i)
   const rest = months.map((i) => householdMonth(c, hm, expenses[i], i + 1).rest)
   return {
-    checking: months.map((i) => (rest[i] === null ? null : rest[i]! - transfers[i])),
-    savings: months.map((i) => transfers[i]),
+    checking: rest,
+    savings: hm.savings,
     lifeInsurance: months.map((i) => hm.lifeInsurance + (c ? c.months[i].companyLifeInsurance : s.companyLifeInsurance / 12)),
     per: months.map((i) => hm.per + (c ? c.months[i].companyPer : s.companyPer / 12)),
   }
@@ -63,3 +70,27 @@ export function balances(opening: number | null, flow: (number | null)[]) {
   let b = opening
   return flow.map((x) => (b = b === null || x === null ? null : b + x))
 }
+
+/**
+ * Soldes saisis de l'année et de la précédente, et les mouvements de la précédente : de quoi
+ * reprendre son 31 décembre projeté pour un solde non saisi.
+ */
+export function useSavingsWithPrevious(year: number) {
+  const savings = useSavings(year)
+  const prevSummary = useFinanceSummary(year - 1)
+  const prevCash = useCashFlow(year - 1)
+  const prevExpenses = useExpenses(year - 1).expenses
+  const prevC = prevCash.data?.available ? prevCash.data : null
+  const prevFlows = prevSummary.data ? flowsOf(prevSummary.data, prevC, prevExpenses) : null
+  return { savings, prevFlows }
+}
+
+/** Soldes au 1er janvier de chaque compte. */
+export const openingsOf = (current: Savings, previous: Savings, prevFlows: Flows | null) =>
+  Object.fromEntries(ACCOUNTS.map((a) => [a, openingOf(a, current, previous, prevFlows)])) as Record<Account, Opening>
+
+/** Ce qu'un solde vide reprendrait : le 31 décembre projeté de l'année précédente. */
+export const suggestedOf = (current: Savings, previous: Savings, prevFlows: Flows | null) =>
+  Object.fromEntries(
+    ACCOUNTS.map((a) => [a, openingOf(a, { ...current, [a]: null }, previous, prevFlows).amount]),
+  ) as Record<Account, number | null>

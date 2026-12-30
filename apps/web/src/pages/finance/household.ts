@@ -16,10 +16,13 @@ export type HouseholdMonthly = {
   tax: number
   /** Autres revenus du foyer, impôt déduit : conjoint + allocations − impôt. */
   others: number
-  /** Épargne programmée : assurances vie… (saisie par mois) et PER perso. */
+  /** Épargne programmée : assurances vie… (saisie par mois), PER perso, et livrets (mois par mois). */
   lifeInsurance: number
   per: number
-  scheduled: number
+  /** Versements vers les livrets, de janvier à décembre. */
+  savings: number[]
+  /** Épargne programmée de chaque mois (index 0 : janvier) : assurances vie + PER perso + livrets. */
+  scheduled: number[]
 }
 
 /**
@@ -34,6 +37,7 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
   const tax = monthly(s.tax.amount - (s.dividends?.withheld ?? 0))
   const lifeInsurance = Math.round(h.scheduledSavings ?? 0)
   const per = monthly(h.perSelf + h.perPartner)
+  const savings = h.savingsTransfers ?? Array<number>(12).fill(0)
   return {
     partner,
     allowances,
@@ -41,12 +45,14 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
     others: partner + allowances - tax,
     lifeInsurance,
     per,
-    scheduled: lifeInsurance + per,
+    savings,
+    scheduled: savings.map((x) => lifeInsurance + per + x),
   }
 }
 
 /**
- * Rentrées du foyer d'un mois, et ce qui reste sur le compte courant une fois l'épargne programmée et
+ * Rentrées du foyer d'un mois, et ce qui reste sur le compte courant une fois l'épargne programmée
+ * (livrets compris) et
  * les dépenses payées (null sans dépenses connues).
  */
 export function householdMonth(
@@ -60,6 +66,10 @@ export function householdMonth(
   const dividends = m ? Math.round(m.dividendsReceived) : 0
   // Arrondi comme le Budget : rémunération et dividendes ensemble.
   const income = (m ? Math.round(m.pay + m.dividendsReceived) : 0) + hm.others
-  const rest = expense ? income - hm.scheduled - expense.amount : null
+  const rest = expense ? income - hm.scheduled[month - 1] - expense.amount : null
   return { pay, dividends, income, rest }
 }
+
+/** Épargne programmée de l'année, et sa part vers les livrets. */
+export const scheduledYear = (hm: HouseholdMonthly) => hm.scheduled.reduce((t, x) => t + x, 0)
+export const savingsYear = (hm: HouseholdMonthly) => hm.savings.reduce((t, x) => t + x, 0)

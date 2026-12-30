@@ -1,19 +1,17 @@
 import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Put, Query } from '@nestjs/common';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
 import { Shared } from '../auth/sharing.js';
-import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const BALANCE = { message: 'Un solde est un nombre entier d’euros' };
 
-/** Soldes au 1er janvier (null : non saisi) et virements vers les livrets, mois par mois. */
+/** Soldes au 1er janvier ; null : non saisi. */
 class SavingsBody {
   @IsOptional() @IsInt(BALANCE) @Min(-10_000_000) @Max(100_000_000) checking?: number | null;
   @IsOptional() @IsInt(BALANCE) @Min(0) @Max(100_000_000) savings?: number | null;
   @IsOptional() @IsInt(BALANCE) @Min(0) @Max(100_000_000) lifeInsurance?: number | null;
   @IsOptional() @IsInt(BALANCE) @Min(0) @Max(100_000_000) per?: number | null;
-  @IsOptional() @IsArray() @ArrayMinSize(12) @ArrayMaxSize(12) transfers?: number[] | null;
 }
 
 export type Savings = {
@@ -22,21 +20,17 @@ export type Savings = {
   savings: number | null;
   lifeInsurance: number | null;
   per: number | null;
-  transfers: number[];
 };
-
-const ZERO = Array<number>(12).fill(0);
 
 const toSavings = (
   year: number,
-  row: { checking: number | null; savings: number | null; lifeInsurance: number | null; per: number | null; transfers: unknown } | null,
+  row: { checking: number | null; savings: number | null; lifeInsurance: number | null; per: number | null } | null,
 ): Savings => ({
   year,
   checking: row?.checking ?? null,
   savings: row?.savings ?? null,
   lifeInsurance: row?.lifeInsurance ?? null,
   per: row?.per ?? null,
-  transfers: Array.isArray(row?.transfers) ? (row.transfers as number[]) : ZERO,
 });
 
 const checkYear = (year: number) => {
@@ -61,15 +55,11 @@ export class SavingsController {
   @Put(':year')
   async save(@UserId() userId: number, @Param('year', ParseIntPipe) year: number, @Body() body: SavingsBody) {
     checkYear(year);
-    const transfers = body.transfers ?? null;
-    if (transfers && !transfers.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 10_000_000))
-      throw new BadRequestException('Virements invalides : un montant positif par mois');
     const data = {
       checking: body.checking ?? null,
       savings: body.savings ?? null,
       lifeInsurance: body.lifeInsurance ?? null,
       per: body.per ?? null,
-      transfers: transfers && transfers.some((x) => x > 0) ? transfers.map((x) => Math.round(x * 100) / 100) : Prisma.DbNull,
     };
     const row = await this.prisma.householdSavings.upsert({
       where: { userId_year: { userId, year } },

@@ -146,7 +146,7 @@ compte, le reste du mois.
   N − 1), IS (acompte, solde de N − 1), solde de fin de mois face à la réserve de sécurité.
 - **Ton foyer** : rémunération et dividendes reçus ce mois-là, revenus du conjoint et allocations
   (÷ 12), impôt sur le revenu (prélèvement à la source, ÷ 12, hors acompte retenu sur les
-  dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie et PER perso) et les
+  dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie, PER perso, livrets) et les
   **dépenses du foyer** : l'estimé du [Budget](#budget) s'il est tenu (réel des relevés, prévu
   ensuite), séparé en train de vie et [hors train de vie](#dépenses-hors-train-de-vie), sinon le revenu
   nécessaire pour vivre d'Optimisation. Le **reste du mois** s'accumule sur le compte courant
@@ -173,7 +173,7 @@ train de vie) et **épargne de l'année**, avec sa part dans ce qui revient au f
   conjoint, allocations, impôt sur le revenu ; rentrées du foyer ; épargne programmée ; dépenses du
   train de vie et hors train de vie ; le **reste de l'année**, le même que le reste cumulé fin
   décembre du Budget.
-- **Épargne de l'année** : reste de l'année + assurances vie et PER perso (épargne programmée) + PER pro et
+- **Épargne de l'année** : reste de l'année + épargne programmée (assurances vie, PER perso, livrets) + PER pro et
   assurance vie payés par l'EURL. Sa part se calcule sur ce qui revient au foyer : rentrées, PER
   pro et assurance vie de l'EURL. Le **bénéfice laissé dans la société** est affiché à part, non
   compté : il reste dans l'EURL.
@@ -191,18 +191,20 @@ janvier, ce que l'année y ajoute, et le 31 décembre projeté. Sous le tableau,
 mois** détaille les soldes des 12 mois.
 
 - **Compte courant** : reçoit le reste de chaque mois (rentrées − épargne programmée − dépenses,
-  hors train de vie compris) ; en partent les virements vers les livrets. Une alerte signale le
-  mois où il passerait sous zéro.
-- **Livrets** : ne bougent qu'avec les **virements** saisis (montant tous les mois, certains mois
-  ou mois par mois).
+  hors train de vie compris). Une alerte signale le mois où il passerait sous zéro.
+- **Livrets** : les versements vers les livrets de l'épargne programmée.
 - **Assurances vie** : l'épargne programmée du foyer et l'assurance vie payée par l'EURL.
 - **PER** : PER perso (déclarant et conjoint) et PER pro payé par l'EURL.
 
-Les soldes au 1er janvier se saisissent avec **Soldes et virements** (le compte courant peut être
-négatif). Un solde laissé vide reprend le 31 décembre projeté de l'année précédente, si son solde y
+Les soldes au 1er janvier se saisissent dans Paramètres → **Foyer**, carte « Comptes du foyer au
+1er janvier » (le compte courant peut être négatif). Un solde laissé vide reprend le 31 décembre projeté de l'année précédente, si son solde y
 est saisi et ses mouvements calculables ; sinon il est inconnu (« — »). Pas d'intérêts ni de
 rendement : saisir les vrais soldes au 1er janvier suivant recale la projection. Réservé au
 propriétaire ; une personne invitée sur la Synthèse annuelle les voit en lecture.
+
+L'**épargne programmée** se saisit avec le foyer : assurances vie (un montant par mois), PER perso
+(versements de l'année), et **livrets** (tous les mois, certains mois ou mois par mois). Elle est
+retirée du reste du mois partout : Budget, Trésorerie, Synthèses.
 
 ## Plafond CAF
 
@@ -486,8 +488,8 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
   du **train de vie** (sans les catégories hors train de vie), et son cumul depuis janvier ; positif,
   le foyer dépense moins que prévu. Le verdict « il suffit / il manque » de la Synthèse compare de
   même la moyenne des dépenses du train de vie au nécessaire.
-- **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
-  perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
+- **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie, PER
+  perso et livrets, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
   Il s'accumule sur le compte courant, ou y est pris (voir les [comptes du foyer](#comptes-du-foyer)). Les dépenses hors train de vie y comptent :
   le reste est détaillé en train de vie et hors train de vie.
 

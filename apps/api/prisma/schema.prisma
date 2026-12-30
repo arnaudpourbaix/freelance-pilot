@@ -604,6 +604,9 @@ model Household {
   /// Versements d'épargne programmés chaque mois depuis les comptes du foyer (assurances
   /// vie…), hors PER perso (euros par mois). Suivi de l'épargne mois par mois.
   scheduledSavings Int     @default(0)
+  /// Versements programmés du compte courant vers les livrets, de janvier à décembre (euros) ;
+  /// épargne programmée comme les assurances vie. Null : aucun.
+  savingsTransfers Json?
   /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
   /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
   retainedProfit Int    @default(0)
@@ -785,7 +788,7 @@ model Share {
 
 /// Objectifs d'Optimisation (revenu nécessaire pour vivre…), les mêmes sur tous les appareils.
 /// Comptes du foyer d'une année : soldes au 1er janvier (null : non saisi, repris du 31 décembre
-/// projeté de l'année précédente) et virements du compte courant vers les livrets.
+/// projeté de l'année précédente).
 model HouseholdSavings {
   year          Int
   /// Soldes au 1er janvier, en euros : compte courant, livrets, assurances vie, PER.
@@ -793,8 +796,6 @@ model HouseholdSavings {
   savings       Int?
   lifeInsurance Int?
   per           Int?
-  /// Virements du compte courant vers les livrets, de janvier à décembre (euros) ; null : aucun.
-  transfers     Json?
   updatedAt     DateTime @updatedAt
 
   userId Int
