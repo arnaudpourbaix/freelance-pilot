@@ -597,25 +597,24 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   le rapprochement sur le premier mois à traiter. Les charges au réel et les postes sans prévu
   (TVA, mouvements internes) n'en déclenchent pas.
 - **TVA** : factures et charges sont prévues **HT**, le compte est prélevé **TTC**. Les factures
-  sont comparées au prévu + 20 %, ainsi que les charges cochées **TVA** dans le tableau des
-  charges (pas de TVA sur les assurances, la mutuelle, la prévoyance, les frais bancaires ni un
+  sont comparées au prévu + 20 %, ainsi que les charges cochées **TVA** (pas de TVA sur les assurances, la mutuelle, la prévoyance, les frais bancaires ni un
   fournisseur étranger). « Ajouter aux charges » enregistre le montant prélevé moins la TVA si la
   case « Facturée avec TVA » est cochée (par défaut).
 - **Part pro** : une dépense partagée (box internet, mobile) n'est qu'en partie une charge de
-  l'EURL. On saisit le **montant facturé**, avec sa part pro (colonne **Part pro**, 100 % par
-  défaut). Le compte pro paie le tout et l'autre part n'est pas remboursée à l'EURL : la
+  l'EURL. On saisit le **montant facturé**, avec sa part pro (champ **Part pro** de la charge, 100 %
+  par défaut). Le compte pro paie le tout et l'autre part n'est pas remboursée à l'EURL : la
   Trésorerie le sort en entier et le rapprochement l'attend tel quel (TVA comprise si la charge
   est cochée TVA). La synthèse, l'IS et la rémunération n'en comptent que la part pro
-  (24 € à 50 % → 12 €), totalisée sous le tableau des charges (« Charge de l'EURL »).
+  (24 € à 50 % → 12 €), totalisée sous la liste des charges (« Charge de l'EURL »).
 - **Retenir le réel** : sur une ligne en **Écart** ou **Non prévu** qui correspond à une seule
-  charge, le prélèvement du mois remplace le prévu de ce mois dans le tableau des charges (HT si
+  charge, le prélèvement du mois remplace le prévu de ce mois dans les charges (HT si
   la charge est cochée TVA). Les autres mois gardent leur prévu. La Trésorerie, l'IS et la
   rémunération suivent, puisqu'ils partent des charges. Une **charge annuelle** (un seul mois
   dans l'année, reprise d'une année sur l'autre) plus chère que prévu est une hausse de tarif :
   la même charge de l'année suivante, si elle est déjà saisie, peut être alignée sur le nouveau
   montant (case cochée par défaut).
 - **Au réel** : pour une dépense qui ne sera jamais égale au prévu (électricité, frais
-  bancaires…), la case **Réel** du tableau des charges, ou « Toujours retenir le réel » dans
+  bancaires…), la case **Au réel** de la charge, ou « Toujours retenir le réel » dans
   la fenêtre ci-dessus. À chaque import du relevé pro, rattachement ou changement de règle, et
   à chaque enregistrement des charges, l'API remplace les mois de la charge que le relevé
   couvre par le total de ses opérations rattachées (HT si la charge est cochée TVA) :
@@ -643,6 +642,16 @@ Chaque valeur est enregistrée **par année**, et une année ne prend **que ses 
 rien n'est repris d'une autre année. Dans la synthèse, un bandeau liste les valeurs non saisies
 et les montants qui en dépendent affichent **N/A** (sans charges ni taux de cotisations, la
 rémunération et tout ce qui suit ne sont pas calculables).
+
+**Charges de la société** (page Charges et cotisations) : une liste regroupée par fréquence (tous
+les mois, certains mois, une fois dans l'année, sans montant), triée par libellé, comme les
+dépenses prévues du Budget : montant en clair, total de l'année (et part de l'EURL si elle est
+partagée), badges TVA, au réel, part pro, ponctuelle. Sur ordinateur, l'onglet **Tableau** montre
+les 12 mois en lecture. Un clic (ou **Ajouter**) ouvre le panneau de la charge, plein écran sur
+téléphone : libellé (unique ; renommée, ses opérations du compte pro ne suivent pas), montant HT
+tous les mois, certains mois ou mois par mois (mois avant l'ouverture du compte verrouillés),
+TVA, au réel, récurrente, part pro. Chaque charge s'enregistre seule. **Reprendre les charges
+récurrentes** d'une autre année remplace, après confirmation, celles de l'année.
 
 Seule exception, les **barèmes officiels** (impôt, CAF) **pas encore publiés** : le barème des
 revenus 2026 paraît début 2027, les plafonds CAF 2028 en janvier 2028. D'ici là, le plus récent

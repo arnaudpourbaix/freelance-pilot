@@ -4,14 +4,11 @@ import {
   Button,
   Card,
   Checkbox,
-  Chip,
   Collapse,
   Group,
   Modal,
-  NumberInput,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   Table,
   Text,
@@ -36,17 +33,10 @@ import {
 } from '../../finance.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { CategoryDonut } from './CategoryDonut.tsx'
-import { EMPTY, OFF_LIVING, money } from './categories.ts'
+import { EMPTY, OFF_LIVING } from './categories.ts'
+import { SHORT_MONTHS, amountsSummary, round2, sum, total } from './amounts.ts'
+import { MonthAmounts } from './MonthAmounts.tsx'
 import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
-
-const SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
-
-const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
-const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
-const num = (v: string | number) => (typeof v === 'number' ? v : Number(String(v).replace(',', '.')) || 0)
-
-/** Total arrondi à l'euro supérieur, plus lisible : 2 655,50 € → 2 656 €. */
-const total = (n: number) => money(Math.sign(n) * Math.ceil(Math.round(Math.abs(n) * 100) / 100))
 
 /** Nombre de lundis d'un mois (1 à 12) : une semaine compte dans le mois de son lundi. */
 function mondays(year: number, month: number) {
@@ -60,34 +50,12 @@ function mondays(year: number, month: number) {
 const plannedMonths = (amounts: number[], rhythm: BudgetRhythm, year: number) =>
   amounts.map((a, i) => (rhythm === 'WEEK' ? round2(a * mondays(year, i + 1)) : a))
 
-// ---------------------------------------------------------------- Résumé d'une ligne
-
 /** Montant d'une ligne en clair : « 1 200 €/mois », « 180 €/sem », « 450 € en oct. », « variable ». */
-function summary(l: Pick<BudgetLine, 'amounts' | 'rhythm'>) {
-  const per = l.rhythm === 'WEEK' ? '/sem' : '/mois'
-  const set = l.amounts.map((a, i) => ({ a, i })).filter((x) => x.a > 0)
-  if (set.length === 0) return 'aucun montant'
-  const same = set.every((x) => x.a === set[0].a)
-  if (same && set.length === 12) return `${money(set[0].a)}${per}`
-  if (same && set.length === 1)
-    return l.rhythm === 'WEEK' ? `${money(set[0].a)}/sem en ${SHORT[set[0].i]}` : `${money(set[0].a)} en ${SHORT[set[0].i]}`
-  if (same && set.length <= 4) return `${money(set[0].a)}${per}, ${set.map((x) => SHORT[x.i]).join(', ')}`
-  if (same) return `${money(set[0].a)}${per}, ${set.length} mois`
-  return 'variable'
-}
+const summary = (l: Pick<BudgetLine, 'amounts' | 'rhythm'>) => amountsSummary(l.amounts, l.rhythm === 'WEEK')
 
 const lineTotal = (l: BudgetLine) => sum(l.months.map((m) => m.planned))
 
 // ---------------------------------------------------------------- Édition d'une ligne
-
-type Mode = 'same' | 'some' | 'each'
-
-/** Mode de saisie qui décrit le mieux des montants : un seul, certains mois, ou mois par mois. */
-function modeOf(amounts: number[]): Mode {
-  const set = amounts.filter((a) => a > 0)
-  if (set.length === 0 || (set.length === 12 && set.every((a) => a === set[0]))) return 'same'
-  return set.every((a) => a === set[0]) ? 'some' : 'each'
-}
 
 type Draft = Omit<BudgetLineInput, 'amounts'> & {
   amounts: number[]
@@ -101,42 +69,6 @@ const NEW: Draft = {
   recurring: true,
   amounts: Array<number>(12).fill(0),
   hasActuals: false,
-}
-
-function Amount({
-  label,
-  value,
-  onChange,
-  suffix,
-  autoFocus,
-}: {
-  label: string
-  value: number
-  onChange: (v: number) => void
-  suffix?: string
-  autoFocus?: boolean
-}) {
-  return (
-    <NumberInput
-      label={label}
-      inputMode="decimal"
-      hideControls
-      value={value || ''}
-      onChange={(v) => onChange(round2(num(v)))}
-      min={0}
-      allowNegative={false}
-      decimalScale={2}
-      decimalSeparator=","
-      thousandSeparator=" "
-      data-autofocus={autoFocus || undefined}
-      rightSection={
-        <Text size="xs" c="dimmed" pr={6} style={{ whiteSpace: 'nowrap' }}>
-          {suffix ?? '€'}
-        </Text>
-      }
-      rightSectionWidth={suffix ? 56 : 28}
-    />
-  )
 }
 
 /** Panneau d'une dépense prévue : enregistrée seule, à la validation. */
@@ -167,23 +99,8 @@ function LineEditor({
         }
       : NEW,
   )
-  const [mode, setMode] = useState<Mode>(() => modeOf(d.amounts))
-  // « Certains mois » : les mois cochés et leur montant, gardés même sans montant saisi.
-  const [picked, setPicked] = useState<boolean[]>(() => d.amounts.map((a) => a > 0))
-  const [someAmount, setSomeAmount] = useState(() => d.amounts.find((a) => a > 0) ?? 0)
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
-  const amounts = mode === 'some' ? picked.map((p) => (p ? someAmount : 0)) : d.amounts
-  const first = amounts.find((a) => a > 0) ?? 0
-  const switchMode = (m: Mode) => {
-    // Passer d'un mode à l'autre garde ce qui a du sens : le montant, les mois choisis.
-    if (m === 'same') set({ amounts: Array<number>(12).fill(first) })
-    if (m === 'each') set({ amounts })
-    if (m === 'some') {
-      setPicked(mode === 'same' ? Array<boolean>(12).fill(false) : amounts.map((a) => a > 0))
-      setSomeAmount(first)
-    }
-    setMode(m)
-  }
+  const amounts = d.amounts
   const per = d.rhythm === 'WEEK' ? '€/sem' : undefined
   const planned = plannedMonths(amounts, d.rhythm, year)
   const valid = d.label.trim() !== '' && d.category.trim() !== ''
@@ -284,64 +201,14 @@ function LineEditor({
               />
             </div>
           </Tooltip>
-          <SegmentedControl
-            fullWidth
-            size="xs"
-            mt={6}
-            value={mode}
-            onChange={(v) => switchMode(v as Mode)}
-            data={[
-              { value: 'same', label: 'Tous les mois' },
-              { value: 'some', label: 'Certains mois' },
-              { value: 'each', label: 'Mois par mois' },
-            ]}
-          />
         </div>
-        {mode === 'same' && (
-          <Amount
-            label={d.rhythm === 'WEEK' ? 'Chaque semaine' : 'Chaque mois'}
-            value={first}
-            suffix={per}
-            autoFocus={!!line}
-            onChange={(v) => set({ amounts: Array<number>(12).fill(v) })}
-          />
-        )}
-        {mode === 'some' && (
-          <>
-            <Chip.Group
-              multiple
-              value={picked.flatMap((c, i) => (c ? [String(i)] : []))}
-              onChange={(v) => setPicked(picked.map((_, i) => v.includes(String(i))))}
-            >
-              <SimpleGrid cols={{ base: 4, sm: 6 }} spacing={6} verticalSpacing={6}>
-                {SHORT.map((m, i) => (
-                  <Chip key={m} value={String(i)} size="xs" styles={{ label: { width: '100%', justifyContent: 'center' } }}>
-                    {m}
-                  </Chip>
-                ))}
-              </SimpleGrid>
-            </Chip.Group>
-            <Amount
-              label={d.rhythm === 'WEEK' ? 'Chaque semaine de ces mois' : 'Chacun de ces mois'}
-              value={someAmount}
-              suffix={per}
-              onChange={setSomeAmount}
-            />
-          </>
-        )}
-        {mode === 'each' && (
-          <SimpleGrid cols={{ base: 3, sm: 4 }} spacing="xs" verticalSpacing="xs">
-            {MONTHS.map((m, i) => (
-              <Amount
-                key={m}
-                label={m}
-                value={d.amounts[i]}
-                suffix={per}
-                onChange={(v) => set({ amounts: d.amounts.map((x, k) => (k === i ? v : x)) })}
-              />
-            ))}
-          </SimpleGrid>
-        )}
+        <MonthAmounts
+          initial={d.amounts}
+          onChange={(amounts) => set({ amounts })}
+          suffix={per}
+          unit={d.rhythm === 'WEEK' ? 'semaine' : 'mois'}
+          autoFocus={!!line}
+        />
         <Text size="sm">
           Sur l’année : <b>{total(sum(planned))}</b>
           {d.rhythm === 'WEEK' && (
@@ -527,7 +394,7 @@ function TableView({
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Dépense</Table.Th>
-            {SHORT.map((m) => (
+            {SHORT_MONTHS.map((m) => (
               <Table.Th key={m} ta="right">
                 {m}
               </Table.Th>
