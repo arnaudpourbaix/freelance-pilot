@@ -89,6 +89,29 @@ export function useSavingsWithPrevious(year: number) {
 export const openingsOf = (current: Savings, previous: Savings, prevFlows: Flows | null) =>
   Object.fromEntries(ACCOUNTS.map((a) => [a, openingOf(a, current, previous, prevFlows)])) as Record<Account, Opening>
 
+/**
+ * Compte courant en fin de chaque mois de l'année : son solde au 1er janvier et le reste de
+ * chaque mois. Null sans trésorerie calculable (rémunération inconnue), foyer ou solde.
+ */
+export function useCheckingBalances(year: number) {
+  const summary = useFinanceSummary(year)
+  const cash = useCashFlow(year)
+  const { expenses } = useExpenses(year)
+  const { savings, prevFlows } = useSavingsWithPrevious(year)
+  const c = cash.data?.available ? cash.data : null
+  if (!summary.data || !c || !savings.data) return null
+  const flows = flowsOf(summary.data, c, expenses)
+  if (!flows) return null
+  const opening = openingOf('checking', savings.data.current, savings.data.previous, prevFlows)
+  return opening.amount === null ? null : balances(opening.amount, flows.checking)
+}
+
+export type Overdraft = { year: number; month: number; amount: number }
+
+/** Fins de mois à découvert de l'année, à partir du mois donné. */
+export const overdraftsOf = (year: number, months: (number | null)[] | null, from = 1): Overdraft[] =>
+  (months ?? []).flatMap((b, i) => (b !== null && b < -0.5 && i + 1 >= from ? [{ year, month: i + 1, amount: b }] : []))
+
 /** Ce qu'un solde vide reprendrait : le 31 décembre projeté de l'année précédente. */
 export const suggestedOf = (current: Savings, previous: Savings, prevFlows: Flows | null) =>
   Object.fromEntries(

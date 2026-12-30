@@ -39,6 +39,7 @@ import { setActingAs } from '../api.ts'
 import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
+import { OverdraftAlert } from '../components/OverdraftAlert.tsx'
 import { ReconciliationAlert } from '../components/ReconciliationAlert.tsx'
 import { UnsavedChangesPrompt } from '../components/UnsavedChangesPrompt.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
@@ -169,6 +170,8 @@ export function AppLayout() {
             {domain.key === 'recherche' && !acting && <CampaignSelect />}
             {/* Écarts du compte pro : visibles partout, tant qu'ils ne sont pas traités. */}
             <ReconciliationAlert enabled={!allowed || allowed.includes('/finances/operations')} />
+            {/* Découvert du compte courant prévu : le propriétaire seul, qui règle l'épargne. */}
+            {!acting && <OverdraftAlert />}
             {!acting && <NotificationBell />}
             <UserMenu />
           </Group>

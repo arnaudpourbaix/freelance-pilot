@@ -192,6 +192,12 @@ mois** détaille les soldes des 12 mois.
 
 - **Compte courant** : reçoit le reste de chaque mois (rentrées − épargne programmée − dépenses,
   hors train de vie compris). Une alerte signale le mois où il passerait sous zéro.
+  Un découvert n'est pas possible : tant qu'une fin de mois est prévue à découvert, du mois en
+  cours à la fin de l'année prochaine, la barre du haut affiche « N à découvert » en rouge sur
+  toutes les pages (propriétaire seul). L'infobulle liste les mois ; un clic ouvre le Budget de la
+  première année concernée, qui l'affiche aussi en tête, tous onglets confondus. À corriger en
+  réduisant l'épargne programmée ou les dépenses prévues. Il faut la rémunération de la
+  Trésorerie et le solde du compte courant au 1er janvier (saisi ou repris).
 - **Livrets** : les versements vers les livrets de l'épargne programmée.
 - **Assurances vie** : l'épargne programmée du foyer et l'assurance vie payée par l'EURL.
 - **PER** : PER perso (déclarant et conjoint) et PER pro payé par l'EURL.

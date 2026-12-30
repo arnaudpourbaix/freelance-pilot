@@ -54,7 +54,7 @@ import { householdMonthly, savingsYear, scheduledYear, type HouseholdMonthly } f
 import { useActing, useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
-import { openingsOf, useSavingsWithPrevious } from './accounts.ts'
+import { openingsOf, overdraftsOf, useCheckingBalances, useSavingsWithPrevious } from './accounts.ts'
 import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
 
 const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
@@ -1046,6 +1046,7 @@ export function BudgetPage() {
   const [tab, setTab] = useState<string | null>('summary')
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
+  const overdrafts = overdraftsOf(year, useCheckingBalances(year))
   // Catégories proposées : de départ (renommées), utilisées, et créées dans les Paramètres ; pas
   // « Hors budget », qui n'est pas une dépense. Mémoïsé sur leur contenu : les lignes de la grille
   // ne se redessinent pas tant que la liste ne change pas.
@@ -1060,6 +1061,18 @@ export function BudgetPage() {
   return (
     <Stack>
       <Title order={2}>Budget {year}</Title>
+      {overdrafts.length > 0 && (
+        <Alert color="red" title="Compte courant à découvert">
+          Le compte courant finit à découvert{' '}
+          {overdrafts.map((o, i) => (
+            <span key={o.month}>
+              {i > 0 && (i === overdrafts.length - 1 ? ' et ' : ', ')}
+              fin {MONTHS[o.month - 1].toLowerCase()} (<Signed value={o.amount} />)
+            </span>
+          ))}
+          . Ce n’est pas possible : réduis l’épargne programmée (Paramètres, Foyer) ou les dépenses prévues.
+        </Alert>
+      )}
       <Tabs value={tab} onChange={setTab}>
         <Tabs.List>
           <Tabs.Tab value="summary">Synthèse</Tabs.Tab>
