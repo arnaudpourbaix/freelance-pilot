@@ -1051,9 +1051,9 @@ export type Goals = {
    */
   reserveLiving?: number;
   /**
-   * Compte courant + livrets au 31 décembre, hors surplus de l'année : soldes au 1er janvier,
-   * plus les versements vers les livrets, moins les dépenses hors train de vie. Le surplus de
-   * chaque stratégie (disponible − nécessaire) s'y ajoute. Absent : 0, seule l'année compte.
+   * Épargne de l'année sur le compte courant et les livrets, hors surplus : versements vers
+   * les livrets moins dépenses hors train de vie (les soldes au 1er janvier ne comptent pas). Le
+   * surplus de chaque stratégie (disponible − nécessaire) s'y ajoute. Absent : 0.
    */
   reserveBase?: number;
   /** Taux d'impôt sur le revenu quand la trésorerie sera reprise en rémunération (intercontrat). */
@@ -1351,7 +1351,8 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     const value = finalValue(projection, p.socialRate, rates);
     const enough = need <= 0 || projection.available >= need - 0.5;
     const savings = need > 0 ? Math.max(0, projection.available - need) : 0;
-    // Compte courant + livrets au 31 décembre : la trésorerie de l'EURL n'y compte pas (à part).
+    // Épargne de l'année sur le compte courant et les livrets ; la trésorerie de l'EURL n'y
+    // compte pas (à part).
     const reserve = (goals.reserveBase ?? 0) + (need > 0 ? projection.available - need : 0);
     return {
       levers,
@@ -1361,7 +1362,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       income: need > 0 && enough ? needMonthly : projection.available / 12,
       /** Épargne personnelle mensuelle : le surplus au-delà du nécessaire. */
       savings: savings / 12,
-      /** Réserve d'intercontrat : compte courant + livrets au 31 décembre. */
+      /** Réserve d'intercontrat : épargne de l'année sur le compte courant et les livrets. */
       reserve,
       /** Durée couverte : réserve ÷ ce qui manque chaque mois ; null sans nécessaire ou sans manque. */
       reserveMonths: needMonthly > 0 && gap > 0 ? Math.max(0, reserve) / gap : null,

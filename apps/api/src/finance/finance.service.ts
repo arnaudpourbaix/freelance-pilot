@@ -1149,10 +1149,9 @@ export class FinanceService {
    * avec le PER perso et l'impôt, moins le salaire du conjoint et les allocations.
    */
   async needOf(userId: number, year: number, s: Awaited<ReturnType<FinanceService['summary']>>): Promise<Need> {
-    const [budget, goals, balances] = await Promise.all([
+    const [budget, goals] = await Promise.all([
       this.budget.get(userId, year),
       this.prisma.financeGoals.findUnique({ where: { userId } }),
-      this.prisma.householdSavings.findUnique({ where: { userId_year: { userId, year } } }),
     ]);
     // Budget tenu pour l'année : des lignes, ou des dépenses réelles relevées.
     const kept = budget.lines.length > 0 || budget.totals.some((t) => t.actual > 0);
@@ -1172,7 +1171,6 @@ export class FinanceService {
       const allowances = s.allowances.available ? s.allowances.annual / 12 : 0;
       minPay = Math.max(0, Math.round(monthly + per + tax - s.partnerIncome / 12 - allowances));
     }
-    const liquid = [balances?.checking ?? null, balances?.savings ?? null];
     return {
       expenses,
       entered,
@@ -1180,7 +1178,6 @@ export class FinanceService {
       monthly,
       source: expenses !== null ? 'budget' : entered !== null ? 'entered' : null,
       minPay,
-      liquidOpening: liquid.every((x) => x === null) ? null : liquid.reduce<number>((t, x) => t + (x ?? 0), 0),
       savingsYear: round2(transfers.reduce((t, x) => t + x, 0)),
       exceptionalYear: kept ? round2(total(budget.exceptionalTotals)) : 0,
     };
@@ -1813,8 +1810,6 @@ export type Need = {
   source: 'budget' | 'entered' | null;
   /** Rémunération à verser chaque mois pour le couvrir ; null : foyer ou impôt manquant. */
   minPay: number | null;
-  /** Compte courant + livrets au 1er janvier, saisis ; null : aucun des deux. */
-  liquidOpening: number | null;
   /** Versements vers les livrets et dépenses hors train de vie de l'année. */
   savingsYear: number;
   exceptionalYear: number;
@@ -1822,15 +1817,15 @@ export type Need = {
 
 /**
  * Objectifs complétés du nécessaire du foyer : le nécessaire demandé est remplacé par celui du
- * Budget (ou des dépenses saisies), et la réserve se compte en compte courant + livrets au
- * 31 décembre, sur le train de vie.
+ * Budget (ou des dépenses saisies), et la réserve se compte en épargne de l'année sur le compte
+ * courant et les livrets (sans leurs soldes au 1er janvier), sur le train de vie.
  */
 function withNeed(goals: Goals, need: Need): Goals {
   return {
     ...goals,
     needMonthly: (goals.needMonthly ?? 0) > 0 ? (need.monthly ?? goals.needMonthly) : 0,
     reserveLiving: need.expenses ?? need.entered ?? undefined,
-    reserveBase: (need.liquidOpening ?? 0) + need.savingsYear - need.exceptionalYear,
+    reserveBase: need.savingsYear - need.exceptionalYear,
   };
 }
 

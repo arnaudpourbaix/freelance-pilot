@@ -207,8 +207,9 @@ mois** détaille les soldes des 12 mois.
 - **Assurances vie** : l'épargne programmée du foyer et l'assurance vie payée par l'EURL.
 - **PER** : PER perso (déclarant et conjoint) et PER pro payé par l'EURL.
 
-**Réserve d'intercontrat au 31 décembre** : compte courant + livrets projetés, disponibles à tout
-moment (assurances vie et PER n'y comptent pas). Sa durée en mois se compte sur ce qui manque
+**Réserve d'intercontrat de l'année** : l'épargne constituée dans l'année sur le compte courant
+et les livrets, disponibles à tout moment, sans leurs soldes au 1er janvier (assurances vie et
+PER n'y comptent pas). Sa durée en mois se compte sur ce qui manque
 chaque mois sans rémunération : le train de vie du Budget (ou les dépenses saisies dans
 Optimisation), moins le salaire du conjoint et les allocations, qui continuent. Face à l'objectif
 de réserve d'Optimisation, s'il est coché : atteint, ou ce qui manque en euros.
@@ -335,18 +336,17 @@ avant sont reprises à la première visite) :
   charges) se paie euro pour euro : la marge l'absorbe. Elle vaut aussi pour le meilleur
   dosage et pour le bouton « Repasser sous le plafond CAF » ; les allocations affichées
   restent calculées avec les vrais plafonds.
-- **Réserve d'intercontrat** : N mois couverts par le **compte courant et les livrets au
-  31 décembre**, comme dans la Synthèse annuelle : soldes au 1er janvier (saisis dans
-  Paramètres → Foyer ; sans eux, seule l'année compte), plus les versements vers les livrets,
-  moins les dépenses hors train de vie, plus le surplus de chaque stratégie au-delà du
-  nécessaire. La **trésorerie de l'EURL** est donnée en complément (« + N mois dans
+- **Réserve d'intercontrat** : N mois couverts par l'**épargne de l'année sur le compte
+  courant et les livrets**, comme dans la Synthèse annuelle, sans leurs soldes au 1er janvier :
+  versements vers les livrets, moins les dépenses hors train de vie, plus le surplus de chaque
+  stratégie au-delà du nécessaire. La **trésorerie de l'EURL** est donnée en complément (« + N mois dans
   l'EURL », pour ce qu'elle donnera une fois versée : après cotisations et impôt au taux de la
   reprise), sans compter pour l'objectif : elle n'est pas disponible tout de suite. La réserve
   demande un nécessaire. Sa durée se compte sur **ce qui manque** chaque mois pendant
   l'intercontrat : le train de vie (l'épargne programmée s'arrête), moins le salaire du conjoint
   et les allocations (calculées sur N − 2), qui continuent. Par exemple, avec 6 000 € de train
   de vie, 2 000 € de salaire du conjoint et 771 € d'allocations, il manque 3 229 € par mois :
-  40 000 € sur le compte courant et les livrets couvrent environ 12 mois.
+  40 000 € épargnés dans l'année couvrent environ 12 mois.
 - **Revenu nécessaire** : le [nécessaire du foyer](#nécessaire-du-foyer), repris du Budget
   (train de vie et épargne programmée) ; sans budget tenu, les dépenses saisies ici plus
   l'épargne programmée. Tu reçois juste de quoi garder ce revenu net mensuel pour le

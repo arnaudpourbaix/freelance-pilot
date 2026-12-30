@@ -522,7 +522,7 @@ function GoalsCard({
                     label="Réserve d’intercontrat"
                     value={`${decimal(best.reserveMonths)} mois`}
                     hint={
-                      `${euros(best.reserve)} sur le compte courant et les livrets au 31 décembre, pour ${euros(comparison.reserveGap)} à compléter par mois` +
+                      `${euros(best.reserve)} épargnés dans l’année (compte courant et livrets), pour ${euros(comparison.reserveGap)} à compléter par mois` +
                       (best.treasuryMonths ? ` ; en plus, ${decimal(best.treasuryMonths)} mois dans l’EURL (hors objectif)` : '')
                     }
                   />
@@ -565,13 +565,11 @@ function GoalsCard({
                   )
                 }
                 const months = Math.max(...enough.map((x) => x.reserveMonths ?? 0))
-                const b0 = need.liquidOpening === null
                 return (
                   <>
-                    Réserve hors d’atteinte en {year} : en gardant le nécessaire du foyer, le compte courant et les
-                    livrets couvrent au plus <b>{decimal(months)} mois</b> au 31 décembre, pour {goals.reserveMonths}{' '}
+                    Réserve hors d’atteinte en {year} : en gardant le nécessaire du foyer, l’épargne de l’année sur le
+                    compte courant et les livrets couvre au plus <b>{decimal(months)} mois</b>, pour {goals.reserveMonths}{' '}
                     demandés. Baisse la réserve, le train de vie ou les dépenses hors train de vie.
-                    {b0 && ' Soldes au 1er janvier non saisis (Paramètres, Foyer) : seule l’année compte.'}
                   </>
                 )
               })()}
@@ -680,9 +678,9 @@ function GoalsCard({
               sans revenu nécessaire, c’est tout le disponible. Avec, le surplus est de l’épargne personnelle.
             </Note>
             <Note term="Réserve">
-              compte courant + livrets au 31 décembre : soldes au 1er janvier, versements vers les livrets, moins les
-              dépenses hors train de vie ({euros(comparison.reserveBase)} en tout), plus le surplus de l’année de chaque
-              stratégie. La trésorerie de l’EURL, une fois reprise, est indiquée en plus mais ne compte pas pour
+              l’épargne de l’année sur le compte courant et les livrets, sans leurs soldes au 1er janvier : versements
+              vers les livrets moins dépenses hors train de vie ({euros(comparison.reserveBase)}), plus le surplus de
+              chaque stratégie. La trésorerie de l’EURL, une fois reprise, est indiquée en plus mais ne compte pas pour
               l’objectif : elle n’est pas disponible tout de suite.
             </Note>
             <Note term="Durée de la réserve">

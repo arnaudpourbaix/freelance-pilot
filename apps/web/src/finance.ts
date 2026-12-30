@@ -528,8 +528,6 @@ export type Projection = {
 
 /** Nécessaire du foyer par mois, et la rémunération minimale qui le couvre. */
 export type Need = {
-  /** Compte courant + livrets au 1er janvier, saisis ; null : aucun des deux. */
-  liquidOpening: number | null
   /** Versements vers les livrets et dépenses hors train de vie de l'année. */
   savingsYear: number
   exceptionalYear: number
@@ -599,7 +597,7 @@ export type Simulation =
         reserveTarget: number
         /** Train de vie mensuel sur lequel la durée se compte. */
         reserveLiving: number
-        /** Compte courant + livrets au 31 décembre, hors surplus de l'année. */
+        /** Épargne de l'année sur le compte courant et les livrets, hors surplus : livrets − hors train de vie. */
         reserveBase: number
         notes: OptimizationStep[]
         /** Stratégie la plus rentable qui respecte le nécessaire et la réserve ; null : aucune. */
@@ -619,7 +617,7 @@ export type Strategy = {
   income: number
   /** Épargne personnelle mensuelle (surplus au-delà du nécessaire). */
   savings: number
-  /** Réserve d'intercontrat : compte courant + livrets au 31 décembre ; et sa durée en mois. */
+  /** Réserve d'intercontrat : épargne de l'année sur le compte courant et les livrets ; et sa durée en mois. */
   reserve: number
   reserveMonths: number | null
   /** En complément, hors objectif : la trésorerie de l'EURL une fois reprise, en mois. */

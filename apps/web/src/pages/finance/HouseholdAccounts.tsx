@@ -33,8 +33,8 @@ function Amount({ value, strong }: { value: number | null; strong?: boolean }) {
 }
 
 /**
- * Réserve d'intercontrat disponible au 31 décembre : compte courant et livrets, disponibles à
- * tout moment. Sa durée se compte sur ce qui manque chaque mois sans rémunération : le train de
+ * Réserve d'intercontrat de l'année : l'épargne constituée dans l'année sur le compte courant et
+ * les livrets, disponibles à tout moment, sans leurs soldes au 1er janvier. Sa durée se compte sur ce qui manque chaque mois sans rémunération : le train de
  * vie, moins le salaire du conjoint et les allocations, qui continuent.
  */
 function Reserve({
@@ -58,10 +58,10 @@ function Reserve({
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <div>
           <Text size="sm" fw={600}>
-            Réserve d’intercontrat au 31 décembre
+            Réserve d’intercontrat de l’année
           </Text>
           <Text size="xs" c="dimmed">
-            Compte courant + livrets, disponibles à tout moment.
+            Épargnée dans l’année sur le compte courant et les livrets, sans leurs soldes au 1er janvier.
           </Text>
         </div>
         <Text fw={700} style={{ whiteSpace: 'nowrap' }}>
@@ -218,9 +218,7 @@ export function HouseholdAccounts({
 
           <Reserve
             amount={
-              monthly.checking[11] === null || monthly.savings[11] === null
-                ? null
-                : monthly.checking[11] + monthly.savings[11]
+              moved('checking') === null || moved('savings') === null ? null : moved('checking')! + moved('savings')!
             }
             s={s}
             c={c}
