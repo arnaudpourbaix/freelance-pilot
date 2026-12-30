@@ -521,7 +521,10 @@ function GoalsCard({
                   <Stat
                     label="Réserve d’intercontrat"
                     value={`${decimal(best.reserveMonths)} mois`}
-                    hint={`${euros(best.reserve)} mis de côté dans l’année, pour ${euros(comparison.reserveGap)} à compléter par mois`}
+                    hint={
+                      `${euros(best.reserve)} sur le compte courant et les livrets au 31 décembre, pour ${euros(comparison.reserveGap)} à compléter par mois` +
+                      (best.treasuryMonths ? ` ; en plus, ${decimal(best.treasuryMonths)} mois dans l’EURL (hors objectif)` : '')
+                    }
                   />
                 )}
                 <Stat
@@ -562,11 +565,13 @@ function GoalsCard({
                   )
                 }
                 const months = Math.max(...enough.map((x) => x.reserveMonths ?? 0))
+                const b0 = need.liquidOpening === null
                 return (
                   <>
-                    Réserve hors d’atteinte en {year} : avec {euros(comparison.needMonthly)} par mois,
-                    l’année met de côté environ <b>{decimal(months)} mois</b> de réserve, pour{' '}
-                    {goals.reserveMonths} demandés. Baisse la réserve ou le nécessaire du foyer.
+                    Réserve hors d’atteinte en {year} : en gardant le nécessaire du foyer, le compte courant et les
+                    livrets couvrent au plus <b>{decimal(months)} mois</b> au 31 décembre, pour {goals.reserveMonths}{' '}
+                    demandés. Baisse la réserve, le train de vie ou les dépenses hors train de vie.
+                    {b0 && ' Soldes au 1er janvier non saisis (Paramètres, Foyer) : seule l’année compte.'}
                   </>
                 )
               })()}
@@ -640,6 +645,11 @@ function GoalsCard({
                         {comparison.reserveTarget > 0 && (
                           <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }} c={x.reserveOk ? undefined : 'orange'}>
                             {decimal(x.reserveMonths ?? 0)} mois
+                            {!!x.treasuryMonths && (
+                              <Text size="xs" c="dimmed">
+                                + {decimal(x.treasuryMonths)} dans l’EURL
+                              </Text>
+                            )}
                           </Table.Td>
                         )}
                         <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
@@ -669,11 +679,16 @@ function GoalsCard({
             <Note term="Revenu net mensuel">
               sans revenu nécessaire, c’est tout le disponible. Avec, le surplus est de l’épargne personnelle.
             </Note>
-            <Note term="Réserve">cette épargne de l’année, plus la trésorerie de l’EURL telle que reprise plus tard.</Note>
+            <Note term="Réserve">
+              compte courant + livrets au 31 décembre : soldes au 1er janvier, versements vers les livrets, moins les
+              dépenses hors train de vie ({euros(comparison.reserveBase)} en tout), plus le surplus de l’année de chaque
+              stratégie. La trésorerie de l’EURL, une fois reprise, est indiquée en plus mais ne compte pas pour
+              l’objectif : elle n’est pas disponible tout de suite.
+            </Note>
             <Note term="Durée de la réserve">
-              calculée sur ce qui manque chaque mois pendant l’intercontrat : {euros(comparison.needMonthly)}{' '}
-              nécessaires, moins le salaire du conjoint et les allocations, qui continuent, soit{' '}
-              {euros(comparison.reserveGap)} par mois.
+              calculée sur ce qui manque chaque mois pendant l’intercontrat : le train de vie (
+              {euros(comparison.reserveLiving)}, sans l’épargne programmée, suspendue), moins le salaire du conjoint et
+              les allocations, qui continuent, soit {euros(comparison.reserveGap)} par mois.
             </Note>
             <Note term="Valeur finale">
               ce que le foyer garde une fois tout sorti. C’est la somme du disponible de l’année, des allocations{' '}

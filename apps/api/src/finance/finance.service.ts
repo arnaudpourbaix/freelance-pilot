@@ -1149,9 +1149,10 @@ export class FinanceService {
    * avec le PER perso et l'impôt, moins le salaire du conjoint et les allocations.
    */
   async needOf(userId: number, year: number, s: Awaited<ReturnType<FinanceService['summary']>>): Promise<Need> {
-    const [budget, goals] = await Promise.all([
+    const [budget, goals, balances] = await Promise.all([
       this.budget.get(userId, year),
       this.prisma.financeGoals.findUnique({ where: { userId } }),
+      this.prisma.householdSavings.findUnique({ where: { userId_year: { userId, year } } }),
     ]);
     // Budget tenu pour l'année : des lignes, ou des dépenses réelles relevées.
     const kept = budget.lines.length > 0 || budget.totals.some((t) => t.actual > 0);
@@ -1171,6 +1172,7 @@ export class FinanceService {
       const allowances = s.allowances.available ? s.allowances.annual / 12 : 0;
       minPay = Math.max(0, Math.round(monthly + per + tax - s.partnerIncome / 12 - allowances));
     }
+    const liquid = [balances?.checking ?? null, balances?.savings ?? null];
     return {
       expenses,
       entered,
@@ -1178,6 +1180,9 @@ export class FinanceService {
       monthly,
       source: expenses !== null ? 'budget' : entered !== null ? 'entered' : null,
       minPay,
+      liquidOpening: liquid.every((x) => x === null) ? null : liquid.reduce<number>((t, x) => t + (x ?? 0), 0),
+      savingsYear: round2(transfers.reduce((t, x) => t + x, 0)),
+      exceptionalYear: kept ? round2(total(budget.exceptionalTotals)) : 0,
     };
   }
 
@@ -1582,10 +1587,7 @@ export class FinanceService {
     // Le nécessaire demandé est remplacé par celui du Budget (ou des dépenses saisies), épargne
     // programmée comprise : le même que pour l'alerte et la Trésorerie.
     const need = await this.needOf(userId, year, await this.summary(userId, year, now));
-    const goals =
-      requested && (requested.needMonthly ?? 0) > 0
-        ? { ...requested, needMonthly: need.monthly ?? requested.needMonthly }
-        : requested;
+    const goals = requested && withNeed(requested, need);
     const round = (r: ReturnType<typeof projectYear>) => ({
       ...r,
       margin: round2(r.margin),
@@ -1639,6 +1641,8 @@ export class FinanceService {
           needMonthly: c.needMonthly,
           reserveGap: round2(c.reserveGap),
           reserveTarget: round2(c.reserveTarget),
+          reserveLiving: round2(c.reserveLiving),
+          reserveBase: round2(c.reserveBase),
           notes: c.notes,
           best: c.best,
           strategies: c.strategies.map((x) => ({
@@ -1656,6 +1660,7 @@ export class FinanceService {
             savings: round2(x.savings),
             reserve: round2(x.reserve),
             reserveMonths: x.reserveMonths === null ? null : Math.round(x.reserveMonths * 10) / 10,
+            treasuryMonths: x.treasuryMonths === null ? null : Math.round(x.treasuryMonths * 10) / 10,
             enough: x.enough,
             reserveOk: x.reserveOk,
             perSaving: round2(x.perSaving),
@@ -1680,7 +1685,8 @@ export class FinanceService {
     const base = await this.projectionBase(userId, year, now);
     if (!base.available) return null;
     const s = await this.summary(userId, year, now);
-    const goals = storedGoals(row.value, base.selfEmployed === null, await this.needOf(userId, year, s));
+    const need = await this.needOf(userId, year, s);
+    const goals = withNeed(storedGoals(row.value, base.selfEmployed === null, need), need);
     if (!goals.per && !goals.caf && !goals.reserveMonths && !goals.needMonthly) return null;
     const c = compareStrategies(base.input, base.currentLevers, goals);
     const best = c.strategies.find((x) => x.key === c.best);
@@ -1807,7 +1813,26 @@ export type Need = {
   source: 'budget' | 'entered' | null;
   /** Rémunération à verser chaque mois pour le couvrir ; null : foyer ou impôt manquant. */
   minPay: number | null;
+  /** Compte courant + livrets au 1er janvier, saisis ; null : aucun des deux. */
+  liquidOpening: number | null;
+  /** Versements vers les livrets et dépenses hors train de vie de l'année. */
+  savingsYear: number;
+  exceptionalYear: number;
 };
+
+/**
+ * Objectifs complétés du nécessaire du foyer : le nécessaire demandé est remplacé par celui du
+ * Budget (ou des dépenses saisies), et la réserve se compte en compte courant + livrets au
+ * 31 décembre, sur le train de vie.
+ */
+function withNeed(goals: Goals, need: Need): Goals {
+  return {
+    ...goals,
+    needMonthly: (goals.needMonthly ?? 0) > 0 ? (need.monthly ?? goals.needMonthly) : 0,
+    reserveLiving: need.expenses ?? need.entered ?? undefined,
+    reserveBase: (need.liquidOpening ?? 0) + need.savingsYear - need.exceptionalYear,
+  };
+}
 
 /** Objectifs enregistrés par la page Optimisation, tels que les envoie la page. */
 function storedGoals(value: Prisma.JsonValue, eurl: boolean, need: Need | null = null): Goals {

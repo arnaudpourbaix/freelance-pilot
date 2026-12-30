@@ -335,15 +335,18 @@ avant sont reprises à la première visite) :
   charges) se paie euro pour euro : la marge l'absorbe. Elle vaut aussi pour le meilleur
   dosage et pour le bouton « Repasser sous le plafond CAF » ; les allocations affichées
   restent calculées avec les vrais plafonds.
-- **Réserve d'intercontrat** : N mois de revenu nécessaire, constitués au choix par
-  l'**épargne personnelle** de l'année (le surplus au-delà du nécessaire, compté euro pour
-  euro) et par la **trésorerie de l'EURL**. Celle-ci compte pour ce qu'elle donnera une fois
-  versée en rémunération pendant l'intercontrat : après cotisations et impôt au taux de la
-  reprise. La réserve demande un revenu nécessaire. Sa durée se compte sur **ce qui manque**
-  chaque mois pendant l'intercontrat : le salaire du conjoint et les allocations (calculées
-  sur N − 2) continuent. Par exemple, avec 6 000 € nécessaires, 2 000 € de salaire du
-  conjoint et 771 € d'allocations, il manque 3 229 € par mois : 40 000 € de réserve couvrent
-  environ 12 mois.
+- **Réserve d'intercontrat** : N mois couverts par le **compte courant et les livrets au
+  31 décembre**, comme dans la Synthèse annuelle : soldes au 1er janvier (saisis dans
+  Paramètres → Foyer ; sans eux, seule l'année compte), plus les versements vers les livrets,
+  moins les dépenses hors train de vie, plus le surplus de chaque stratégie au-delà du
+  nécessaire. La **trésorerie de l'EURL** est donnée en complément (« + N mois dans
+  l'EURL », pour ce qu'elle donnera une fois versée : après cotisations et impôt au taux de la
+  reprise), sans compter pour l'objectif : elle n'est pas disponible tout de suite. La réserve
+  demande un nécessaire. Sa durée se compte sur **ce qui manque** chaque mois pendant
+  l'intercontrat : le train de vie (l'épargne programmée s'arrête), moins le salaire du conjoint
+  et les allocations (calculées sur N − 2), qui continuent. Par exemple, avec 6 000 € de train
+  de vie, 2 000 € de salaire du conjoint et 771 € d'allocations, il manque 3 229 € par mois :
+  40 000 € sur le compte courant et les livrets couvrent environ 12 mois.
 - **Revenu nécessaire** : le [nécessaire du foyer](#nécessaire-du-foyer), repris du Budget
   (train de vie et épargne programmée) ; sans budget tenu, les dépenses saisies ici plus
   l'épargne programmée. Tu reçois juste de quoi garder ce revenu net mensuel pour le

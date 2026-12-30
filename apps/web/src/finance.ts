@@ -528,6 +528,11 @@ export type Projection = {
 
 /** Nécessaire du foyer par mois, et la rémunération minimale qui le couvre. */
 export type Need = {
+  /** Compte courant + livrets au 1er janvier, saisis ; null : aucun des deux. */
+  liquidOpening: number | null
+  /** Versements vers les livrets et dépenses hors train de vie de l'année. */
+  savingsYear: number
+  exceptionalYear: number
   /** Train de vie moyen du Budget (hors dépenses hors train de vie) ; null : budget non tenu. */
   expenses: number | null
   /** Dépenses saisies dans Optimisation, faute de budget ; null : rien. */
@@ -588,10 +593,14 @@ export type Simulation =
       comparison: {
         rates: { payout: number; retirement: number; lock: number }
         needMonthly: number
-        /** Ce qui manque chaque mois pendant l'intercontrat (nécessaire − conjoint − allocations). */
+        /** Ce qui manque chaque mois pendant l'intercontrat (train de vie − conjoint − allocations). */
         reserveGap: number
         /** Réserve d'intercontrat visée (mois × ce qui manque) ; 0 : aucune. */
         reserveTarget: number
+        /** Train de vie mensuel sur lequel la durée se compte. */
+        reserveLiving: number
+        /** Compte courant + livrets au 31 décembre, hors surplus de l'année. */
+        reserveBase: number
         notes: OptimizationStep[]
         /** Stratégie la plus rentable qui respecte le nécessaire et la réserve ; null : aucune. */
         best: StrategyKey | null
@@ -610,9 +619,11 @@ export type Strategy = {
   income: number
   /** Épargne personnelle mensuelle (surplus au-delà du nécessaire). */
   savings: number
-  /** Réserve d'intercontrat : épargne de l'année + trésorerie reprise ; en mois de nécessaire. */
+  /** Réserve d'intercontrat : compte courant + livrets au 31 décembre ; et sa durée en mois. */
   reserve: number
   reserveMonths: number | null
+  /** En complément, hors objectif : la trésorerie de l'EURL une fois reprise, en mois. */
+  treasuryMonths: number | null
   enough: boolean
   reserveOk: boolean
   /** Impôt sur le revenu économisé par les versements PER. */

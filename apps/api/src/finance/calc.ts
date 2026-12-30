@@ -1044,6 +1044,18 @@ export type Goals = {
   reserveMonths: number;
   /** Revenu net mensuel du foyer nécessaire pour vivre ; 0 : pas de contrainte. */
   needMonthly?: number;
+  /**
+   * Train de vie mensuel : la durée de la réserve se compte sur lui (moins conjoint et
+   * allocations), pas sur l'épargne programmée, suspendue pendant l'intercontrat. Absent : le
+   * nécessaire.
+   */
+  reserveLiving?: number;
+  /**
+   * Compte courant + livrets au 31 décembre, hors surplus de l'année : soldes au 1er janvier,
+   * plus les versements vers les livrets, moins les dépenses hors train de vie. Le surplus de
+   * chaque stratégie (disponible − nécessaire) s'y ajoute. Absent : 0, seule l'année compte.
+   */
+  reserveBase?: number;
   /** Taux d'impôt sur le revenu quand la trésorerie sera reprise en rémunération (intercontrat). */
   payoutRate?: number;
   /** Taux d'impôt sur le revenu à la sortie du PER (retraite). */
@@ -1295,8 +1307,10 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const needMonthly = goals.needMonthly ?? 0;
   const need = needMonthly * 12;
   // Pendant l'intercontrat, le salaire du conjoint et les allocations (ressources de N − 2)
-  // continuent : la réserve ne couvre que ce qui manque pour atteindre le nécessaire.
-  const gap = Math.max(0, needMonthly - p.partnerIncome / 12 - (p.received ?? 0) / 12);
+  // continuent, et l'épargne programmée s'arrête : la réserve ne couvre que ce qui manque au
+  // train de vie.
+  const living = goals.reserveLiving ?? needMonthly;
+  const gap = Math.max(0, living - p.partnerIncome / 12 - (p.received ?? 0) / 12);
   const target = need > 0 ? gap * goals.reserveMonths : 0;
   // Décisions prises avec la marge de sécurité CAF ; chiffres affichés avec les vrais plafonds.
   const safe = withCafMargin(p, goals.cafMargin ?? 0);
@@ -1337,7 +1351,8 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     const value = finalValue(projection, p.socialRate, rates);
     const enough = need <= 0 || projection.available >= need - 0.5;
     const savings = need > 0 ? Math.max(0, projection.available - need) : 0;
-    const reserve = savings + value.treasury;
+    // Compte courant + livrets au 31 décembre : la trésorerie de l'EURL n'y compte pas (à part).
+    const reserve = (goals.reserveBase ?? 0) + (need > 0 ? projection.available - need : 0);
     return {
       levers,
       projection,
@@ -1346,10 +1361,12 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       income: need > 0 && enough ? needMonthly : projection.available / 12,
       /** Épargne personnelle mensuelle : le surplus au-delà du nécessaire. */
       savings: savings / 12,
-      /** Réserve d'intercontrat : épargne de l'année + trésorerie reprise. */
+      /** Réserve d'intercontrat : compte courant + livrets au 31 décembre. */
       reserve,
       /** Durée couverte : réserve ÷ ce qui manque chaque mois ; null sans nécessaire ou sans manque. */
-      reserveMonths: needMonthly > 0 && gap > 0 ? reserve / gap : null,
+      reserveMonths: needMonthly > 0 && gap > 0 ? Math.max(0, reserve) / gap : null,
+      /** En complément, hors objectif : la trésorerie de l'EURL, une fois reprise, en mois. */
+      treasuryMonths: needMonthly > 0 && gap > 0 ? value.treasury / gap : null,
       enough,
       reserveOk: target <= 0 || reserve >= target - 0.5,
     };
@@ -1416,8 +1433,10 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   return {
     rates,
     needMonthly,
-    /** Ce qui manque chaque mois pendant l'intercontrat (nécessaire − conjoint − allocations). */
+    /** Ce qui manque chaque mois pendant l'intercontrat (train de vie − conjoint − allocations). */
     reserveGap: gap,
+    reserveLiving: living,
+    reserveBase: goals.reserveBase ?? 0,
     reserveTarget: target,
     notes,
     strategies: out.map((x) => ({
