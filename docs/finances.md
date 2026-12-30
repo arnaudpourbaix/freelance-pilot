@@ -177,9 +177,14 @@ train de vie) et **épargne de l'année**, avec sa part dans ce qui revient au f
   assurance vie payés par l'EURL. Sa part se calcule sur ce qui revient au foyer : rentrées, PER
   pro et assurance vie de l'EURL. Le **bénéfice laissé dans la société** est affiché à part, non
   compté : il reste dans l'EURL.
-- **Entreprise et impôt** : du chiffre d'affaires au revenu net du foyer (charges, marge,
-  cotisations, rémunération, dividendes, revenu imposable, impôt, allocations), et le chiffre
-  d'affaires par mois.
+- **Entreprise et impôt** : à l'IS, trois chiffres clés en tête : bénéfice laissé dans l'EURL,
+  **impôt sur les sociétés** de l'exercice (acomptes payés dans l'année, d'après l'IS de N − 1,
+  et solde le 15 mai N + 1) et trésorerie après IS. Puis du chiffre d'affaires au revenu net du
+  foyer (charges, marge, bénéfice laissé et son IS, cotisations, rémunération, dividendes,
+  revenu imposable, impôt, allocations), et le chiffre d'affaires par mois. L'IS ne dépend que
+  du bénéfice de l'année : la réserve de sécurité du compte pro n'y change rien. Elle décale
+  seulement les versements de rémunération, qui restent déductibles de l'année même payés en
+  janvier.
 
 Sans foyer ou barème de l'impôt de l'année, ou sans dépenses connues (ni budget tenu ni revenu
 nécessaire pour vivre), les montants du foyer et de l'épargne s'affichent « — ».
@@ -333,7 +338,9 @@ avant sont reprises à la première visite) :
   sur N − 2) continuent. Par exemple, avec 6 000 € nécessaires, 2 000 € de salaire du
   conjoint et 771 € d'allocations, il manque 3 229 € par mois : 40 000 € de réserve couvrent
   environ 12 mois.
-- **Revenu nécessaire** : tu reçois juste de quoi garder ce revenu net mensuel pour le
+- **Revenu nécessaire** : le [nécessaire du foyer](#nécessaire-du-foyer), repris du Budget
+  (train de vie et épargne programmée) ; sans budget tenu, les dépenses saisies ici plus
+  l'épargne programmée. Tu reçois juste de quoi garder ce revenu net mensuel pour le
   foyer, et tout le reste est laissé dans l'EURL. Ce revenu compte l'impôt, le PER, les dons
   et les allocations perçues. Il passe avant les autres objectifs : s'il ne laisse pas assez
   de bénéfice pour eux, la proposition le dit. S'il est hors d'atteinte même en versant toute
@@ -471,8 +478,26 @@ qui vient de se clore, et juste avant tout changement du foyer, des charges ou d
 
 ## Budget
 
-Page **Budget** (`/finances/budget`) : les dépenses du foyer, prévues et réelles, pour savoir si
-le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
+Page **Budget** (`/finances/budget`) : les dépenses du foyer, prévues et réelles, ce qu'il reste
+chaque mois, et le **nécessaire du foyer** que reprennent Optimisation et la Trésorerie.
+
+### Nécessaire du foyer
+
+Une seule source pour ce dont le foyer a besoin chaque mois :
+
+- **Nécessaire** = train de vie moyen du Budget (estimé de l'année ÷ 12, sans les dépenses hors
+  train de vie, payées par l'épargne) + épargne programmée vers les assurances vie et les livrets
+  (moyenne par mois). Budget non tenu (ni ligne ni dépense relevée dans l'année) : les dépenses saisies
+  dans Optimisation remplacent le train de vie.
+- **Optimisation** le garde comme revenu net du foyer (objectif « Garder le nécessaire du
+  foyer ») : la case affiche le montant repris, et le champ de saisie n'apparaît que sans budget.
+  L'alerte « optimisation à revoir » utilise le même.
+- **Rémunération minimale** de la Trésorerie : calculée, c'est ce que l'EURL doit verser chaque
+  mois pour le couvrir : nécessaire + PER perso + impôt sur le revenu (par mois) − salaire du
+  conjoint − allocations. Elle se **force** dans Paramètres → Entreprise (champ vide : calculée ;
+  0 : la réserve de sécurité n'est jamais entamée).
+- Le Budget n'a plus d'« écart au nécessaire » : il se comparait à un chiffre saisi à part. Ce
+  qui dit si le foyer tient, c'est le reste et le compte courant en fin de mois.
 
 - **Lignes** : libellé, catégorie (proposées : Logement, Courses, Transport… ou libres),
   récurrente ou non, et 12 montants prévus. Une ligne est **au mois** ou **à la semaine** : le
@@ -490,10 +515,6 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 - **Rentrées du mois** : la rémunération versée ce mois-là (Trésorerie, reste de l'année
   précédente compris) + salaire du conjoint et allocations, lissés sur 12 mois, − impôt sur le
   revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
-- **Écart au nécessaire** : revenu nécessaire pour vivre (Optimisation) − dépenses estimées
-  du **train de vie** (sans les catégories hors train de vie), et son cumul depuis janvier ; positif,
-  le foyer dépense moins que prévu. Le verdict « il suffit / il manque » de la Synthèse compare de
-  même la moyenne des dépenses du train de vie au nécessaire.
 - **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie, PER
   perso et livrets, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
   Il s'accumule sur le compte courant, ou y est pris (voir les [comptes du foyer](#comptes-du-foyer)). Les dépenses hors train de vie y comptent :
@@ -502,7 +523,7 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 ### Dépenses hors train de vie
 
 Vacances, achat d'un lit… Ces dépenses entrent dans le budget de l'année, mais elles sont payées
-par l'**épargne** constituée, pas par le revenu nécessaire pour vivre : sinon ce revenu, et donc
+par l'**épargne** constituée, pas par le nécessaire du foyer : sinon ce nécessaire, et donc
 la rémunération que l'Optimisation propose de te verser, gonflerait pour elles.
 
 - Une catégorie se marque **hors train de vie** dans l'onglet **Catégories** des Paramètres
@@ -511,7 +532,7 @@ la rémunération que l'Optimisation propose de te verser, gonflerait pour elles
   lit, d'habitude en Logement), le classer dans une catégorie marquée (« Logement exceptionnel »).
 - Hors budget et Inconnu ne se marquent pas. À ne pas confondre : **Hors budget** n'est pas une
   dépense (rien n'en compte) ; une dépense hors train de vie en est bien une.
-- Elles sortent de l'écart au nécessaire, mais restent dans les dépenses et le reste du mois : elles
+- Elles sortent du nécessaire du foyer, mais restent dans les dépenses et le reste du mois : elles
   font bien baisser l'épargne.
 - Budget : badge « hors train de vie » sur la carte de la catégorie (onglet Mois), sur les
   catégories des dépenses prévues et dans les listes de catégories (panneau, filtre) ; sous les
@@ -528,16 +549,17 @@ Trois onglets. Mois et Dépenses prévues ont au-dessus un filtre par catégorie
 dans les libellés : ils masquent des lignes, sans changer les totaux ni le reste.
 
 - **Synthèse**, ouverte par défaut : les chiffres clés de l'année (reste fin décembre et mois le
-  plus bas, train de vie estimé par mois face au prévu et au nécessaire, écart
-  au nécessaire sur l'année, hors train de vie), le tableau **mois par mois** (prévu, réel, estimé,
-  écart au nécessaire, rentrées, reste et leurs cumuls, et le **compte courant en fin de mois** :
+  plus bas, train de vie estimé par mois face au prévu et au nécessaire du foyer, hors train de
+  vie), le tableau **mois par mois** (prévu, réel, estimé, rentrées, reste et leurs cumuls, et le
+  **compte courant en fin de mois** :
   son solde au 1er janvier, saisi dans Paramètres → Foyer ou repris du 31 décembre projeté, plus
   le reste cumulé ; le chiffre clé devient alors le compte courant fin décembre et son mois le plus
   bas), puis l'anneau de **répartition par
   catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Les
-  explications (comparaison au revenu nécessaire pour vivre d'Optimisation, dépenses hors train de
+  explications (nécessaire du foyer et ce qui le reprend, dépenses hors train de
   vie, définitions des colonnes) sont repliées sous « Comprendre ces chiffres ».
-- **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; une carte
+- **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, compte courant
+  en fin de mois, reste ; une carte
   par catégorie avec réel / prévu, l'écart (pour le mois en cours : ce qui reste du prévu), ses
   lignes prévues et ses opérations (dépliables, à reclasser d'un clic) ; boutons « Dépense en
   espèces » et « Dépense ponctuelle prévue » (ligne non récurrente sur le mois).

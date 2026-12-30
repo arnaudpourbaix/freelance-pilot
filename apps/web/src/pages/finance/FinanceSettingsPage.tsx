@@ -33,6 +33,7 @@ import {
   decimal,
   euros,
   percent,
+  useCashFlow,
   useFinanceMutations,
   useFinanceParameters,
   type CafValue,
@@ -1150,7 +1151,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   retainedProfit: 0,
   openingCash: null,
   cashFloor: 0,
-  minPay: 0,
+  minPay: null,
   accountOpenMonth: null,
   payments: null,
   legalForm: 'EURL',
@@ -1241,11 +1242,13 @@ function Euros(props: {
   value: number | null
   onChange: (v: number | null) => void
   negative?: boolean
+  placeholder?: string
 }) {
   return (
     <NumberInput
       label={props.label}
       description={props.description}
+      placeholder={props.placeholder}
       value={props.value ?? ''}
       onChange={(v) => props.onChange(v === '' ? null : num(v))}
       min={props.negative ? undefined : 0}
@@ -1257,6 +1260,12 @@ function Euros(props: {
   )
 }
 
+/** Rémunération minimale calculée de l'année (nécessaire du foyer) ; null : incalculable. */
+function useComputedMinPay(year: number) {
+  const cash = useCashFlow(year)
+  return cash.data?.available ? cash.data.need.minPay : null
+}
+
 function EnterpriseModal({ household, onClose }: { household: Household; onClose: () => void }) {
   const { setHousehold } = useFinanceMutations()
   const [h, setH] = useState(household)
@@ -1265,6 +1274,7 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
   const sasu = eurl && h.legalForm === 'SASU'
   const ir = eurl && h.taxRegime === 'IR'
   const company = sasu ? 'la SASU' : 'l’EURL'
+  const computedPay = useComputedMinPay(h.year)
   return (
     <Modal opened onClose={onClose} title={`Entreprise (exercice ${h.year})`}>
       <Stack>
@@ -1453,9 +1463,10 @@ function EnterpriseModal({ household, onClose }: { household: Household; onClose
                 value={h.cashFloor}
                 onChange={(cashFloor) => set({ cashFloor })}
               />
-              <Amount
+              <Euros
                 label="Rémunération minimale par mois"
-                description="Versée quitte à puiser dans la réserve, jamais sous zéro. 0 : la réserve n’est pas entamée."
+                description={`Versée quitte à puiser dans la réserve, jamais sous zéro. Vide : calculée d’après le nécessaire du foyer${computedPay === null ? '' : `, ${euros(computedPay)}`}. 0 : la réserve n’est pas entamée.`}
+                placeholder={computedPay === null ? 'Calculée' : `Calculée : ${euros(computedPay)}`}
                 value={h.minPay}
                 onChange={(minPay) => set({ minPay })}
               />
@@ -1484,6 +1495,7 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
   const own = current?.own ?? false
   const h = current?.row
   const start = h ?? nearest(households, year)
+  const computedPay = useComputedMinPay(year)
   return (
     <Card withBorder>
       <YearCardHeader
@@ -1541,7 +1553,13 @@ function EnterpriseCard({ households, year }: { households: Household[]; year: n
                   ['Réserve de sécurité', euros(h.cashFloor ?? 0)],
                   [
                     'Rémunération minimale',
-                    h.minPay ? `${euros(h.minPay)} par mois, quitte à puiser dans la réserve` : 'aucune',
+                    h.minPay === null
+                      ? computedPay === null
+                        ? 'calculée d’après le nécessaire du foyer'
+                        : `${euros(computedPay)} par mois, d’après le nécessaire du foyer`
+                      : h.minPay
+                        ? `${euros(h.minPay)} par mois (forcée), quitte à puiser dans la réserve`
+                        : 'aucune (forcée)',
                   ],
                 ] as [string, ReactNode][])
               : []),

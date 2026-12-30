@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay, today } from '../common/dates.js';
 import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { BudgetService } from './budget.service.js';
 import { withActualMonths } from './pro.js';
 import {
   cafCeilings,
@@ -89,7 +90,7 @@ export type HouseholdInput = {
   retainedProfit?: number;
   openingCash?: number | null;
   cashFloor?: number;
-  minPay?: number;
+  minPay?: number | null;
   accountOpenMonth?: number | null;
   payments?: (number | null)[] | null;
   companyPerPayments?: (number | null)[] | null;
@@ -202,7 +203,10 @@ const missionInclude = { company: { select: { id: true, name: true } } } as cons
 export class FinanceService {
   private readonly logger = new Logger(FinanceService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly budget: BudgetService,
+  ) {}
 
   /** Valeurs de départ au premier accès aux finances (rien n'est écrasé ensuite). */
   async ensureDefaults(userId: number) {
@@ -925,9 +929,12 @@ export class FinanceService {
        */
       openingCash: opening === null ? null : round2(opening),
       openingSource,
-      /** Réserve de sécurité et rémunération minimale du mois, saisies avec l'entreprise. */
+      /** Réserve de sécurité, saisie avec l'entreprise. */
       floor: s.household?.cashFloor ?? 0,
-      minPay: s.household?.minPay ?? 0,
+      /** Rémunération minimale du mois : forcée avec l'entreprise, sinon d'après le nécessaire. */
+      minPay: r.minPay,
+      minPaySource: r.minPaySource,
+      need: r.need,
       /**
        * Rémunération d'un mois avant ajustement : le total de l'année moins les mois saisis ou
        * figés, réparti sur les autres.
@@ -1012,6 +1019,9 @@ export class FinanceService {
         beforePrevious: number;
         previousPay: number | null;
         previousSelfEmployed: boolean;
+        minPay: number;
+        minPaySource: 'entered' | 'need' | null;
+        need: Need;
         contributions: {
           due: number;
           previous: number;
@@ -1071,6 +1081,11 @@ export class FinanceService {
     // Solde au 1er janvier : saisi, sinon celui du 31 décembre N − 1 simulé.
     const entered = s.household?.openingCash ?? null;
     const opening = entered ?? previousClosing;
+    // Rémunération minimale : forcée, sinon de quoi couvrir le nécessaire du foyer.
+    const need = await this.needOf(userId, year, s);
+    const forced = s.household?.minPay ?? null;
+    const minPay = forced ?? need.minPay ?? 0;
+    const minPaySource = forced !== null ? ('entered' as const) : need.minPay !== null ? ('need' as const) : null;
     const openingSource = entered !== null ? ('entered' as const) : opening !== null ? ('previous' as const) : null;
     const c = cashFlow({
       year,
@@ -1087,7 +1102,7 @@ export class FinanceService {
       corporateTaxPrevious: previous,
       corporateTaxBeforePrevious: beforePrevious,
       floor: Math.max(0, s.household?.cashFloor ?? 0),
-      minPay: s.household?.minPay ?? 0,
+      minPay,
       previousPay: previousPay ?? 0,
       startMonth: s.household?.accountOpenMonth ?? null,
       payments: (s.household?.payments as (number | null)[] | null) ?? null,
@@ -1119,7 +1134,50 @@ export class FinanceService {
       beforePrevious,
       previousPay,
       previousSelfEmployed,
+      minPay,
+      minPaySource,
+      need,
       contributions,
+    };
+  }
+
+  /**
+   * Nécessaire du foyer par mois : le train de vie moyen du Budget s'il est tenu (sans les
+   * dépenses hors train de vie, payées par l'épargne), sinon les dépenses saisies dans
+   * Optimisation ; plus l'épargne programmée vers les assurances vie et les livrets. Et la
+   * rémunération minimale qui en découle : ce que l'EURL doit verser chaque mois pour le couvrir,
+   * avec le PER perso et l'impôt, moins le salaire du conjoint et les allocations.
+   */
+  async needOf(userId: number, year: number, s: Awaited<ReturnType<FinanceService['summary']>>): Promise<Need> {
+    const [budget, goals] = await Promise.all([
+      this.budget.get(userId, year),
+      this.prisma.financeGoals.findUnique({ where: { userId } }),
+    ]);
+    // Budget tenu pour l'année : des lignes, ou des dépenses réelles relevées.
+    const kept = budget.lines.length > 0 || budget.totals.some((t) => t.actual > 0);
+    const total = (xs: { estimated: number }[]) => xs.reduce((t, x) => t + x.estimated, 0);
+    const expenses = kept ? round2((total(budget.totals) - total(budget.exceptionalTotals)) / 12) : null;
+    const stored = ((goals?.value ?? {}) as { need?: number }).need ?? 0;
+    const entered = stored > 0 ? stored : null;
+    const h = s.household;
+    const transfers = (h?.savingsTransfers as number[] | null) ?? [];
+    const scheduled = round2((h?.scheduledSavings ?? 0) + transfers.reduce((t, x) => t + x, 0) / 12);
+    const base = expenses ?? entered;
+    const monthly = base === null || base + scheduled <= 0 ? null : Math.round(base + scheduled);
+    let minPay: number | null = null;
+    if (monthly !== null && h && s.tax) {
+      const per = (h.perSelf + h.perPartner) / 12;
+      const tax = (s.tax.amount - (s.dividends?.withheld ?? 0)) / 12;
+      const allowances = s.allowances.available ? s.allowances.annual / 12 : 0;
+      minPay = Math.max(0, Math.round(monthly + per + tax - s.partnerIncome / 12 - allowances));
+    }
+    return {
+      expenses,
+      entered,
+      scheduled,
+      monthly,
+      source: expenses !== null ? 'budget' : entered !== null ? 'entered' : null,
+      minPay,
     };
   }
 
@@ -1515,12 +1573,19 @@ export class FinanceService {
     userId: number,
     year: number,
     levers: Levers,
-    goals: Goals | null = null,
+    requested: Goals | null = null,
     now = new Date(),
   ) {
     const base = await this.projectionBase(userId, year, now);
     if (!base.available) return base;
     const { input, currentLevers, revenue, received, cafP, perCeiling, perEstimate, selfEmployed } = base;
+    // Le nécessaire demandé est remplacé par celui du Budget (ou des dépenses saisies), épargne
+    // programmée comprise : le même que pour l'alerte et la Trésorerie.
+    const need = await this.needOf(userId, year, await this.summary(userId, year, now));
+    const goals =
+      requested && (requested.needMonthly ?? 0) > 0
+        ? { ...requested, needMonthly: need.monthly ?? requested.needMonthly }
+        : requested;
     const round = (r: ReturnType<typeof projectYear>) => ({
       ...r,
       margin: round2(r.margin),
@@ -1538,6 +1603,8 @@ export class FinanceService {
     return {
       year,
       available: true as const,
+      /** Nécessaire du foyer : d'où il vient, épargne programmée comprise. */
+      need,
       eurl: selfEmployed === null,
       /** PER pro payé par la société (154 bis) : gérant d'EURL seulement. */
       companyPerAllowed: input.companyPerAllowed,
@@ -1612,7 +1679,8 @@ export class FinanceService {
     if (!row) return null;
     const base = await this.projectionBase(userId, year, now);
     if (!base.available) return null;
-    const goals = storedGoals(row.value, base.selfEmployed === null);
+    const s = await this.summary(userId, year, now);
+    const goals = storedGoals(row.value, base.selfEmployed === null, await this.needOf(userId, year, s));
     if (!goals.per && !goals.caf && !goals.reserveMonths && !goals.needMonthly) return null;
     const c = compareStrategies(base.input, base.currentLevers, goals);
     const best = c.strategies.find((x) => x.key === c.best);
@@ -1726,8 +1794,23 @@ export class FinanceService {
  */
 const OPTIMIZATION_GAIN = 500;
 
+/** Nécessaire du foyer par mois, et la rémunération minimale qui le couvre. */
+export type Need = {
+  /** Train de vie moyen du Budget (hors dépenses hors train de vie) ; null : budget non tenu. */
+  expenses: number | null;
+  /** Dépenses du foyer saisies dans Optimisation, faute de budget ; null : rien. */
+  entered: number | null;
+  /** Épargne programmée vers les assurances vie et les livrets, en moyenne par mois. */
+  scheduled: number;
+  /** Nécessaire : dépenses + épargne programmée ; null : dépenses inconnues. */
+  monthly: number | null;
+  source: 'budget' | 'entered' | null;
+  /** Rémunération à verser chaque mois pour le couvrir ; null : foyer ou impôt manquant. */
+  minPay: number | null;
+};
+
 /** Objectifs enregistrés par la page Optimisation, tels que les envoie la page. */
-function storedGoals(value: Prisma.JsonValue, eurl: boolean): Goals {
+function storedGoals(value: Prisma.JsonValue, eurl: boolean, need: Need | null = null): Goals {
   const g = (value ?? {}) as Partial<{
     per: boolean;
     caf: boolean;
@@ -1740,12 +1823,13 @@ function storedGoals(value: Prisma.JsonValue, eurl: boolean): Goals {
     cafMargin: number;
   }>;
   // En entreprise individuelle, seul le PER s'applique (comme sur la page).
-  const need = eurl && g.needOn && (g.need ?? 0) > 0 ? g.need! : 0;
+  // Le nécessaire : repris du Budget (ou des dépenses saisies), épargne programmée comprise.
+  const monthly = need ? (need.monthly ?? 0) : (g.need ?? 0);
   return {
     per: !!g.per,
     caf: eurl && !!g.caf,
     reserveMonths: eurl ? (g.reserveMonths ?? 0) : 0,
-    needMonthly: need,
+    needMonthly: eurl && g.needOn && monthly > 0 ? monthly : 0,
     payoutRate: g.payoutRate,
     retirementRate: g.retirementRate,
     lockRate: g.lockRate,

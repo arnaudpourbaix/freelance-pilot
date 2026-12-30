@@ -97,9 +97,9 @@ export type Household = {
   retainedProfit: number
   /** EURL : solde du compte de la société au 1er janvier ; null : inconnu. */
   openingCash: number | null
-  /** EURL : réserve de sécurité du compte, et rémunération minimale d'un mois. */
+  /** EURL : réserve de sécurité du compte, et rémunération minimale d'un mois (null : calculée). */
   cashFloor: number
-  minPay: number
+  minPay: number | null
   /** Première année : mois d'ouverture du compte de l'EURL ; null : toute l'année. */
   accountOpenMonth: number | null
   /** Rémunération versée chaque mois, de janvier à décembre (null : calculée) ; null : aucune. */
@@ -418,9 +418,12 @@ export type CashFlow =
       openingCash: number | null
       /** Solde de départ saisi, ou repris du 31 décembre de l'année précédente simulée. */
       openingSource: 'entered' | 'previous' | null
-      /** Réserve de sécurité du compte et rémunération minimale du mois (entreprise). */
+      /** Réserve de sécurité du compte (entreprise). */
       floor: number
+      /** Rémunération minimale du mois : forcée avec l'entreprise, ou d'après le nécessaire. */
       minPay: number
+      minPaySource: 'entered' | 'need' | null
+      need: Need
       /** Rémunération d'un mois ni saisi ni figé, avant ajustement : le reste de l'année réparti. */
       basePay: number
       /** PER pro et cotisations (hors régularisation) d'un mois ni saisi ni figé. */
@@ -523,6 +526,21 @@ export type Projection = {
   wealth: number
 }
 
+/** Nécessaire du foyer par mois, et la rémunération minimale qui le couvre. */
+export type Need = {
+  /** Train de vie moyen du Budget (hors dépenses hors train de vie) ; null : budget non tenu. */
+  expenses: number | null
+  /** Dépenses saisies dans Optimisation, faute de budget ; null : rien. */
+  entered: number | null
+  /** Épargne programmée vers les assurances vie et les livrets, par mois. */
+  scheduled: number
+  /** Dépenses + épargne programmée ; null : dépenses inconnues. */
+  monthly: number | null
+  source: 'budget' | 'entered' | null
+  /** Rémunération à verser chaque mois pour le couvrir ; null : foyer ou impôt manquant. */
+  minPay: number | null
+}
+
 export type Simulation =
   | {
       year: number
@@ -532,6 +550,8 @@ export type Simulation =
   | {
       year: number
       available: true
+      /** Nécessaire du foyer, épargne programmée comprise. */
+      need: Need
       eurl: boolean
       /** PER pro payé par la société (154 bis) : gérant d'EURL seulement. */
       companyPerAllowed: boolean
@@ -836,6 +856,10 @@ export function useBudgetMutations(year: number) {
   const onSuccess = (data: Budget) => {
     qc.setQueryData([...KEY, 'budget', data.year], data)
     void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+    // Le train de vie fait le nécessaire : rémunération minimale (Trésorerie) et Optimisation.
+    void qc.invalidateQueries({ queryKey: [...KEY, 'cashflow'] })
+    void qc.invalidateQueries({ queryKey: [...KEY, 'optimization'] })
+    void qc.invalidateQueries({ queryKey: [...KEY, 'simulation-base'] })
   }
   return {
     save: useMutation({

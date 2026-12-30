@@ -200,12 +200,12 @@ class HouseholdBody {
   @Max(1_000_000)
   cashFloor?: number;
 
-  /** Rémunération minimale d'un mois, quitte à puiser dans la réserve. */
+  /** Rémunération minimale d'un mois, quitte à puiser dans la réserve ; null : calculée. */
   @IsOptional()
   @IsInt({ message: 'Le minimum est un nombre entier d’euros' })
   @Min(0)
   @Max(1_000_000)
-  minPay?: number;
+  minPay?: number | null;
 
   /** Première année : mois d'ouverture du compte de l'EURL ; null : toute l'année. */
   @IsOptional()

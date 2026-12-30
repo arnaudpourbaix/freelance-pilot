@@ -1,6 +1,6 @@
 import { notifications } from '@mantine/notifications'
 import { useLocalStorage } from '@mantine/hooks'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api } from '../../api.ts'
 import type { Goals } from '../../finance.ts'
@@ -29,11 +29,16 @@ const LOCAL_KEY = 'finances-goals'
 
 /** Enregistrement différé : une saisie au clavier n'envoie qu'une requête. */
 let timer: ReturnType<typeof setTimeout> | undefined
-function saveLater(goals: StoredGoals) {
+function saveLater(qc: QueryClient, goals: StoredGoals) {
   clearTimeout(timer)
   timer = setTimeout(() => {
     api
       .put('/finance/goals', goals)
+      // Les dépenses saisies font le nécessaire, faute de budget : Trésorerie et Optimisation.
+      .then(() => {
+        for (const k of ['cashflow', 'simulation', 'simulation-base', 'optimization'])
+          void qc.invalidateQueries({ queryKey: ['finance', k] })
+      })
       .catch((err: Error) =>
         notifications.show({ color: 'red', message: `Objectifs non enregistrés : ${err.message}` }),
       )
@@ -65,14 +70,14 @@ export function useGoals() {
     if (!migrate) return
     const next = { ...DEFAULT_GOALS, ...local }
     qc.setQueryData(KEY, { goals: next })
-    saveLater(next)
+    saveLater(qc, next)
   }, [migrate, local, qc])
   const set = (patch: Partial<StoredGoals>) => {
     if (acting) return
     const next = { ...goals, ...patch }
     qc.setQueryData(KEY, { goals: next })
     setLocal(next)
-    saveLater(next)
+    saveLater(qc, next)
   }
   return [goals, set] as const
 }

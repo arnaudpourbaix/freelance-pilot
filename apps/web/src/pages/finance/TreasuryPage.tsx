@@ -192,7 +192,12 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
       <Notes size="sm">
         <Note term="Réserve de sécurité">{euros(c.floor)} gardés sur le compte.</Note>
         <Note term="Rémunération minimale">
-          {c.minPay > 0 ? `${euros(c.minPay)} par mois, quitte à puiser dans la réserve.` : 'aucune.'}
+          {c.minPay > 0 ? `${euros(c.minPay)} par mois, quitte à puiser dans la réserve` : 'aucune'}
+          {c.minPaySource === 'need'
+            ? ' : de quoi couvrir le nécessaire du foyer (dépenses et épargne programmée), avec l’impôt, moins le salaire du conjoint et les allocations.'
+            : c.minPaySource === 'entered'
+              ? ' (forcée).'
+              : '.'}
         </Note>
         <Note>
           À régler avec l’entreprise {c.year}, dans les {toParameters}.

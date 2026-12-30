@@ -34,6 +34,7 @@ import {
   useSimulationBase,
   type Goals,
   type Levers,
+  type Need,
   type OptimizationStep,
   type Projection,
   type StrategyKey,
@@ -258,11 +259,13 @@ function GoalsCard({
   year,
   eurl,
   current,
+  need,
   onTry,
 }: {
   year: number
   eurl: boolean
   current: Projection
+  need: Need
   onTry: (levers: Levers) => void
 }) {
   const [goals, set] = useGoals()
@@ -273,12 +276,16 @@ function GoalsCard({
   // En entreprise individuelle, seuls les objectifs PER s'appliquent : les autres restent
   // gardés dans le navigateur pour les années en EURL, mais ne sont pas envoyés.
   const reserve = eurl && goals.reserveMonths > 0
-  const needed = eurl && goals.needOn && goals.need > 0
+  // Nécessaire : train de vie du Budget s'il est tenu, sinon les dépenses saisies ici ; plus
+  // l'épargne programmée. Le serveur le recalcule de même.
+  const fromBudget = need.source === 'budget'
+  const needMonthly = fromBudget ? (need.monthly ?? 0) : goals.need > 0 ? Math.round(goals.need + need.scheduled) : 0
+  const needed = eurl && goals.needOn && needMonthly > 0
   const request: Goals = {
     per: goals.per,
     caf: eurl && goals.caf,
     reserveMonths: reserve ? goals.reserveMonths : 0,
-    needMonthly: needed ? goals.need : 0,
+    needMonthly: needed ? needMonthly : 0,
     payoutRate: goals.payoutRate,
     retirementRate: goals.retirementRate,
     lockRate: goals.lockRate,
@@ -358,25 +365,46 @@ function GoalsCard({
         </Group>
         <Group gap="sm" align="center">
           <Checkbox
-            label="Revenu nécessaire pour vivre :"
+            label={fromBudget ? `Garder le nécessaire du foyer : ${euros(needMonthly)} par mois` : 'Garder le nécessaire du foyer : dépenses de'}
             checked={eurl && goals.needOn}
             disabled={!eurl}
             onChange={(e) => set({ needOn: e.currentTarget.checked })}
           />
-          <NumberInput
-            w={120}
-            size="xs"
-            value={goals.need || ''}
-            disabled={!goals.needOn || !eurl}
-            onChange={(v) => set({ need: Math.max(0, Math.round(num(v))) })}
-            min={0}
-            allowNegative={false}
-            allowDecimal={false}
-            thousandSeparator=" "
-            suffix=" €"
-          />
-          <Text size="sm">par mois pour le foyer</Text>
+          {!fromBudget && (
+            <>
+              <NumberInput
+                w={120}
+                size="xs"
+                value={goals.need || ''}
+                disabled={!goals.needOn || !eurl}
+                onChange={(v) => set({ need: Math.max(0, Math.round(num(v))) })}
+                min={0}
+                allowNegative={false}
+                allowDecimal={false}
+                thousandSeparator=" "
+                suffix=" €"
+              />
+              <Text size="sm">par mois{need.scheduled > 0 ? `, plus ${euros(need.scheduled)} d’épargne programmée` : ''}</Text>
+            </>
+          )}
         </Group>
+        <Text size="xs" c="dimmed" mt={-8}>
+          {fromBudget ? (
+            <>
+              Repris du{' '}
+              <Anchor component={Link} to="/finances/budget" inherit>
+                Budget
+              </Anchor>{' '}
+              : train de vie moyen {euros(need.expenses ?? 0)} (sans les dépenses hors train de vie, payées par l’épargne)
+              {need.scheduled > 0 ? ` + épargne programmée ${euros(need.scheduled)} (assurances vie, livrets)` : ''}.
+            </>
+          ) : (
+            <>
+              Budget {year} non tenu : saisis ici les dépenses du foyer par mois. Dès qu’il est tenu, son train
+              de vie les remplace.
+            </>
+          )}
+        </Text>
         <Notes mt={-4}>
           <Note term="Revenu net du foyer">
             après impôt, PER et dons, allocations perçues comprises (actuellement {euros(current.monthly)}).
@@ -528,8 +556,8 @@ function GoalsCard({
                     <>
                       Revenu nécessaire hors d’atteinte en {year} : même en te versant toute la marge,
                       le foyer dispose au plus de <b>{euros(most)}</b> par mois sur l’année, pour{' '}
-                      {euros(comparison.needMonthly)} demandés dans « Revenu nécessaire pour vivre ». Baisse-le
-                      ou décoche-le : le PER n’y est pour rien.
+                      {euros(comparison.needMonthly)} de nécessaire du foyer. Baisse les dépenses ou l’épargne
+                      programmée, ou décoche-le : le PER n’y est pour rien.
                     </>
                   )
                 }
@@ -538,7 +566,7 @@ function GoalsCard({
                   <>
                     Réserve hors d’atteinte en {year} : avec {euros(comparison.needMonthly)} par mois,
                     l’année met de côté environ <b>{decimal(months)} mois</b> de réserve, pour{' '}
-                    {goals.reserveMonths} demandés. Baisse la réserve ou le revenu nécessaire.
+                    {goals.reserveMonths} demandés. Baisse la réserve ou le nécessaire du foyer.
                   </>
                 )
               })()}
@@ -664,9 +692,6 @@ function GoalsCard({
 export function OptimizationPage() {
   const [year] = useYear()
   const [goals] = useGoals()
-  const need = goals.needOn ? goals.need : 0
-  /** Épargne libre mensuelle : le surplus au-delà du revenu nécessaire. */
-  const free = (p: Projection) => (need > 0 ? Math.max(0, p.monthly - need) : 0)
   /** Trésorerie une fois versée en rémunération : cotisations (taux de l'année) puis impôt. */
   const reserveNet = (p: Projection) => {
     // Société à l'IR : bénéfice déjà imposé, il sort sans autre coût.
@@ -706,6 +731,9 @@ export function OptimizationPage() {
       </Stack>
     )
 
+  const need = goals.needOn ? (b.need.monthly ?? 0) : 0
+  /** Épargne libre mensuelle : le surplus au-delà du nécessaire. */
+  const free = (p: Projection) => (need > 0 ? Math.max(0, p.monthly - need) : 0)
   const s = debounced && sim.data?.available ? sim.data : null
   const l = levers ?? b.currentLevers
   const set = (patch: Partial<Levers>) => setEdited({ year, levers: { ...l, ...patch } })
@@ -883,6 +911,7 @@ export function OptimizationPage() {
         year={year}
         eurl={b.retainedAllowed}
         current={b.current}
+        need={b.need}
         onTry={(p) =>
           // Garde les autres leviers du scénario (dons, enfants…).
           setEdited({

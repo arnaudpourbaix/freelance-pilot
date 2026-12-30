@@ -49,8 +49,7 @@ import {
 import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
 import { EMPTY, OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
-import { useGoals } from './goals.ts'
-import { householdMonthly, savingsYear, scheduledYear, type HouseholdMonthly } from './household.ts'
+import { householdMonthly, savingsYear, type HouseholdMonthly } from './household.ts'
 import { useActing, useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
@@ -151,18 +150,15 @@ type MonthResult = {
   rest: number | null
   cum: number | null
   /** Nécessaire pour vivre − dépenses ordinaires estimées ; null sans nécessaire saisi. */
-  gap: number | null
-  gapCum: number | null
 }
 
 /**
  * Reste de chaque mois et écart au nécessaire pour vivre, avec leurs cumuls depuis janvier.
- * Reste null dès qu'une rentrée manque ; écart null sans nécessaire (need ≤ 0).
+ * Reste null dès qu'une rentrée manque.
  */
-function results(budget: Budget, income: Income | null, need: number): MonthResult[] {
+function results(budget: Budget, income: Income | null): MonthResult[] {
   const h = income?.household ?? null
   let cum: number | null = 0
-  let gapCum = 0
   return budget.totals.map((t, i) => {
     const pay = income?.pay[i] ?? null
     const inc = pay !== null && h ? pay + h.others : null
@@ -171,9 +167,7 @@ function results(budget: Budget, income: Income | null, need: number): MonthResu
     // Les dépenses exceptionnelles sont payées par l'épargne : hors du nécessaire pour vivre.
     const exceptional = budget.exceptionalTotals[i]?.estimated ?? 0
     const ordinary = t.estimated - exceptional
-    const gap = need > 0 ? need - ordinary : null
-    gapCum += gap ?? 0
-    return { ...t, exceptional, ordinary, income: inc, rest, cum, gap, gapCum: gap === null ? null : gapCum }
+    return { ...t, exceptional, ordinary, income: inc, rest, cum }
   })
 }
 
@@ -512,9 +506,9 @@ function MonthView({
   const [cash, setCash] = useState(false)
   const canWrite = useCanWrite('budget')
   const canWriteOperations = useCanWrite('operations')
-  const [goals] = useGoals()
   const ops = useBankMonth(year, month)
-  const r = results(budget, income, goals.need)[month - 1]
+  const r = results(budget, income)[month - 1]
+  const account = useCheckingBalances(year)?.[month - 1] ?? null
   const h = income?.household ?? null
   const pay = income?.pay[month - 1] ?? null
   // Mois couverts par les relevés importés : jusqu'à celui de la dernière opération.
@@ -619,17 +613,13 @@ function MonthView({
               </Notes>
             )}
           </Stat>
-          <Stat label="Écart au nécessaire" value={<Signed value={r.gap} />}>
-            <Text size="xs" c="dimmed">
-              {goals.need > 0 ? (
-                <>
-                  depuis janvier : <Signed value={r.gapCum} />
-                  <br />
-                  nécessaire {money(goals.need)}
-                </>
-              ) : (
-                <>à saisir dans {toOptimization}</>
-              )}
+          <Stat label="Compte courant fin de mois" value={<Signed value={account} />}>
+            <Text size="xs" c={account !== null && account < -0.5 ? 'red' : 'dimmed'}>
+              {account === null
+                ? 'solde au 1er janvier à saisir (Paramètres, Foyer)'
+                : account < -0.5
+                  ? 'à découvert'
+                  : 'solde au 1er janvier + reste cumulé'}
             </Text>
           </Stat>
           <Stat label="Reste du mois" value={<Signed value={r.rest} />}>
@@ -724,10 +714,6 @@ function MonthView({
           assurances vie et PER perso, saisis avec le foyer dans les {toParameters} : inutile de les compter en
           dépenses.
         </Note>
-        <Note term="Écart au nécessaire">
-          revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées, hors catégories « hors train de vie » ;
-          positif, tu dépenses moins que prévu.
-        </Note>
         <Note term="Reste">
           ce qui reste sur le compte courant : rentrées − dépenses estimées − épargne programmée. Les dépenses hors train de vie
           (vacances, gros achats : catégories marquées dans les {toParameters}) y sont prises.
@@ -752,11 +738,11 @@ function MonthView({
 
 /** Mois par mois : prévu, réel, rentrées, reste et cumul ; puis la comparaison au train de vie. */
 function YearResults({ budget, income }: { budget: Budget; income: Income | null }) {
-  const [goals] = useGoals()
   const [explained, setExplained] = useState(false)
-  const rows = results(budget, income, goals.need)
+  const rows = results(budget, income)
   const h = income?.household ?? null
-  const withNeed = goals.need > 0
+  const cash = useCashFlow(budget.year)
+  const need = cash.data?.available ? cash.data.need : null
   const exceptionalPlanned = sum(budget.exceptionalTotals.map((t) => t.planned))
   const avgPlanned = (sum(rows.map((r) => r.planned)) - exceptionalPlanned) / 12
   const avgEstimated = sum(rows.map((r) => r.ordinary)) / 12
@@ -776,7 +762,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
   return (
     <>
       <Card withBorder>
-        <SimpleGrid cols={{ base: 2, sm: withNeed && withExceptional ? 4 : withNeed || withExceptional ? 3 : 2 }}>
+        <SimpleGrid cols={{ base: 2, sm: withExceptional ? 3 : 2 }}>
           {withAccount ? (
             <Stat label="Compte courant fin décembre" value={<Signed value={account(rows[11].cum)} />}>
               {lowest && (
@@ -806,18 +792,9 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           <Stat label={withExceptional ? 'Train de vie estimé' : 'Dépenses estimées'} value={`${total(avgEstimated)}/mois`}>
             <Text size="xs" c="dimmed">
               {total(avgPlanned)} prévus
-              {withNeed && <>, nécessaire {money(goals.need)}</>}
+              {need?.monthly != null && <>, nécessaire du foyer {total(need.monthly)} avec l’épargne programmée</>}
             </Text>
           </Stat>
-          {withNeed && (
-            <Stat label="Écart au nécessaire sur l’année" value={<Signed value={rows[11].gapCum} />}>
-              <Text size="xs" c={avgEstimated > goals.need ? 'red' : 'teal'}>
-                {avgEstimated > goals.need
-                  ? `il manque ${total(avgEstimated - goals.need)} par mois`
-                  : `${total(goals.need - avgEstimated)} de marge par mois`}
-              </Text>
-            </Stat>
-          )}
           {withExceptional && (
             <Stat label="Hors train de vie" value={total(exceptionalYear)}>
               <Text size="xs" c="dimmed">
@@ -832,7 +809,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         <Title order={4} mb="xs">
           Mois par mois
         </Title>
-        <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0) + (withAccount ? 120 : 0)}>
+        <Table.ScrollContainer minWidth={620 + (withExceptional ? 110 : 0) + (withAccount ? 120 : 0)}>
           <Table striped fz="sm">
             <Table.Thead>
               <Table.Tr>
@@ -841,12 +818,6 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Table.Th ta="right">Réel saisi</Table.Th>
                 <Table.Th ta="right">Estimé</Table.Th>
                 {withExceptional && <Table.Th ta="right">dont hors train de vie</Table.Th>}
-                {withNeed && (
-                  <>
-                    <Table.Th ta="right">Écart au nécessaire</Table.Th>
-                    <Table.Th ta="right">Écart cumulé</Table.Th>
-                  </>
-                )}
                 <Table.Th ta="right">Rentrées</Table.Th>
                 <Table.Th ta="right">Reste</Table.Th>
                 <Table.Th ta="right">Reste cumulé</Table.Th>
@@ -861,16 +832,6 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                   <Table.Td ta="right">{r.actual > 0 ? total(r.actual) : '—'}</Table.Td>
                   <Table.Td ta="right">{total(r.estimated)}</Table.Td>
                   {withExceptional && <Table.Td ta="right">{r.exceptional > 0 ? total(r.exceptional) : '—'}</Table.Td>}
-                  {withNeed && (
-                    <>
-                      <Table.Td ta="right">
-                        <Signed value={r.gap} />
-                      </Table.Td>
-                      <Table.Td ta="right">
-                        <Signed value={r.gapCum} strong />
-                      </Table.Td>
-                    </>
-                  )}
                   <Table.Td ta="right">
                     <Signed value={r.income} />
                   </Table.Td>
@@ -895,14 +856,6 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Table.Td ta="right">{total(sum(rows.map((r) => r.actual)))}</Table.Td>
                 <Table.Td ta="right">{total(sum(rows.map((r) => r.estimated)))}</Table.Td>
                 {withExceptional && <Table.Td ta="right">{total(exceptionalYear)}</Table.Td>}
-                {withNeed && (
-                  <>
-                    <Table.Td ta="right">
-                      <Signed value={rows[11].gapCum} strong />
-                    </Table.Td>
-                    <Table.Td />
-                  </>
-                )}
                 <Table.Td ta="right">
                   <Signed value={rows.every((r) => r.income !== null) ? sum(rows.map((r) => r.income!)) : null} />
                 </Table.Td>
@@ -943,42 +896,29 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         <Collapse expanded={explained}>
           <Box pt="sm">
             <Title order={5} mb={4}>
-              Face au revenu nécessaire pour vivre
+              Nécessaire du foyer
             </Title>
-            {withNeed ? (
-              <Stack gap={4}>
-                <Text size="sm">
-                  Écart cumulé fin décembre : <Signed value={rows[11].gapCum} strong />{' '}
-                  {rows[11].gapCum! >= 0
-                    ? 'de dépenses en moins que le nécessaire.'
-                    : 'de dépenses en plus que le nécessaire.'}
-                </Text>
-                <Text size="sm">
-                  Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu
-                  {withExceptional && ' du train de vie'} : <b>{total(avgPlanned)}</b> par mois en moyenne
-                  {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
-                </Text>
-                <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
-                  {avgEstimated > goals.need
-                    ? `Il ne suffit pas : il manque ${total(avgEstimated - goals.need)} par mois. Relève-le dans Optimisation, ou réduis le budget.`
-                    : `Il suffit, avec ${total(goals.need - avgEstimated)} de marge par mois.`}
-                </Text>
-                <Notes>
-                  <Note>
-                    Le nécessaire pour vivre ne comprend pas l’épargne programmée
-                    {h ? ` (${money(scheduledYear(h) / 12)} par mois en moyenne)` : ''}, comptée à part.
-                  </Note>
-                  <Note>
-                    Il est gardé dans ce navigateur : saisi ailleurs, il faut le reporter ici dans {toOptimization}.
-                  </Note>
-                </Notes>
-              </Stack>
-            ) : (
-              <Text size="sm" c="dimmed">
-                Pas de revenu nécessaire pour vivre dans ce navigateur : saisis-le dans {toOptimization} pour le comparer au
-                budget.
+            <Stack gap={4}>
+              <Text size="sm">
+                Train de vie{withExceptional && ' (sans les dépenses hors train de vie)'} : <b>{total(avgEstimated)}</b> par
+                mois en moyenne, {total(avgPlanned)} prévus
+                {need && need.scheduled > 0 && (
+                  <>
+                    {' '}
+                    ; avec l’épargne programmée vers les assurances vie et les livrets ({total(need.scheduled)}), le
+                    nécessaire du foyer est de <b>{total(need.monthly ?? 0)}</b> par mois
+                  </>
+                )}
+                .
               </Text>
-            )}
+              <Text size="sm">
+                Il est repris par {toOptimization} (le revenu que la proposition garde au foyer) et par la Trésorerie (la
+                rémunération minimale versée chaque mois
+                {need?.minPay != null && <>, {total(need.minPay)} avec le PER perso et l’impôt, moins le salaire du conjoint et
+                les allocations</>}
+                ). Pour le baisser, réduis le budget ou l’épargne programmée.
+              </Text>
+            </Stack>
             {withExceptional && (
               <>
                 <Title order={5} mt="md" mb={4}>
@@ -987,8 +927,8 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Stack gap={4}>
                   <Text size="sm">
                     {total(exceptionalYear)} estimés sur l’année ({total(exceptionalPlanned)} prévus) :{' '}
-                    {budget.exceptional.join(', ')}. Payées par l’épargne, elles ne comptent pas face au revenu nécessaire
-                    pour vivre.
+                    {budget.exceptional.join(', ')}. Payées par l’épargne, elles ne comptent pas dans le nécessaire du
+                    foyer.
                   </Text>
                   {rows[11].cum !== null && (
                     <Text size="sm">
@@ -1011,12 +951,6 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
             )}
             <Notes mt="sm">
               <Note term="Estimé">le réel là où il est saisi, le prévu ailleurs.</Note>
-              {withNeed && (
-                <Note term="Écart au nécessaire">
-                  nécessaire pour vivre ({money(goals.need)}) − estimé du train de vie ; positif, tu dépenses
-                  moins que prévu par Optimisation.
-                </Note>
-              )}
               <Note term="Rentrées">
                 rémunération et dividendes versés ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
               </Note>

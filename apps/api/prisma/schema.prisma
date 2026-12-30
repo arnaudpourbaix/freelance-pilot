@@ -617,8 +617,9 @@ model Household {
   /// du mois est reportée d'autant, puis rattrapée (pas de découvert).
   cashFloor      Int     @default(0)
   /// EURL : rémunération minimale d'un mois, quitte à puiser dans la réserve (jamais
-  /// sous zéro). 0 : la réserve n'est jamais entamée.
-  minPay         Int     @default(0)
+  /// sous zéro), forcée. Null : calculée d'après le nécessaire du foyer. 0 : la réserve
+  /// n'est jamais entamée.
+  minPay         Int?
   /// EURL, première année : mois (1 à 12) où le compte de la société est devenu actif.
   /// Rien n'entre ni ne sort avant. Null : ouvert toute l'année.
   accountOpenMonth Int?
