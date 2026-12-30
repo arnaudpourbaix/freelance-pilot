@@ -171,20 +171,32 @@ function CompanyCard({ c, month }: { c: Cash; month: number }) {
     .map((x) => ({ label: x.label, amount: chargeMonths(x, c.accountOpenMonth)[month - 1] }))
     .filter((x) => Math.abs(x.amount) >= 0.5)
   const own = m.pay - m.previousPay
+  // Le virement solde d'abord la rémunération de N − 1, puis verse celle de l'année du mois,
+  // comparée au montant lissé (basePay) : réduite pour la réserve, ou rattrapée.
+  const previous = m.previousPay > 0.5
+  const yearPart =
+    m.payEntered || m.frozen
+      ? null
+      : Math.abs(own - c.basePay) < 0.5
+        ? previous
+          ? `${euros(own)} de ta rémunération ${c.year}, le montant lissé`
+          : `Ta rémunération ${c.year}, lissée`
+        : own < c.basePay
+          ? own < 0.5
+            ? `Rien sur ta rémunération ${c.year} : les ${euros(c.basePay)} lissés du mois sont reportés aux mois suivants, pour garder la réserve de sécurité de ${euros(c.floor)}`
+            : `${euros(own)} de ta rémunération ${c.year} au lieu des ${euros(c.basePay)} lissés : ${euros(c.basePay - own)} reportés aux mois suivants, pour garder la réserve de sécurité de ${euros(c.floor)}`
+          : `${euros(own)} de ta rémunération ${c.year} : les ${euros(c.basePay)} lissés, plus ${euros(own - c.basePay)} de rattrapage des mois réduits`
   const payHint = [
-    m.payEntered
-      ? 'Versement réel, saisi dans Charges et cotisations'
-      : m.frozen
-        ? 'Mois écoulé, figé'
-        : Math.abs(own - c.basePay) < 0.5
-          ? 'Rémunération de l’année, lissée'
-          : own < c.basePay
-            ? `Réduite pour garder la réserve, au lieu de ${euros(c.basePay)}`
-            : `Rattrapage d’un mois réduit, au lieu de ${euros(c.basePay)}`,
-    m.previousPay > 0.5 ? `dont ${euros(m.previousPay)} de rémunération ${c.year - 1}` : null,
+    m.payEntered ? 'Versement réel, saisi dans Charges et cotisations' : m.frozen ? 'Mois écoulé, figé' : null,
+    previous
+      ? Math.abs(m.previousPay - m.pay) < 0.5
+        ? `Tout le virement solde ta rémunération ${c.year - 1}, restée due au 31 décembre`
+        : `${euros(m.previousPay)} pour solder ta rémunération ${c.year - 1}, restée due au 31 décembre`
+      : null,
+    yearPart,
   ]
     .filter(Boolean)
-    .join(' ; ')
+    .join('. ')
   const catchUp = !c.contributions.debits && Math.abs(c.contributions.previous) > 0.5 && month >= 7 && month <= 9
   const isHint = [
     month === 5 ? `solde de l’IS ${c.year - 1}` : null,

@@ -107,7 +107,11 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
         ) : Math.abs(own - c.basePay) < 0.5 ? (
             out(m.pay)
           ) : (
-            <Tooltip label={`Au lieu de ${euros(c.basePay)} lissés pour ${c.year}`}>
+            <Tooltip
+              label={`${euros(own)} de ta rémunération ${c.year} au lieu des ${euros(c.basePay)} lissés${
+                own < c.basePay ? ', pour garder la réserve' : ', rattrapage des mois réduits'
+              }`}
+            >
               {/* Rattrapage en vert, versement réduit en orange. */}
               <Text span size="sm" c={own > c.basePay ? 'green' : 'orange'} fw={600}>
                 {out(m.pay)}
