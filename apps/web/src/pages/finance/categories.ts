@@ -18,6 +18,11 @@ export const CATEGORIES = [
   'Inconnu',
 ]
 
+/** Marque des catégories payées par l'épargne, hors du revenu nécessaire pour vivre. */
+export const OFF_LIVING = 'hors train de vie'
+/** Liste vide stable (pas de nouvelle référence à chaque rendu). */
+export const EMPTY: string[] = []
+
 /** Opérations qu'on ne sait pas identifier : une dépense comme une autre, mais plus à classer. */
 export const UNKNOWN = 'Inconnu'
 

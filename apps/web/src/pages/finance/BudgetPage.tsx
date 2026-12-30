@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   Center,
-  Checkbox,
   CloseButton,
   Collapse,
   Group,
@@ -16,28 +15,21 @@ import {
   MultiSelect,
   NumberInput,
   SegmentedControl,
-  Select,
   SimpleGrid,
   Stack,
   Table,
   Text,
   TextInput,
   Title,
-  Tooltip,
-  Badge,
 } from '@mantine/core'
-import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import {
-  IconArrowsRight,
   IconChevronLeft,
   IconChevronRight,
   IconPlus,
   IconSearch,
-  IconSortAscendingLetters,
-  IconTrash,
 } from '@tabler/icons-react'
-import { memo, useCallback, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
@@ -50,22 +42,18 @@ import {
   type BankTransaction,
   type Budget,
   type BudgetLine,
-  type BudgetLineInput,
   type BudgetMonth,
-  type BudgetRhythm,
   type CashFlow,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
-import { OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
-import { CategoryDonut } from './CategoryDonut.tsx'
+import { EMPTY, OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
 import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { useCanWrite } from '../../sharing.ts'
-import { useUnsavedChanges } from '../../unsaved.ts'
 import { useYear } from './useYear.ts'
-
-const SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
+import { PlannedExpenses } from './PlannedExpenses.tsx'
+import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
 
 const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
@@ -81,14 +69,6 @@ const money = (n: number) => {
 const total = (n: number) => {
   const c = Math.round(Math.abs(n) * 100) / 100
   return money(Math.sign(n) * Math.ceil(c))
-}
-
-/** Nombre de lundis d'un mois (1 à 12) : une semaine compte dans le mois de son lundi. */
-function mondays(year: number, month: number) {
-  const dow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay()
-  const first = 1 + ((8 - dow) % 7)
-  const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return Math.floor((days - first) / 7) + 1
 }
 
 const toParameters = (
@@ -226,35 +206,6 @@ const filtered = (f: LineFilter) => f.categories.length > 0 || f.search.trim() !
 const matches = (f: LineFilter, l: { label: string; category: string }) =>
   (f.categories.length === 0 || f.categories.includes(l.category)) && fold(l.label).includes(fold(f.search))
 
-/** Marque des catégories hors train de vie : payées par l'épargne, hors du revenu nécessaire pour vivre. */
-const OFF_LIVING = 'hors train de vie'
-const EMPTY: string[] = []
-
-function OffLivingBadge() {
-  return (
-    <Tooltip label="Payée par l’épargne : ne compte pas face au revenu nécessaire pour vivre">
-      <Badge size="xs" variant="light" color="grape" style={{ flexShrink: 0 }}>
-        {OFF_LIVING}
-      </Badge>
-    </Tooltip>
-  )
-}
-
-/** Option d'une liste de catégories, marquée si elle est hors train de vie. */
-const categoryOption = (offLiving: string[]) =>
-  function CategoryOption({ option }: { option: { value: string } }) {
-    return (
-      <Group gap={6} wrap="nowrap" justify="space-between" w="100%">
-        <span>{option.value}</span>
-        {offLiving.includes(option.value) && (
-          <Text span size="xs" c="grape">
-            {OFF_LIVING}
-          </Text>
-        )}
-      </Group>
-    )
-  }
-
 function FilterBar({
   filter,
   onChange,
@@ -272,7 +223,7 @@ function FilterBar({
         aria-label="Catégories"
         placeholder={filter.categories.length ? undefined : 'Toutes les catégories'}
         data={used}
-        renderOption={categoryOption(offLiving)}
+        renderOption={({ option }) => <CategoryOption value={option.value} offLiving={offLiving} />}
         value={filter.categories}
         onChange={(categories) => onChange({ ...filter, categories })}
         clearable
@@ -796,503 +747,6 @@ function MonthView({
 
 // ---------------------------------------------------------------- Vue de l'année
 
-type Row = BudgetLineInput & { key: number; hasActuals: boolean }
-let nextKey = 1
-const toRow = (l: BudgetLine): Row => ({
-  key: nextKey++,
-  id: l.id,
-  label: l.label,
-  category: l.category,
-  rhythm: l.rhythm,
-  recurring: l.recurring,
-  amounts: [...l.amounts],
-  hasActuals: l.hasActuals,
-})
-
-/** Prévu d'un mois pour une ligne de la grille (montant par semaine × lundis). */
-const plannedOf = (r: Row, year: number, m: number) =>
-  r.rhythm === 'WEEK' ? round2(r.amounts[m] * mondays(year, m + 1)) : r.amounts[m]
-
-function Cell({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
-  return (
-    <NumberInput
-      aria-label={label}
-      size="xs"
-      hideControls
-      inputMode="decimal"
-      value={value || ''}
-      onChange={(v) => onChange(round2(num(v)))}
-      min={0}
-      allowNegative={false}
-      decimalScale={2}
-      decimalSeparator=","
-      thousandSeparator=" "
-      w="100%"
-      miw={72}
-      styles={{ input: { textAlign: 'right' } }}
-    />
-  )
-}
-
-const RHYTHMS = [
-  { value: 'MONTH', label: 'Mois' },
-  { value: 'WEEK', label: 'Semaine' },
-]
-
-/** Une ligne de la grille, mémoïsée : saisir dans une ligne ne redessine pas les autres. */
-const GridRow = memo(function GridRow({
-  r,
-  year,
-  categories,
-  offLiving,
-  setRow,
-  remove,
-}: {
-  r: Row
-  year: number
-  categories: string[]
-  offLiving: string[]
-  setRow: (key: number, patch: Partial<Row>) => void
-  remove: (r: Row) => void
-}) {
-  return (
-    <Table.Tr style={{ verticalAlign: 'top' }}>
-      <Table.Td>
-        <TextInput
-          aria-label="Libellé"
-          size="xs"
-          value={r.label}
-          onChange={(e) => setRow(r.key, { label: e.currentTarget.value })}
-          error={!r.label.trim()}
-          maxLength={80}
-          w={160}
-        />
-      </Table.Td>
-      <Table.Td>
-        <Autocomplete
-          aria-label="Catégorie"
-          size="xs"
-          data={categories}
-          renderOption={categoryOption(offLiving)}
-          value={r.category}
-          onChange={(v) => setRow(r.key, { category: v })}
-          error={!r.category.trim()}
-          maxLength={40}
-          w={140}
-        />
-        {offLiving.includes(r.category.trim()) && (
-          <Box mt={2}>
-            <OffLivingBadge />
-          </Box>
-        )}
-      </Table.Td>
-      <Table.Td>
-        <Tooltip label="Des montants réels sont saisis : le rythme ne change plus" disabled={!r.hasActuals}>
-          <div>
-            <Select
-              aria-label="Rythme"
-              size="xs"
-              w={100}
-              disabled={r.hasActuals}
-              data={RHYTHMS}
-              value={r.rhythm}
-              onChange={(v) => v && setRow(r.key, { rhythm: v as BudgetRhythm })}
-              allowDeselect={false}
-            />
-          </div>
-        </Tooltip>
-      </Table.Td>
-      <Table.Td ta="center">
-        <Checkbox
-          aria-label="Récurrente"
-          mt={6}
-          checked={r.recurring}
-          onChange={(e) => setRow(r.key, { recurring: e.currentTarget.checked })}
-          style={{ display: 'inline-block' }}
-        />
-      </Table.Td>
-      {r.amounts.map((a, m) => (
-        <Table.Td key={m}>
-          <Cell
-            label={`${r.label || 'Dépense'}, ${MONTHS[m].toLowerCase()}`}
-            value={a}
-            onChange={(v) => setRow(r.key, { amounts: r.amounts.map((x, k) => (k === m ? v : x)) })}
-          />
-          {r.rhythm === 'WEEK' && a > 0 && (
-            <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: 'nowrap' }}>
-              × {mondays(year, m + 1)} = {money(plannedOf(r, year, m))}
-            </Text>
-          )}
-        </Table.Td>
-      ))}
-      <Table.Td ta="right" fw={600} pt={8} style={{ whiteSpace: 'nowrap' }}>
-        {total(sum(r.amounts.map((_, m) => plannedOf(r, year, m))))}
-      </Table.Td>
-      <Table.Td>
-        <Group gap={2} wrap="nowrap">
-          <Tooltip label="Recopier le premier montant saisi sur les mois suivants">
-            <ActionIcon
-              variant="subtle"
-              aria-label="Recopier sur les mois suivants"
-              onClick={() => {
-                const first = r.amounts.findIndex((x) => x > 0)
-                if (first < 0) return
-                setRow(r.key, { amounts: r.amounts.map((x, k) => (k > first ? r.amounts[first] : x)) })
-              }}
-            >
-              <IconArrowsRight size={16} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Retirer">
-            <ActionIcon variant="subtle" color="red" aria-label="Retirer" onClick={() => remove(r)}>
-              <IconTrash size={16} />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-      </Table.Td>
-    </Table.Tr>
-  )
-})
-
-function YearGrid({ budget, categories, filter }: { budget: Budget; categories: string[]; filter: LineFilter }) {
-  const year = budget.year
-  const { save, copy } = useBudgetMutations(year)
-  const [rows, setRows] = useState<Row[]>(() => budget.lines.map(toRow))
-  const [removed, setRemoved] = useState<number[]>([])
-  const [dirty, setDirty] = useState(false)
-  const [from, setFrom] = useState<string | null>(budget.copyYears[0] ? String(budget.copyYears[0]) : null)
-  // Partage en lecture seule : la grille se consulte sans se modifier.
-  const canWrite = useCanWrite('budget')
-  const update = (next: Row[]) => {
-    setRows(next)
-    setDirty(true)
-  }
-  const reset = (b: Budget) => {
-    setRows(b.lines.map(toRow))
-    setRemoved([])
-    setDirty(false)
-  }
-  // Stables (mises à jour fonctionnelles) : une ligne mémoïsée ne se redessine que si elle change.
-  const setRow = useCallback((key: number, patch: Partial<Row>) => {
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
-    setDirty(true)
-  }, [])
-  const remove = useCallback((r: Row) => {
-    const go = () => {
-      setRows((rs) => rs.filter((x) => x.key !== r.key))
-      if (r.id) setRemoved((ids) => [...ids, r.id!])
-      setDirty(true)
-    }
-    if (!r.hasActuals) return go()
-    modals.openConfirmModal({
-      title: 'Retirer cette dépense ?',
-      children: (
-        <Text size="sm">
-          {r.label} a des montants réels saisis : ils seront supprimés avec elle à l’enregistrement.
-        </Text>
-      ),
-      labels: { confirm: 'Retirer', cancel: 'Annuler' },
-      confirmProps: { color: 'red' },
-      onConfirm: go,
-    })
-  }, [])
-  // Le donut suit la grille sans ralentir la saisie.
-  const deferredRows = useDeferredValue(rows)
-  const invalid = rows.some((r) => !r.label.trim() || !r.category.trim())
-  // L'erreur éventuelle est affichée par la notification commune des enregistrements.
-  const saveGrid = () =>
-    save
-      .mutateAsync({
-        lines: rows.map(({ key: _k, hasActuals: _h, ...r }) => ({
-          ...r,
-          label: r.label.trim(),
-          category: r.category.trim(),
-          amounts: r.amounts.map(round2),
-        })),
-        removedIds: removed,
-      })
-      .then(reset)
-  useUnsavedChanges(canWrite && dirty, invalid ? null : saveGrid)
-  const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
-  const offLiving = budget.exceptional ?? EMPTY
-  const offRows = rows.filter((r) => offLiving.includes(r.category.trim()))
-  const offTotals = Array.from({ length: 12 }, (_, m) => sum(offRows.map((r) => plannedOf(r, year, m))))
-  // Filtre : masque des lignes sans les retirer ; une ligne pas encore enregistrée reste visible.
-  const shown = rows.filter((r) => !r.id || matches(filter, r))
-  // Tri par catégorie, puis libellé : l'ordre est gardé à l'enregistrement.
-  const sortByCategory = () =>
-    update(
-      [...rows].sort(
-        (a, b) =>
-          a.category.localeCompare(b.category, 'fr', { sensitivity: 'base' }) ||
-          a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }),
-      ),
-    )
-  const sorted = rows.every(
-    (r, i) => i === 0 || rows[i - 1].category.localeCompare(r.category, 'fr', { sensitivity: 'base' }) <= 0,
-  )
-
-  return (
-    <>
-      <Card withBorder>
-        <Group justify="space-between" mb="xs">
-          <Title order={4}>Dépenses prévues</Title>
-          <Group gap="xs" display={canWrite ? undefined : 'none'}>
-            {budget.copyYears.length > 0 && (
-              <Group gap={4} wrap="nowrap">
-                <Select
-                  aria-label="Année à reprendre"
-                  size="xs"
-                  w={90}
-                  data={budget.copyYears.map(String)}
-                  value={from}
-                  onChange={setFrom}
-                  allowDeselect={false}
-                />
-                <Tooltip
-                  label={
-                    dirty
-                      ? 'Enregistre ou annule d’abord tes modifications'
-                      : 'Ajoute les dépenses récurrentes de cette année, sans doublon ni montants réels'
-                  }
-                >
-                  <Button
-                    size="compact-sm"
-                    variant="default"
-                    disabled={dirty || !from}
-                    loading={copy.isPending}
-                    onClick={() =>
-                      copy.mutate(Number(from), {
-                        onSuccess: (b) => {
-                          reset(b)
-                          notifications.show({
-                            message: b.copied
-                              ? `${b.copied} dépense${b.copied > 1 ? 's' : ''} reprise${b.copied > 1 ? 's' : ''} de ${from}`
-                              : `Rien à reprendre : tout existe déjà`,
-                          })
-                        },
-                        onError: (err) =>
-                          notifications.show({
-                            color: 'red',
-                            message: err.message,
-                          }),
-                      })
-                    }
-                  >
-                    Reprendre
-                  </Button>
-                </Tooltip>
-              </Group>
-            )}
-            <Button
-              size="compact-sm"
-              variant="default"
-              leftSection={<IconSortAscendingLetters size={14} />}
-              disabled={rows.length < 2 || sorted}
-              onClick={sortByCategory}
-            >
-              Trier par catégorie
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="light"
-              leftSection={<IconPlus size={14} />}
-              onClick={() =>
-                update([
-                  ...rows,
-                  {
-                    key: nextKey++,
-                    label: '',
-                    category: '',
-                    rhythm: 'MONTH',
-                    recurring: true,
-                    amounts: Array<number>(12).fill(0),
-                    hasActuals: false,
-                  },
-                ])
-              }
-            >
-              Ajouter une dépense
-            </Button>
-          </Group>
-        </Group>
-        <Notes mb="xs">
-          <Note term="Montants">
-            prévus pour chaque mois ; pour une dépense à la semaine, la case contient le montant par semaine.
-          </Note>
-          <Note term="Récurrente">reprise d’une année sur l’autre ; une dépense ponctuelle ne l’est pas.</Note>
-          <Note term="Rythme">ne change plus une fois des montants réels saisis : crée une autre ligne.</Note>
-        </Notes>
-        {/* Lecture seule : les champs restent lisibles mais ne se modifient pas. */}
-        <fieldset disabled={!canWrite} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-          {rows.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              Aucune dépense prévue pour {year}.
-            </Text>
-          ) : (
-            <Table.ScrollContainer minWidth={1650} maxHeight="calc(100vh - 220px)">
-              <Table fz="sm" verticalSpacing={4} horizontalSpacing={4} stickyHeader>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Dépense</Table.Th>
-                    <Table.Th>Catégorie</Table.Th>
-                    <Table.Th>Rythme</Table.Th>
-                    <Table.Th ta="center">
-                      <Tooltip label="Récurrente : reprise d’une année sur l’autre">
-                        <span>Réc.</span>
-                      </Tooltip>
-                    </Table.Th>
-                    {SHORT.map((m) => (
-                      <Table.Th key={m} ta="right">
-                        {m}
-                      </Table.Th>
-                    ))}
-                    <Table.Th ta="right">Année</Table.Th>
-                    <Table.Th />
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {shown.length < rows.length && shown.length === 0 && (
-                    <Table.Tr>
-                      <Table.Td colSpan={18}>
-                        <Text size="sm" c="dimmed">
-                          Aucune dépense ne correspond au filtre.
-                        </Text>
-                      </Table.Td>
-                    </Table.Tr>
-                  )}
-                  {shown.map((r) => (
-                    <GridRow
-                      key={r.key}
-                      r={r}
-                      year={year}
-                      categories={categories}
-                      offLiving={offLiving}
-                      setRow={setRow}
-                      remove={remove}
-                    />
-                  ))}
-                </Table.Tbody>
-                <Table.Tfoot>
-                  <Table.Tr fw={700}>
-                    <Table.Td colSpan={4}>
-                      Total prévu
-                      {shown.length < rows.length && (
-                        <Text span size="xs" c="dimmed" fw={400}>
-                          {' '}
-                          (toutes les lignes, {rows.length - shown.length} masquée
-                          {rows.length - shown.length > 1 ? 's' : ''})
-                        </Text>
-                      )}
-                    </Table.Td>
-                    {totals.map((t, m) => (
-                      <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                        {total(t)}
-                      </Table.Td>
-                    ))}
-                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {total(sum(totals))}
-                    </Table.Td>
-                    <Table.Td />
-                  </Table.Tr>
-                  {offRows.length > 0 && (
-                    <>
-                      <Table.Tr c="grape">
-                        <Table.Td colSpan={4}>dont {OFF_LIVING}, payé par l’épargne</Table.Td>
-                        {offTotals.map((t, m) => (
-                          <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                            {t ? total(t) : '—'}
-                          </Table.Td>
-                        ))}
-                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                          {total(sum(offTotals))}
-                        </Table.Td>
-                        <Table.Td />
-                      </Table.Tr>
-                      <Table.Tr fw={600}>
-                        <Table.Td colSpan={4}>Train de vie prévu</Table.Td>
-                        {totals.map((t, m) => (
-                          <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
-                            {total(t - offTotals[m])}
-                          </Table.Td>
-                        ))}
-                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                          {total(sum(totals) - sum(offTotals))}
-                        </Table.Td>
-                        <Table.Td />
-                      </Table.Tr>
-                    </>
-                  )}
-                </Table.Tfoot>
-              </Table>
-            </Table.ScrollContainer>
-          )}
-        </fieldset>
-        <Group justify="flex-end" mt="sm" display={canWrite ? undefined : 'none'}>
-          {dirty && (
-            <Button variant="default" onClick={() => reset(budget)}>
-              Annuler
-            </Button>
-          )}
-          <Button
-            disabled={!dirty || invalid}
-            loading={save.isPending}
-            onClick={() => void saveGrid().catch(() => {})}
-          >
-            Enregistrer
-          </Button>
-        </Group>
-      </Card>
-      <CategoryCard rows={deferredRows} year={year} offLiving={offLiving} />
-    </>
-  )
-}
-
-/** Répartition des dépenses prévues par catégorie, sur l'année ou un mois (grille en cours). */
-const CategoryCard = memo(function CategoryCard({
-  rows,
-  year,
-  offLiving,
-}: {
-  rows: Row[]
-  year: number
-  offLiving: string[]
-}) {
-  const [period, setPeriod] = useState('year')
-  const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
-  const byCategory = new Map<string, number>()
-  for (const r of rows) {
-    const category = r.category.trim()
-    const name = !category ? 'Sans catégorie' : offLiving.includes(category) ? `${category} (${OFF_LIVING})` : category
-    byCategory.set(name, (byCategory.get(name) ?? 0) + sum(months.map((m) => plannedOf(r, year, m))))
-  }
-  const slices = [...byCategory].map(([category, amount]) => ({ category, amount }))
-  return (
-    <Card withBorder>
-      <Group justify="space-between" mb="sm">
-        <Title order={4}>Répartition par catégorie</Title>
-        <Select
-          aria-label="Période"
-          size="xs"
-          w={140}
-          data={[{ value: 'year', label: `Année ${year}` }, ...MONTHS.map((m, i) => ({ value: String(i), label: m }))]}
-          value={period}
-          onChange={(v) => v && setPeriod(v)}
-          allowDeselect={false}
-        />
-      </Group>
-      <CategoryDonut slices={slices} total={period === 'year' ? 'Prévu sur l’année' : 'Prévu sur le mois'} />
-      <Notes mt="sm">
-        <Note>Dépenses prévues de la grille, modifications en cours comprises.</Note>
-        {offLiving.length > 0 && (
-          <Note term={OFF_LIVING}>payées par l’épargne, hors du revenu nécessaire pour vivre.</Note>
-        )}
-        <Note term="Autres">au-delà de 7 catégories, les plus petites y sont regroupées.</Note>
-      </Notes>
-    </Card>
-  )
-})
-
 /** Mois par mois : prévu, réel, rentrées, reste et cumul ; puis la comparaison au train de vie. */
 function YearResults({ budget, income }: { budget: Budget; income: Income | null }) {
   const [goals] = useGoals()
@@ -1569,7 +1023,12 @@ function YearGridAndResults({
 }) {
   return (
     <>
-      <YearGrid key={year} budget={data} categories={categories} filter={filter} />
+      <PlannedExpenses
+        key={year}
+        budget={data}
+        categories={categories}
+        shown={data.lines.filter((l) => matches(filter, l))}
+      />
       <YearResults budget={data} income={income} />
     </>
   )

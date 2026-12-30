@@ -423,8 +423,8 @@ Page **Budget** (`/finances/budget`) : les dépenses du foyer, prévues et réel
 le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
 
 - **Lignes** : libellé, catégorie (proposées : Logement, Courses, Transport… ou libres),
-  récurrente ou non, et 12 montants prévus. Une ligne est **au mois** ou **à la semaine** : la case
-  contient alors le montant par semaine.
+  récurrente ou non, et 12 montants prévus. Une ligne est **au mois** ou **à la semaine** : le
+  montant est alors celui d'une semaine.
 - **Semaines** : une semaine compte dans le mois de son **lundi** (le lundi 28 décembre 2026 compte
   en décembre 2026). Un mois a 4 ou 5 semaines ; rien ne se perd sur l'année.
 - **Prévu du mois** : le montant, ou montant par semaine × nombre de lundis du mois.
@@ -478,16 +478,28 @@ masquent des lignes, sans changer les totaux, le reste ni la répartition.
   par catégorie avec réel / prévu, l'écart (pour le mois en cours : ce qui reste du prévu), ses
   lignes prévues et ses opérations (dépliables, à reclasser d'un clic) ; boutons « Dépense en
   espèces » et « Dépense ponctuelle prévue » (ligne non récurrente sur le mois).
-- **Année** : la grille des montants prévus, comme les charges (reprise des lignes récurrentes
-  d'une autre année, sans réels ni doublon, tri par catégorie), un anneau de répartition des
-  dépenses prévues par catégorie (année ou mois ; au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées,
-  le reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation.
+- **Année** : les **dépenses prévues**, un anneau de répartition par catégorie (année ou mois ;
+  au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées, le
+  reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation.
+
+Les dépenses prévues se lisent en **liste**, regroupée par catégorie (repliable, avec son total
+par mois et par an), triée par libellé. Chaque ligne montre son montant en clair : « 1 200 €/mois »,
+« 180 €/sem », « 450 € en oct. », « 100 €/mois, janv., avr., juil., oct. » ou « variable », et son
+total de l'année ; badges « à la semaine », « ponctuelle », « hors train de vie ». Sur ordinateur,
+l'onglet **Tableau** montre les 12 mois, par catégorie avec sous-totaux, en lecture seule. Sous la
+liste : total prévu, part hors train de vie et train de vie prévu ; puis la reprise des dépenses
+récurrentes d'une autre année (sans réels ni doublon).
+
+Un clic sur une dépense (ou **Ajouter**) ouvre son panneau, plein écran sur téléphone : libellé,
+catégorie, montant **par mois** ou **par semaine**, réparti **tous les mois** (un seul montant),
+sur **certains mois** (mois cochés, un montant) ou **mois par mois** (12 montants), récurrente,
+total de l'année. **Enregistrer** n'enregistre que cette dépense ; **Supprimer** la retire.
 
 Sans trésorerie (entreprise individuelle, charges ou taux manquants) ou sans foyer saisi, le
 budget reste utilisable : rentrées et reste s'affichent « — », avec un lien vers les paramètres.
 
-Enregistrer la grille ne supprime que les lignes retirées explicitement : une dépense ajoutée
-entre-temps sur un autre appareil est gardée.
+Chaque dépense s'enregistre seule : une dépense ajoutée entre-temps sur un autre appareil est
+gardée.
 
 Les réels saisis à la main par ligne (avant l'import des relevés) restent en base mais ne
 comptent plus.
