@@ -57,7 +57,7 @@ import {
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
-import { CATEGORIES, OUTSIDE, TO_CLASSIFY } from './categories.ts'
+import { OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
 import { CategoryDonut } from './CategoryDonut.tsx'
 import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
@@ -1412,9 +1412,12 @@ export function BudgetPage() {
   const [view, setView] = useState('month')
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
-  // Mémoïsé : les lignes de la grille ne se redessinent pas quand la référence ne change pas.
-  const dataCategories = data?.categories
-  const categories = useMemo(() => [...new Set([...CATEGORIES, ...(dataCategories ?? [])])], [dataCategories])
+  // Catégories proposées : de départ (renommées), utilisées, et créées dans les Paramètres ; pas
+  // « Hors budget », qui n'est pas une dépense. Mémoïsé sur leur contenu : les lignes de la grille
+  // ne se redessinent pas tant que la liste ne change pas.
+  const proposed = useCategories(year).filter((c) => c !== OUTSIDE)
+  const proposedKey = proposed.join('\u0000')
+  const categories = useMemo(() => (proposedKey ? proposedKey.split('\u0000') : []), [proposedKey])
   const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
   // Filtre : catégories des lignes de l'année et des opérations.
   const used = [
