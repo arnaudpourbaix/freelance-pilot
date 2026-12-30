@@ -70,7 +70,7 @@ export function CategoriesCard() {
       <Text size="sm" c="dimmed" mt={4}>
         <b>Hors train de vie</b> : vacances, gros achats… Ses dépenses sont
         payées par l’épargne : elles ne comptent pas face au revenu nécessaire
-        pour vivre, mais elles font bien baisser ce qui va sur les livrets. À ne
+        pour vivre, mais elles font bien baisser le reste du mois. À ne
         pas confondre avec « Hors budget », qui n’est pas une dépense.
       </Text>
       {isPending ? (

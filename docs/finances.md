@@ -134,7 +134,7 @@ défaut, le mois en cours pour l'année en cours, sinon janvier. Chaque mois de 
 sa synthèse. Un badge dit si le mois est **écoulé**, **en cours** ou **prévu**.
 
 En tête : chiffre d'affaires du mois, compte de l'EURL en fin de mois, ce qui est arrivé sur ton
-compte, ce qui va sur les livrets.
+compte, le reste du mois.
 
 - **Travail du mois** : jours travaillés, chiffre d'affaires HT, date de facturation (le 1er du mois
   suivant) et mois où il est encaissé, d'après le délai de paiement de la mission (ou l'année
@@ -149,12 +149,12 @@ compte, ce qui va sur les livrets.
   dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie et PER perso) et les
   **dépenses du foyer** : l'estimé du [Budget](#budget) s'il est tenu (réel des relevés, prévu
   ensuite), séparé en train de vie et [hors train de vie](#dépenses-hors-train-de-vie), sinon le revenu
-  nécessaire pour vivre d'Optimisation. Le reste va **sur les livrets**
+  nécessaire pour vivre d'Optimisation. Le **reste du mois** s'accumule sur le compte courant
   (négatif : il y est pris), avec son cumul depuis janvier : le même que le « Reste du mois » du
   Budget.
 
 Le tableau **Côté foyer** de la Trésorerie compte les mêmes dépenses, mois par mois : Synthèse
-mensuelle, Trésorerie et Budget donnent le même reste pour les livrets.
+mensuelle, Trésorerie et Budget donnent le même reste.
 
 Une personne invitée sans accès au Budget voit les dépenses d'après le revenu nécessaire pour vivre.
 Le plan de l'année (marge, bénéfice laissé dans l'EURL, cotisations) est dans la Synthèse
@@ -171,9 +171,9 @@ train de vie) et **épargne de l'année**, avec sa part dans ce qui revient au f
 - **Ton foyer sur l'année** : la colonne « Ton foyer » de la Synthèse mensuelle sur les 12 mois.
   Rémunération et dividendes reçus dans l'année (Trésorerie, reste de N − 1 compris), revenus du
   conjoint, allocations, impôt sur le revenu ; rentrées du foyer ; épargne programmée ; dépenses du
-  train de vie et hors train de vie ; ce qui va **sur les livrets**, le même que le reste cumulé
-  fin décembre du Budget.
-- **Épargne de l'année** : livrets + assurances vie et PER perso (épargne programmée) + PER pro et
+  train de vie et hors train de vie ; le **reste de l'année**, le même que le reste cumulé fin
+  décembre du Budget.
+- **Épargne de l'année** : reste de l'année + assurances vie et PER perso (épargne programmée) + PER pro et
   assurance vie payés par l'EURL. Sa part se calcule sur ce qui revient au foyer : rentrées, PER
   pro et assurance vie de l'EURL. Le **bénéfice laissé dans la société** est affiché à part, non
   compté : il reste dans l'EURL.
@@ -183,6 +183,26 @@ train de vie) et **épargne de l'année**, avec sa part dans ce qui revient au f
 
 Sans foyer ou barème de l'impôt de l'année, ou sans dépenses connues (ni budget tenu ni revenu
 nécessaire pour vivre), les montants du foyer et de l'épargne s'affichent « — ».
+
+### Comptes du foyer
+
+L'épargne **constituée**, pas seulement celle de l'année : le solde de chaque compte au 1er
+janvier, ce que l'année y ajoute, et le 31 décembre projeté. Sous le tableau, **Fin de chaque
+mois** détaille les soldes des 12 mois.
+
+- **Compte courant** : reçoit le reste de chaque mois (rentrées − épargne programmée − dépenses,
+  hors train de vie compris) ; en partent les virements vers les livrets. Une alerte signale le
+  mois où il passerait sous zéro.
+- **Livrets** : ne bougent qu'avec les **virements** saisis (montant tous les mois, certains mois
+  ou mois par mois).
+- **Assurances vie** : l'épargne programmée du foyer et l'assurance vie payée par l'EURL.
+- **PER** : PER perso (déclarant et conjoint) et PER pro payé par l'EURL.
+
+Les soldes au 1er janvier se saisissent avec **Soldes et virements** (le compte courant peut être
+négatif). Un solde laissé vide reprend le 31 décembre projeté de l'année précédente, si son solde y
+est saisi et ses mouvements calculables ; sinon il est inconnu (« — »). Pas d'intérêts ni de
+rendement : saisir les vrais soldes au 1er janvier suivant recale la projection. Réservé au
+propriétaire ; une personne invitée sur la Synthèse annuelle les voit en lecture.
 
 ## Plafond CAF
 
@@ -468,7 +488,7 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
   même la moyenne des dépenses du train de vie au nécessaire.
 - **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
   perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
-  C'est ce qui va sur les livrets, ou y est pris. Les dépenses hors train de vie y comptent :
+  Il s'accumule sur le compte courant, ou y est pris (voir les [comptes du foyer](#comptes-du-foyer)). Les dépenses hors train de vie y comptent :
   le reste est détaillé en train de vie et hors train de vie.
 
 ### Dépenses hors train de vie
@@ -484,13 +504,13 @@ la rémunération que l'Optimisation propose de te verser, gonflerait pour elles
 - Hors budget et Inconnu ne se marquent pas. À ne pas confondre : **Hors budget** n'est pas une
   dépense (rien n'en compte) ; une dépense hors train de vie en est bien une.
 - Elles sortent de l'écart au nécessaire, mais restent dans les dépenses et le reste du mois : elles
-  font bien baisser les livrets.
+  font bien baisser l'épargne.
 - Budget : badge « hors train de vie » sur la carte de la catégorie (onglet Mois), sur les
   catégories des dépenses prévues et dans les listes de catégories (panneau, filtre) ; sous les
   dépenses prévues, le total « dont hors train de vie » et le train de vie prévu ; dans la
   Synthèse, chiffre clé « Hors train de vie », repère dans l'anneau de répartition, colonne « dont
-  hors train de vie » et, dans « Comprendre ces chiffres », ces dépenses face à ce que le train de
-  vie laisse sur les livrets.
+  hors train de vie » et, dans « Comprendre ces chiffres », ces dépenses face au reste que laisse le
+  train de vie.
 - Synthèse mensuelle et Trésorerie (Côté foyer) séparent dépenses du train de vie et hors train de
   vie.
 - Renommée, une catégorie garde sa marque ; fusionnée dans une autre, elle prend celle de la
@@ -499,8 +519,8 @@ la rémunération que l'Optimisation propose de te verser, gonflerait pour elles
 Trois onglets. Mois et Dépenses prévues ont au-dessus un filtre par catégories et une recherche
 dans les libellés : ils masquent des lignes, sans changer les totaux ni le reste.
 
-- **Synthèse**, ouverte par défaut : les chiffres clés de l'année (reste fin décembre vers les
-  livrets et mois le plus bas, train de vie estimé par mois face au prévu et au nécessaire, écart
+- **Synthèse**, ouverte par défaut : les chiffres clés de l'année (reste fin décembre et mois le
+  plus bas, train de vie estimé par mois face au prévu et au nécessaire, écart
   au nécessaire sur l'année, hors train de vie), le tableau **mois par mois** (prévu, réel, estimé,
   écart au nécessaire, rentrées, reste et leurs cumuls), puis l'anneau de **répartition par
   catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Les

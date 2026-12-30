@@ -146,7 +146,7 @@ type MonthResult = {
   exceptional: number
   ordinary: number
   income: number | null
-  /** Rentrées − dépenses estimées − épargne programmée : ce qui va sur les livrets. */
+  /** Rentrées − dépenses estimées − épargne programmée : ce qui reste sur le compte courant. */
   rest: number | null
   cum: number | null
   /** Nécessaire pour vivre − dépenses ordinaires estimées ; null sans nécessaire saisi. */
@@ -630,7 +630,7 @@ function MonthView({
               )}
             </Text>
           </Stat>
-          <Stat label="Reste, vers les livrets" value={<Signed value={r.rest} />}>
+          <Stat label="Reste du mois" value={<Signed value={r.rest} />}>
             <Text size="xs" c="dimmed">
               {r.exceptional > 0 && r.rest !== null && (
                 <>
@@ -727,7 +727,7 @@ function MonthView({
           positif, tu dépenses moins que prévu.
         </Note>
         <Note term="Reste">
-          ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée. Les dépenses hors train de vie
+          ce qui reste sur le compte courant : rentrées − dépenses estimées − épargne programmée. Les dépenses hors train de vie
           (vacances, gros achats : catégories marquées dans les {toParameters}) y sont prises.
         </Note>
       </Notes>
@@ -766,7 +766,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
     <>
       <Card withBorder>
         <SimpleGrid cols={{ base: 2, sm: withNeed && withExceptional ? 4 : withNeed || withExceptional ? 3 : 2 }}>
-          <Stat label="Reste fin décembre, vers les livrets" value={<Signed value={rows[11].cum} />}>
+          <Stat label="Reste fin décembre" value={<Signed value={rows[11].cum} />}>
             {lowest && lowest.cum! < 0 && (
               <Text size="xs" c="red">
                 au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : <Signed value={lowest.cum} />
@@ -945,7 +945,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                   </Text>
                   {rows[11].cum !== null && (
                     <Text size="sm">
-                      Le train de vie laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
+                      Le train de vie laisse <Signed value={rows[11].cum + exceptionalYear} strong /> de reste en{' '}
                       {budget.year}, les dépenses hors train de vie en prennent {total(exceptionalYear)} :{' '}
                       {rows[11].cum >= 0 ? (
                         <Text span c="teal" inherit>
@@ -974,7 +974,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 rémunération et dividendes versés ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
               </Note>
               <Note term="Reste">
-                ce qui va sur les livrets : rentrées − estimé − épargne programmée
+                ce qui reste sur le compte courant : rentrées − estimé − épargne programmée
                 {h
                   ? ` (${money(h.scheduled)} par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)})`
                   : ''}

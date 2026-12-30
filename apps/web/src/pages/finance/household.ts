@@ -46,7 +46,7 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
 }
 
 /**
- * Rentrées du foyer d'un mois, et ce qui va sur les livrets une fois l'épargne programmée et
+ * Rentrées du foyer d'un mois, et ce qui reste sur le compte courant une fois l'épargne programmée et
  * les dépenses payées (null sans dépenses connues).
  */
 export function householdMonth(

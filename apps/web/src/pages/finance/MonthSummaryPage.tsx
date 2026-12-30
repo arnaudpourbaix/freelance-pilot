@@ -398,13 +398,13 @@ function HouseholdCard({
             />
           )}
           <Row
-            label="Pour les livrets"
+            label="Reste du mois"
             value={x.rest === null ? '—' : <Signed value={x.rest} strong />}
             strong
             hint={
               x.rest === null
                 ? undefined
-                : (x.rest < -0.5 ? 'Pris sur les livrets ce mois-ci' : 'Ce qui reste, à placer') +
+                : (x.rest < -0.5 ? 'Pris sur le compte courant ce mois-ci' : 'Reste sur le compte courant, à placer') +
                   (cum !== null && month > 1 ? ` ; depuis janvier : ${cum < -0.5 ? '− ' : ''}${euros(Math.abs(cum))}` : '')
             }
           />
@@ -510,7 +510,7 @@ export function MonthSummaryPage() {
           hint={m && m.dividendsReceived > 0.5 ? 'Rémunération et dividendes' : 'Rémunération'}
         />
         <Stat
-          label="Pour les livrets"
+          label="Reste du mois"
           value={x?.rest == null ? '—' : <Signed value={x.rest} />}
           hint={x?.rest == null ? undefined : x.rest < -0.5 ? 'Pris dessus' : 'À placer'}
         />
@@ -527,7 +527,7 @@ export function MonthSummaryPage() {
           les montants du mois de la {link('/finances/tresorerie', 'Trésorerie')}, détaillés.
         </Note>
         <Note term="Revenus du conjoint, allocations, impôt">montants de l’année répartis sur 12 mois.</Note>
-        <Note term="Pour les livrets">
+        <Note term="Reste du mois">
           rentrées − épargne programmée − dépenses ; le même reste que la Trésorerie et, avec un budget tenu, que le{' '}
           {link('/finances/budget', 'Budget')}.
         </Note>

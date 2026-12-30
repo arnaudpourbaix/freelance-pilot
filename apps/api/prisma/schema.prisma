@@ -79,6 +79,7 @@ model User {
   householdCategories HouseholdCategory[]
   sharesGiven       Share[]
   financeGoals      FinanceGoals?
+  householdSavings  HouseholdSavings[]
 }
 
 /// Session de connexion. L'identifiant est l'empreinte SHA-256 du jeton du cookie :
@@ -783,6 +784,25 @@ model Share {
 }
 
 /// Objectifs d'Optimisation (revenu nécessaire pour vivre…), les mêmes sur tous les appareils.
+/// Comptes du foyer d'une année : soldes au 1er janvier (null : non saisi, repris du 31 décembre
+/// projeté de l'année précédente) et virements du compte courant vers les livrets.
+model HouseholdSavings {
+  year          Int
+  /// Soldes au 1er janvier, en euros : compte courant, livrets, assurances vie, PER.
+  checking      Int?
+  savings       Int?
+  lifeInsurance Int?
+  per           Int?
+  /// Virements du compte courant vers les livrets, de janvier à décembre (euros) ; null : aucun.
+  transfers     Json?
+  updatedAt     DateTime @updatedAt
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, year])
+}
+
 model FinanceGoals {
   value     Json
   updatedAt DateTime @updatedAt

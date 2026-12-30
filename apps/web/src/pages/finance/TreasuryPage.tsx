@@ -455,7 +455,7 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
 /**
  * Côté foyer, mois par mois : la rémunération réellement versée ce mois-là, plus les autres
  * revenus du foyer (lissés), moins l'épargne programmée et les dépenses (Budget s'il est tenu,
- * sinon revenu nécessaire pour vivre) ; le reste va sur les livrets, ou y est pris. Pas de
+ * sinon revenu nécessaire pour vivre) ; le reste s'accumule sur le compte courant, ou y est pris. Pas de
  * solde : seulement ce que l'année ajoute ou retire.
  */
 function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) {
@@ -518,12 +518,13 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
       <Text size="sm" mb="xs">
         {lowest.cum < 0 ? (
           <>
-            Au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : {euros(-lowest.cum)} pris sur les livrets depuis
-            janvier. L’année se termine à <Signed value={cum} strong /> sur les livrets.
+            Au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : {euros(-lowest.cum)} pris sur le compte courant
+            depuis janvier. L’année se termine à <Signed value={cum} strong /> de reste.
           </>
         ) : (
           <>
-            Les livrets ne sont jamais entamés : <Signed value={cum} strong /> placés sur l’année.
+            Le reste n’est jamais négatif : <Signed value={cum} strong /> mis de côté sur l’année, avant les virements
+            vers les livrets.
           </>
         )}
       </Text>
@@ -537,8 +538,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               <Table.Th ta="right">{!kept ? 'Train de vie' : withExceptional ? 'Dépenses du train de vie' : 'Dépenses'}</Table.Th>
               {withExceptional && <Table.Th ta="right">Dépenses hors train de vie</Table.Th>}
               <Table.Th ta="right">Épargne programmée</Table.Th>
-              <Table.Th ta="right">Livrets, du mois</Table.Th>
-              <Table.Th ta="right">Livrets, depuis janvier</Table.Th>
+              <Table.Th ta="right">Reste du mois</Table.Th>
+              <Table.Th ta="right">Reste depuis janvier</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -610,8 +611,9 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           assurances vie ({euros(lifeInsurance)} par mois) et PER perso ({euros(per)} par mois), saisis avec le
           foyer.
         </Note>
-        <Note term="Livrets">
-          le reste y va ; négatif, il y est pris. Sans leurs soldes : seulement ce que l’année y ajoute ou y prend.
+        <Note term="Reste">
+          il s’accumule sur le compte courant ; négatif, il y est pris. Les soldes des comptes et les virements vers les
+          livrets sont dans la Synthèse annuelle.
         </Note>
       </Notes>
     </Card>

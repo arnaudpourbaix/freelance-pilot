@@ -1095,7 +1095,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           description={
             <Notes inline>
               <Note>Versements automatiques chaque mois sur tes assurances vie (tous contrats), hors PER perso, déjà saisi au-dessus.</Note>
-              <Note term="Le reste">va sur les livrets : voir « Côté foyer » dans la Trésorerie, et le Budget.</Note>
+              <Note term="Le reste">s’accumule sur le compte courant : voir « Côté foyer » dans la Trésorerie, le Budget et les comptes du foyer de la Synthèse annuelle.</Note>
             </Notes>
           }
           value={h.scheduledSavings}

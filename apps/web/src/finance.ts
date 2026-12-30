@@ -354,6 +354,30 @@ export const useFinanceSummary = (year: number) =>
     queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
   })
 
+/** Comptes du foyer d'une année : soldes au 1er janvier (null : non saisi) et virements vers les livrets. */
+export type Savings = {
+  year: number
+  checking: number | null
+  savings: number | null
+  lifeInsurance: number | null
+  per: number | null
+  transfers: number[]
+}
+
+export const useSavings = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'savings', year],
+    queryFn: () => api.get<{ current: Savings; previous: Savings }>(`/finance/savings?year=${year}`),
+  })
+
+export function useSaveSavings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ year, ...body }: Savings) => api.put<Savings>(`/finance/savings/${year}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...KEY, 'savings'] }),
+  })
+}
+
 export type CashMonth = {
   month: number
   receipts: number

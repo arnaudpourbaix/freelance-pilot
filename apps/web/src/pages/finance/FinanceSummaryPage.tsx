@@ -31,6 +31,7 @@ import {
 } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useExpenses, type Expense } from './expenses.ts'
+import { HouseholdAccounts } from './HouseholdAccounts.tsx'
 import { householdMonth, householdMonthly } from './household.ts'
 import { useYear } from './useYear.ts'
 
@@ -552,13 +553,13 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
   if (!hm) return null
   const months = MONTHS.map((_, i) => householdMonth(c, hm, expenses[i], i + 1))
   const known = expenses.every((e) => e !== null)
-  const livrets = known ? add(months.map((m) => m.rest!)) : null
+  const rest = known ? add(months.map((m) => m.rest!)) : null
   const companyPer = c ? add(c.months.map((m) => m.companyPer)) : s.companyPer
   const companyLifeInsurance = c ? add(c.months.map((m) => m.companyLifeInsurance)) : s.companyLifeInsurance
   const lifeInsurance = hm.lifeInsurance * 12
   const per = hm.per * 12
   const income = add(months.map((m) => m.income))
-  const saved = livrets === null ? null : livrets + lifeInsurance + per + companyPer + companyLifeInsurance
+  const saved = rest === null ? null : rest + lifeInsurance + per + companyPer + companyLifeInsurance
   return {
     hm,
     pay: add(months.map((m) => m.pay)),
@@ -567,7 +568,7 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
     expenses: known ? add(expenses.map((e) => e!.amount)) : null,
     exceptional: known ? add(expenses.map((e) => e!.exceptional)) : 0,
     fromNeed: expenses.some((e) => e?.source === 'need'),
-    livrets,
+    rest,
     lifeInsurance,
     per,
     companyPer,
@@ -699,10 +700,14 @@ function HouseholdYearCard({ s, c, y }: { s: FinanceSummary; c: Cash | null; y: 
             <Row label="Dépenses hors train de vie" value={minus(y.exceptional)} hint="Payées par l’épargne" />
           )}
           <Row
-            label="Pour les livrets"
-            value={y.livrets === null ? '—' : signed(y.livrets)}
+            label="Reste de l’année"
+            value={y.rest === null ? '—' : signed(y.rest)}
             strong
-            hint={y.livrets !== null && y.livrets < -0.5 ? 'Pris sur les livrets sur l’année' : 'Le reste du Budget, sur 12 mois'}
+            hint={
+              y.rest !== null && y.rest < -0.5
+                ? 'Pris sur le compte courant sur l’année'
+                : 'Sur le compte courant, avant les virements vers les livrets ; le reste fin décembre du Budget'
+            }
           />
         </Table.Tbody>
       </Table>
@@ -723,7 +728,11 @@ function SavingsCard({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
       ) : (
         <Table>
           <Table.Tbody>
-            <Row label="Livrets" value={y.livrets === null ? '—' : signed(y.livrets)} hint="Ce qui reste une fois tout payé" />
+            <Row
+              label="Reste de l’année"
+              value={y.rest === null ? '—' : signed(y.rest)}
+              hint="Ce qui reste une fois tout payé, sur le compte courant ou viré vers les livrets"
+            />
             {y.lifeInsurance > 0 && <Row label="Assurances vie" value={euros(y.lifeInsurance)} hint="Épargne programmée du foyer" />}
             {y.per > 0 && <Row label="PER perso" value={euros(y.per)} hint="Épargne programmée du foyer" />}
             {y.companyPer > 0.5 && <Row label="PER pro" value={euros(y.companyPer)} hint="Payé par l’EURL, pris sur ta rémunération" />}
@@ -763,6 +772,7 @@ function YearOverview({ s, c, expenses }: { s: FinanceSummary; c: Cash | null; e
         <HouseholdYearCard s={s} c={c} y={y} />
         <SavingsCard s={s} y={y} />
       </SimpleGrid>
+      <HouseholdAccounts s={s} c={c} expenses={expenses} />
     </>
   )
 }
