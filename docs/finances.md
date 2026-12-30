@@ -209,7 +209,9 @@ mois** détaille les soldes des 12 mois.
 
 **Réserve d'intercontrat de l'année** : l'épargne constituée dans l'année sur le compte courant
 et les livrets, disponibles à tout moment, sans leurs soldes au 1er janvier (assurances vie et
-PER n'y comptent pas). Sa durée en mois se compte sur ce qui manque
+PER n'y comptent pas). Comptée sur l'année entière, comme dans Optimisation : la rémunération de
+l'année que la Trésorerie verse l'année suivante (réserve de sécurité) y compte, celle de l'année
+précédente versée cette année non ; la carte indique ce décalage. Sa durée en mois se compte sur ce qui manque
 chaque mois sans rémunération : le train de vie du Budget (ou les dépenses saisies dans
 Optimisation), moins le salaire du conjoint et les allocations, qui continuent. Face à l'objectif
 de réserve d'Optimisation, s'il est coché : atteint, ou ce qui manque en euros.

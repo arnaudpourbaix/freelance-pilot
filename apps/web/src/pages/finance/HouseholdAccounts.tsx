@@ -49,9 +49,13 @@ function Reserve({
   target: number
 }) {
   const living = c ? (c.need.expenses ?? c.need.entered) : null
+  // Sur l'année entière, comme l'Optimisation : la rémunération de l'année versée l'année
+  // suivante (réserve de sécurité) compte, celle de l'année d'avant versée cette année non.
+  const shift = c ? c.payDeferred - ((c.previousPay ?? 0) - c.previousPayLeft) : 0
+  const total = amount === null ? null : amount + shift
   const others = s.partnerIncome / 12 + (s.allowances.available ? s.allowances.annual / 12 : 0)
   const gap = living === null ? null : living - others
-  const months = amount === null || gap === null || gap <= 0 ? null : Math.max(0, amount) / gap
+  const months = total === null || gap === null || gap <= 0 ? null : Math.max(0, total) / gap
   const short = target > 0 && months !== null && months < target ? (target - months) * gap! : 0
   return (
     <Card withBorder padding="sm" bg="var(--mantine-color-default-hover)">
@@ -62,10 +66,14 @@ function Reserve({
           </Text>
           <Text size="xs" c="dimmed">
             Épargnée dans l’année sur le compte courant et les livrets, sans leurs soldes au 1er janvier.
+            {Math.abs(shift) >= 1 &&
+              (shift > 0
+                ? ` Dont ${euros(shift)} de rémunération ${s.year} versée en ${s.year + 1}.`
+                : ` Sans les ${euros(-shift)} de rémunération ${s.year - 1} versés en ${s.year}.`)}
           </Text>
         </div>
         <Text fw={700} style={{ whiteSpace: 'nowrap' }}>
-          <Amount value={amount} strong />
+          <Amount value={total} strong />
         </Text>
       </Group>
       {gap === null ? (
