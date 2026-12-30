@@ -304,6 +304,7 @@ function HouseholdCard({
   expenses,
   need,
   budgetShown,
+  exceptionalCategories,
 }: {
   s: FinanceSummary
   c: Cash | null
@@ -312,6 +313,7 @@ function HouseholdCard({
   expenses: (Expense | null)[]
   need: number
   budgetShown: boolean
+  exceptionalCategories: string[]
 }) {
   const header = (
     <Title order={4} mb="xs">
@@ -374,13 +376,19 @@ function HouseholdCard({
             />
           )}
           <Row
-            label="Dépenses du foyer"
-            value={expense ? minus(expense.amount) : '—'}
+            label={expense && expense.exceptional > 0.5 ? 'Dépenses ordinaires' : 'Dépenses du foyer'}
+            value={expense ? minus(expense.amount - expense.exceptional) : '—'}
             hint={
               expense ? (
                 <>
                   {EXPENSE_HINT[expense.source](expense)}
-                  {expense.source !== 'need' && need > 0 && ` ; revenu nécessaire pour vivre : ${euros(need)}`}
+                  {expense.source !== 'need' &&
+                    need > 0 &&
+                    ` ; revenu nécessaire pour vivre : ${euros(need)}, ${
+                      expense.amount - expense.exceptional <= need
+                        ? `${euros(need - expense.amount + expense.exceptional)} de marge`
+                        : `${euros(expense.amount - expense.exceptional - need)} de plus`
+                    }`}
                   {budgetShown && expense.source !== 'need' && <> · {link('/finances/budget', 'Budget')}</>}
                 </>
               ) : (
@@ -391,6 +399,15 @@ function HouseholdCard({
               )
             }
           />
+          {expense && expense.exceptional > 0.5 && (
+            <Row
+              label="Dépenses exceptionnelles"
+              value={minus(expense.exceptional)}
+              hint={`Payées par l’épargne, hors du revenu nécessaire pour vivre${
+                exceptionalCategories.length ? ` : ${exceptionalCategories.join(', ')}` : ''
+              }`}
+            />
+          )}
           <Row
             label="Pour les livrets"
             value={x.rest === null ? '—' : <Signed value={x.rest} strong />}
@@ -425,7 +442,7 @@ export function MonthSummaryPage() {
 
   const summary = useFinanceSummary(year)
   const cash = useCashFlow(year)
-  const { expenses, need, budgetShown } = useExpenses(year)
+  const { expenses, need, budgetShown, exceptionalCategories } = useExpenses(year)
 
   const status =
     year < currentYear || (year === currentYear && month < currentMonth)
@@ -514,7 +531,7 @@ export function MonthSummaryPage() {
           <WorkCard s={s} c={c} month={month} />
           {c && <CompanyCard c={c} month={month} />}
         </Stack>
-        <HouseholdCard s={s} c={c} month={month} hm={hm} expenses={expenses} need={need} budgetShown={budgetShown} />
+        <HouseholdCard s={s} c={c} month={month} hm={hm} expenses={expenses} need={need} budgetShown={budgetShown} exceptionalCategories={exceptionalCategories} />
       </SimpleGrid>
       <Notes>
         <Note term="Compte de l’EURL">

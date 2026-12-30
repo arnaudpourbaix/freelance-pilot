@@ -8,6 +8,7 @@ import {
   Loader,
   Modal,
   Stack,
+  Switch,
   Table,
   Text,
   Title,
@@ -18,6 +19,7 @@ import { useState } from "react";
 import {
   useCategoryList,
   useRenameCategory,
+  useSetExceptional,
   type CategoryUse,
 } from "../../finance.ts";
 
@@ -41,6 +43,7 @@ function uses(c: Pick<CategoryUse, "transactions" | "rules" | "lines">) {
 export function CategoriesCard() {
   const { data, isPending, isError, error } = useCategoryList();
   const [renaming, setRenaming] = useState<CategoryUse | null>(null);
+  const setExceptional = useSetExceptional();
   return (
     <Card withBorder>
       <Title order={4}>Catégories du budget</Title>
@@ -48,6 +51,11 @@ export function CategoriesCard() {
         Toutes années. Renommer change les opérations, les règles des commerces
         et les lignes du budget ; les prochains relevés classent d’office sous
         le nouveau nom.
+      </Text>
+      <Text size="sm" c="dimmed" mt={4}>
+        <b>Exceptionnelle</b> : vacances, gros achats… Ses dépenses sont payées
+        par l’épargne : elles ne comptent pas face au revenu nécessaire pour
+        vivre, mais elles font bien baisser ce qui va sur les livrets.
       </Text>
       {isPending ? (
         <Loader size="sm" mt="sm" />
@@ -62,6 +70,18 @@ export function CategoriesCard() {
         </Text>
       ) : (
         <Table mt="xs" verticalSpacing={4}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th />
+              <Table.Th />
+              <Table.Th ta="center">
+                <Text size="xs" fw={600}>
+                  Exceptionnelle
+                </Text>
+              </Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
           <Table.Tbody>
             {data.categories.map((c) => (
               <Table.Tr key={c.name}>
@@ -74,6 +94,33 @@ export function CategoriesCard() {
                       ? `${uses(c)} · traitée à part, ne se renomme pas`
                       : uses(c)}
                   </Text>
+                </Table.Td>
+                <Table.Td w={110}>
+                  {!c.fixed && (
+                    <Group justify="center">
+                      <Switch
+                        size="sm"
+                        aria-label={`${c.name} : exceptionnelle, financée par l’épargne`}
+                        checked={c.exceptional}
+                        disabled={setExceptional.isPending}
+                        onChange={(e) =>
+                          setExceptional.mutate(
+                            {
+                              category: c.name,
+                              exceptional: e.currentTarget.checked,
+                            },
+                            {
+                              onError: (err) =>
+                                notifications.show({
+                                  color: "red",
+                                  message: err.message,
+                                }),
+                            },
+                          )
+                        }
+                      />
+                    </Group>
+                  )}
                 </Table.Td>
                 <Table.Td w={40}>
                   {!c.fixed && (
@@ -104,6 +151,9 @@ export function CategoriesCard() {
             others={data.categories
               .filter((c) => c.name !== renaming.name && !c.fixed)
               .map((c) => c.name)}
+            exceptional={data.categories
+              .filter((c) => c.exceptional)
+              .map((c) => c.name)}
             fixed={data.categories.filter((c) => c.fixed).map((c) => c.name)}
             onClose={() => setRenaming(null)}
           />
@@ -116,11 +166,13 @@ export function CategoriesCard() {
 function RenameForm({
   category,
   others,
+  exceptional,
   fixed,
   onClose,
 }: {
   category: CategoryUse;
   others: string[];
+  exceptional: string[];
   fixed: string[];
   onClose: () => void;
 }) {
@@ -174,6 +226,10 @@ function RenameForm({
               « {to} » existe déjà : les deux catégories seront fusionnées. Les
               lignes du budget restent distinctes et s’additionnent dans la
               catégorie.
+              {exceptional.includes(to) !== category.exceptional &&
+                (exceptional.includes(to)
+                  ? ` « ${to} » est exceptionnelle : les dépenses de « ${category.name} » le deviendront.`
+                  : ` « ${to} » n’est pas exceptionnelle : les dépenses de « ${category.name} » ne le seront plus.`)}
             </Text>
           </Alert>
         )}

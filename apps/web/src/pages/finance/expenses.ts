@@ -4,6 +4,8 @@ import { useGoals } from './goals.ts'
 
 export type Expense = {
   amount: number
+  /** Part des catégories exceptionnelles (vacances, gros achats), payée par l'épargne. */
+  exceptional: number
   /** D'où vient le montant : relevés, budget prévu, ou revenu nécessaire d'Optimisation. */
   source: 'actual' | 'current' | 'planned' | 'need'
   planned?: number
@@ -17,11 +19,17 @@ export type Expense = {
 export function expenseOf(budget: Budget | null, need: number, year: number, month: number): Expense | null {
   const t = budget?.totals[month - 1]
   const kept = budget && (budget.lines.length > 0 || budget.lastDay !== null)
-  if (!t || !kept) return need > 0 ? { amount: need, source: 'need' } : null
+  if (!t || !kept) return need > 0 ? { amount: need, exceptional: 0, source: 'need' } : null
   const last = budget.lastDay ? Number(budget.lastDay.slice(0, 4)) * 12 + Number(budget.lastDay.slice(5, 7)) : null
   const at = year * 12 + month
   const source = last === null || at > last ? 'planned' : at < last ? 'actual' : 'current'
-  return { amount: t.estimated, source, planned: t.planned, actual: t.actual }
+  return {
+    amount: t.estimated,
+    exceptional: budget.exceptionalTotals[month - 1]?.estimated ?? 0,
+    source,
+    planned: t.planned,
+    actual: t.actual,
+  }
 }
 
 export const EXPENSE_HINT: Record<Expense['source'], (e: Expense) => string> = {
@@ -46,6 +54,8 @@ export function useExpenses(year: number) {
     expenses: MONTHS.map((_, i) => expenseOf(b, goals.need, year, i + 1)),
     need: goals.need,
     budgetShown,
+    /** Catégories exceptionnelles du budget. */
+    exceptionalCategories: b?.exceptional ?? [],
     /** Budget tenu : ses dépenses remplacent le revenu nécessaire. */
     kept: !!b && (b.lines.length > 0 || b.lastDay !== null),
     pending: budgetShown && budget.isPending,

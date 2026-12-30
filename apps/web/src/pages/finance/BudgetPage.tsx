@@ -24,6 +24,7 @@ import {
   TextInput,
   Title,
   Tooltip,
+  Badge,
 } from '@mantine/core'
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
@@ -160,11 +161,14 @@ type MonthResult = {
   planned: number
   actual: number
   estimated: number
+  /** Dépenses estimées des catégories exceptionnelles (financées par l'épargne), et le reste. */
+  exceptional: number
+  ordinary: number
   income: number | null
   /** Rentrées − dépenses estimées − épargne programmée : ce qui va sur les livrets. */
   rest: number | null
   cum: number | null
-  /** Nécessaire pour vivre − dépenses estimées ; null sans nécessaire saisi. */
+  /** Nécessaire pour vivre − dépenses ordinaires estimées ; null sans nécessaire saisi. */
   gap: number | null
   gapCum: number | null
 }
@@ -182,9 +186,12 @@ function results(budget: Budget, income: Income | null, need: number): MonthResu
     const inc = pay !== null && h ? pay + h.others : null
     const rest = inc !== null && h ? inc - t.estimated - h.scheduled : null
     cum = cum !== null && rest !== null ? cum + rest : null
-    const gap = need > 0 ? need - t.estimated : null
+    // Les dépenses exceptionnelles sont payées par l'épargne : hors du nécessaire pour vivre.
+    const exceptional = budget.exceptionalTotals[i]?.estimated ?? 0
+    const ordinary = t.estimated - exceptional
+    const gap = need > 0 ? need - ordinary : null
     gapCum += gap ?? 0
-    return { ...t, income: inc, rest, cum, gap, gapCum: gap === null ? null : gapCum }
+    return { ...t, exceptional, ordinary, income: inc, rest, cum, gap, gapCum: gap === null ? null : gapCum }
   })
 }
 
@@ -314,12 +321,14 @@ function CategoryMonthCard({
   entered,
   inProgress,
   categories,
+  exceptional,
 }: {
   g: CategoryGroup
   month: number
   entered: boolean
   inProgress: boolean
   categories: string[]
+  exceptional: boolean
 }) {
   const [open, setOpen] = useState(false)
   const toClassify = g.category === TO_CLASSIFY
@@ -327,9 +336,16 @@ function CategoryMonthCard({
   return (
     <Card withBorder pb={open ? 0 : undefined}>
       <Group justify="space-between" wrap="nowrap" align="baseline">
-        <Title order={5} c={toClassify ? 'orange' : undefined}>
-          {g.category}
-        </Title>
+        <Group gap={6} wrap="nowrap">
+          <Title order={5} c={toClassify ? 'orange' : undefined}>
+            {g.category}
+          </Title>
+          {exceptional && (
+            <Badge size="xs" variant="light" color="grape">
+              exceptionnelle
+            </Badge>
+          )}
+        </Group>
         <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
           {entered || g.m.actual > 0 ? `${total(g.m.actual)} / ` : ''}
           {total(g.m.planned)}
@@ -605,6 +621,12 @@ function MonthView({
           <Stat label="Dépenses réelles" value={total(r.actual)}>
             <Text size="xs" c="dimmed">
               estimé {total(r.estimated)}
+              {r.exceptional > 0 && (
+                <>
+                  <br />
+                  dont exceptionnelles {total(r.exceptional)}
+                </>
+              )}
             </Text>
           </Stat>
           <Stat label="Épargne programmée" value={h ? money(h.scheduled) : '—'}>
@@ -630,6 +652,12 @@ function MonthView({
           </Stat>
           <Stat label="Reste, vers les livrets" value={<Signed value={r.rest} />}>
             <Text size="xs" c="dimmed">
+              {r.exceptional > 0 && r.rest !== null && (
+                <>
+                  ordinaire <Signed value={r.rest + r.exceptional} />, exceptionnel − {total(r.exceptional)}
+                  <br />
+                </>
+              )}
               depuis janvier : <Signed value={r.cum} />
             </Text>
           </Stat>
@@ -691,6 +719,7 @@ function MonthView({
               entered={entered}
               inProgress={month === lastMonth && lastYear === year}
               categories={categories}
+              exceptional={budget.exceptional.includes(g.category)}
             />
           ))}
         </SimpleGrid>
@@ -714,9 +743,13 @@ function MonthView({
           dépenses.
         </Note>
         <Note term="Écart au nécessaire">
-          revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées ; positif, tu dépenses moins que prévu.
+          revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées, hors catégories exceptionnelles ;
+          positif, tu dépenses moins que prévu.
         </Note>
-        <Note term="Reste">ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée.</Note>
+        <Note term="Reste">
+          ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée. Les dépenses exceptionnelles
+          (vacances, gros achats : catégories marquées dans les {toParameters}) y sont prises.
+        </Note>
       </Notes>
       <OneOffModal opened={adding} onClose={() => setAdding(false)} year={year} month={month} categories={categories} />
       <CashModal
@@ -1179,8 +1212,11 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
   const rows = results(budget, income, goals.need)
   const h = income?.household ?? null
   const withNeed = goals.need > 0
-  const avgPlanned = sum(rows.map((r) => r.planned)) / 12
-  const avgEstimated = sum(rows.map((r) => r.estimated)) / 12
+  const exceptionalPlanned = sum(budget.exceptionalTotals.map((t) => t.planned))
+  const avgPlanned = (sum(rows.map((r) => r.planned)) - exceptionalPlanned) / 12
+  const avgEstimated = sum(rows.map((r) => r.ordinary)) / 12
+  const exceptionalYear = sum(rows.map((r) => r.exceptional))
+  const withExceptional = budget.exceptional.length > 0 && (exceptionalYear > 0 || exceptionalPlanned > 0)
   const known = rows.filter((r) => r.cum !== null)
   const lowest = known.length === 12 ? known.reduce((a, b) => (b.cum! < a.cum! ? b : a)) : null
   return (
@@ -1202,7 +1238,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           )}
         </Text>
       )}
-      <Table.ScrollContainer minWidth={withNeed ? 860 : 620}>
+      <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0)}>
         <Table striped fz="sm">
           <Table.Thead>
             <Table.Tr>
@@ -1210,6 +1246,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               <Table.Th ta="right">Prévu</Table.Th>
               <Table.Th ta="right">Réel saisi</Table.Th>
               <Table.Th ta="right">Estimé</Table.Th>
+              {withExceptional && <Table.Th ta="right">dont exceptionnel</Table.Th>}
               {withNeed && (
                 <>
                   <Table.Th ta="right">Écart au nécessaire</Table.Th>
@@ -1228,6 +1265,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Table.Td ta="right">{total(r.planned)}</Table.Td>
                 <Table.Td ta="right">{r.actual > 0 ? total(r.actual) : '—'}</Table.Td>
                 <Table.Td ta="right">{total(r.estimated)}</Table.Td>
+                {withExceptional && <Table.Td ta="right">{r.exceptional > 0 ? total(r.exceptional) : '—'}</Table.Td>}
                 {withNeed && (
                   <>
                     <Table.Td ta="right">
@@ -1256,6 +1294,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               <Table.Td ta="right">{total(sum(rows.map((r) => r.planned)))}</Table.Td>
               <Table.Td ta="right">{total(sum(rows.map((r) => r.actual)))}</Table.Td>
               <Table.Td ta="right">{total(sum(rows.map((r) => r.estimated)))}</Table.Td>
+              {withExceptional && <Table.Td ta="right">{total(exceptionalYear)}</Table.Td>}
               {withNeed && (
                 <>
                   <Table.Td ta="right">
@@ -1289,8 +1328,8 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               : 'de dépenses en plus que le nécessaire.'}
           </Text>
           <Text size="sm">
-            Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu : <b>{total(avgPlanned)}</b> par
-            mois en moyenne
+            Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu
+            {withExceptional && ' hors dépenses exceptionnelles'} : <b>{total(avgPlanned)}</b> par mois en moyenne
             {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
           </Text>
           <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
@@ -1314,12 +1353,42 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           budget.
         </Text>
       )}
+      {withExceptional && (
+        <>
+          <Title order={5} mt="md" mb={4}>
+            Dépenses exceptionnelles
+          </Title>
+          <Stack gap={4}>
+            <Text size="sm">
+              {total(exceptionalYear)} estimés sur l’année ({total(exceptionalPlanned)} prévus) :{' '}
+              {budget.exceptional.join(', ')}. Payées par l’épargne, elles ne comptent pas face au revenu nécessaire
+              pour vivre.
+            </Text>
+            {rows[11].cum !== null && (
+              <Text size="sm">
+                L’ordinaire laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
+                {budget.year}, l’exceptionnel en prend {total(exceptionalYear)} :{' '}
+                {rows[11].cum >= 0 ? (
+                  <Text span c="teal" inherit>
+                    l’épargne de l’année le couvre, il reste <Signed value={rows[11].cum} strong />.
+                  </Text>
+                ) : (
+                  <Text span c="red" inherit>
+                    l’épargne de l’année ne le couvre pas, il manque <Signed value={-rows[11].cum} strong />, pris
+                    sur l’épargne déjà constituée.
+                  </Text>
+                )}
+              </Text>
+            )}
+          </Stack>
+        </>
+      )}
       <Notes mt="sm">
         <Note term="Estimé">le réel là où il est saisi, le prévu ailleurs.</Note>
         {withNeed && (
           <Note term="Écart au nécessaire">
-            nécessaire pour vivre ({money(goals.need)}) − estimé ; positif, tu dépenses moins que prévu par
-            Optimisation.
+            nécessaire pour vivre ({money(goals.need)}) − estimé hors dépenses exceptionnelles ; positif, tu dépenses
+            moins que prévu par Optimisation.
           </Note>
         )}
         <Note term="Rentrées">

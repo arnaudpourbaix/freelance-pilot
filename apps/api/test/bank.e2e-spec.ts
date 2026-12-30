@@ -23,7 +23,7 @@ type Group = { merchant: string; count: number; total: number; transactions: Tx[
 type ToClassify = { groups: Group[]; otherYears: { year: number; count: number }[] };
 type Rule = { id: number; merchant: string; category: string; count: number };
 type Categories = {
-  categories: { name: string; transactions: number; lines: number; fixed: boolean }[];
+  categories: { name: string; transactions: number; lines: number; fixed: boolean; exceptional: boolean }[];
   renames: Record<string, string>;
 };
 type CategoryYear = { category: string; months: { month: number; planned: number; actual: number; estimated: number }[] };
@@ -232,6 +232,33 @@ describe('Opérations du compte (e2e)', () => {
     // Revenir à l'ancien nom efface le renommage.
     await rename('Alimentation', 'Courses').expect(200);
     expect((await list()).renames).toEqual({});
+  });
+
+  it('marque une catégorie exceptionnelle, qui suit les renommages', async () => {
+    const list = async () => (await http().get('/finance/bank/categories').expect(200)).body as Categories;
+    const mark = (category: string, exceptional: boolean) =>
+      http().post('/finance/bank/categories/exceptional').send({ category, exceptional });
+    type Budget = { exceptional: string[]; exceptionalTotals: { planned: number; actual: number }[] };
+    const budget = async () => (await http().get('/finance/budget?year=2026').expect(200)).body as Budget;
+    await mark('Hors budget', true).expect(400);
+    await mark('Courses', true).expect(200);
+    expect((await list()).categories.find((c) => c.name === 'Courses')).toMatchObject({ exceptional: true });
+    const b = await budget();
+    expect(b.exceptional).toEqual(['Courses']);
+    expect(b.exceptionalTotals[10]).toMatchObject({ planned: 600, actual: 52.3 });
+    // Renommée, elle reste exceptionnelle sous son nouveau nom.
+    await http().post('/finance/bank/categories/rename').send({ from: 'Courses', to: 'Vacances' }).expect(200);
+    expect((await budget()).exceptional).toEqual(['Vacances']);
+    await http().post('/finance/bank/categories/rename').send({ from: 'Vacances', to: 'Courses' }).expect(200);
+    expect((await budget()).exceptional).toEqual(['Courses']);
+    await mark('Courses', false).expect(200);
+    const after = await budget();
+    expect(after.exceptional).toEqual([]);
+    expect(after.exceptionalTotals[10]).toMatchObject({ planned: 0, actual: 0 });
+    // Chez un autre utilisateur, rien n'est marqué.
+    await mark('Courses', true).expect(200);
+    expect(((await other().get('/finance/budget?year=2026').expect(200)).body as Budget).exceptional).toEqual([]);
+    await mark('Courses', false).expect(200);
   });
 
   it('isole les opérations de chaque utilisateur', async () => {

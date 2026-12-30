@@ -781,6 +781,9 @@ export type Budget = {
   lines: BudgetLine[]
   /** Prévu des lignes ; réel des opérations du compte ; estimé selon la dernière importée. */
   totals: BudgetMonth[]
+  /** Catégories exceptionnelles (financées par l'épargne) et leurs totaux, compris dans totals. */
+  exceptional: string[]
+  exceptionalTotals: BudgetMonth[]
   /** Les mêmes, par catégorie ; « À classer » : opérations pas encore classées. */
   byCategory: { category: string; months: BudgetMonth[] }[]
   /** Dernière opération importée ; null : aucune. */
@@ -898,7 +901,15 @@ export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
   })
 
 /** Catégorie du foyer et ce qui l'utilise ; fixed : traitée à part, elle ne se renomme pas. */
-export type CategoryUse = { name: string; transactions: number; rules: number; lines: number; fixed: boolean }
+export type CategoryUse = {
+  name: string
+  transactions: number
+  rules: number
+  lines: number
+  fixed: boolean
+  /** Exceptionnelle : financée par l'épargne, hors du revenu nécessaire pour vivre. */
+  exceptional: boolean
+}
 /** Catégories du foyer, et renommages (ancien nom → nouveau). */
 export type CategoryList = { categories: CategoryUse[]; renames: Record<string, string> }
 
@@ -914,6 +925,19 @@ export function useRenameCategory() {
   return useMutation({
     mutationFn: (body: { from: string; to: string }) =>
       api.post<{ transactions: number; rules: number; lines: number }>('/finance/bank/categories/rename', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: BANK })
+      void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+    },
+  })
+}
+
+/** Marque une catégorie du foyer exceptionnelle (financée par l'épargne), ou la démarque. */
+export function useSetExceptional() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { category: string; exceptional: boolean }) =>
+      api.post<{ category: string; exceptional: boolean }>('/finance/bank/categories/exceptional', body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: BANK })
       void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })

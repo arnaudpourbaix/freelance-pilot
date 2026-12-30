@@ -183,7 +183,7 @@ export class BankService {
    * lignes du budget), et les renommages, que les catégories proposées appliquent aussi.
    */
   async categories(userId: number) {
-    const [txs, rules, lines, renames] = await Promise.all([
+    const [txs, rules, lines, renames, exceptional] = await Promise.all([
       this.prisma.bankTransaction.groupBy({
         by: ['category'],
         where: { userId, account: 'PERSO', category: { not: null } },
@@ -192,6 +192,7 @@ export class BankService {
       this.prisma.categoryRule.groupBy({ by: ['category'], where: { userId, account: 'PERSO' }, _count: { _all: true } }),
       this.prisma.budgetLine.groupBy({ by: ['category'], where: { userId }, _count: { _all: true } }),
       this.renames(userId),
+      this.exceptional(userId),
     ]);
     const use = new Map<string, { transactions: number; rules: number; lines: number }>();
     const of = (name: string) => {
@@ -201,12 +202,39 @@ export class BankService {
     for (const t of txs) of(t.category!).transactions = t._count._all;
     for (const r of rules) of(r.category).rules = r._count._all;
     for (const l of lines) of(l.category).lines = l._count._all;
+    // Une catégorie marquée reste listée sans usage, pour pouvoir la démarquer.
+    for (const c of exceptional) of(c);
     return {
       categories: [...use]
-        .map(([name, u]) => ({ name, ...u, fixed: FIXED_CATEGORIES.includes(name) }))
+        .map(([name, u]) => ({
+          name,
+          ...u,
+          fixed: FIXED_CATEGORIES.includes(name),
+          exceptional: exceptional.includes(name),
+        }))
         .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })),
       renames: Object.fromEntries(renames),
     };
+  }
+
+  /** Catégories du foyer exceptionnelles : financées par l'épargne, hors du nécessaire pour vivre. */
+  async exceptional(userId: number): Promise<string[]> {
+    const rows = await this.prisma.exceptionalCategory.findMany({ where: { userId }, orderBy: { category: 'asc' } });
+    return rows.map((r) => r.category);
+  }
+
+  /** Marque une catégorie du foyer exceptionnelle, ou la démarque. */
+  async setExceptional(userId: number, category: string, exceptional: boolean) {
+    if (FIXED_CATEGORIES.includes(category))
+      throw new BadRequestException(`« ${category} » est traitée à part : elle ne se marque pas`);
+    if (exceptional)
+      await this.prisma.exceptionalCategory.upsert({
+        where: { userId_category: { userId, category } },
+        create: { userId, category },
+        update: {},
+      });
+    else await this.prisma.exceptionalCategory.deleteMany({ where: { userId, category } });
+    return { category, exceptional };
   }
 
   /**
@@ -225,6 +253,18 @@ export class BankService {
       p.budgetLine.count({ where: { userId, category: from } }),
     ]);
     if (used.every((n) => n === 0)) throw new NotFoundException('Catégorie introuvable');
+    // Fusion dans une catégorie existante : elle garde sa marque d'exceptionnelle ; un nouveau
+    // nom reprend celle de l'ancien.
+    const target = await Promise.all([
+      p.bankTransaction.count({ where: { userId, account: 'PERSO', category: to } }),
+      p.categoryRule.count({ where: { userId, account: 'PERSO', category: to } }),
+      p.budgetLine.count({ where: { userId, category: to } }),
+      p.exceptionalCategory.count({ where: { userId, category: to } }),
+    ]);
+    const merge = target.some((n) => n > 0);
+    // « from » n'existe que par un renommage (X → from) : ces renommages mènent maintenant à
+    // « to », inutile d'en garder un pour « from » (revenir à X n'en laisse aucun).
+    const renamed = (await p.categoryRename.count({ where: { userId, to: from } })) > 0;
     const [transactions, rules, lines] = await p.$transaction([
       p.bankTransaction.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
       p.categoryRule.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
@@ -233,11 +273,16 @@ export class BankService {
       // ancien nom efface son renommage.
       p.categoryRename.updateMany({ where: { userId, to: from }, data: { to } }),
       p.categoryRename.deleteMany({ where: { userId, from: to } }),
-      p.categoryRename.upsert({
-        where: { userId_from: { userId, from } },
-        create: { userId, from, to },
-        update: { to },
-      }),
+      renamed
+        ? p.categoryRename.deleteMany({ where: { userId, from } })
+        : p.categoryRename.upsert({
+            where: { userId_from: { userId, from } },
+            create: { userId, from, to },
+            update: { to },
+          }),
+      merge
+        ? p.exceptionalCategory.deleteMany({ where: { userId, category: from } })
+        : p.exceptionalCategory.updateMany({ where: { userId, category: from }, data: { category: to } }),
     ]);
     return { transactions: transactions.count, rules: rules.count, lines: lines.count };
   }

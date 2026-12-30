@@ -141,6 +141,17 @@ class CashBody {
   category!: string;
 }
 
+class ExceptionalCategoryBody {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Catégorie manquante' })
+  @MaxLength(80, CATEGORY)
+  category!: string;
+
+  @IsBoolean()
+  exceptional!: boolean;
+}
+
 class RenameCategoryBody {
   @Trim()
   @IsString()
@@ -226,6 +237,12 @@ export class BankController {
   @HttpCode(200)
   renameCategory(@UserId() userId: number, @Body() body: RenameCategoryBody) {
     return this.bank.renameCategory(userId, body.from, body.to);
+  }
+
+  @Post('categories/exceptional')
+  @HttpCode(200)
+  setExceptional(@UserId() userId: number, @Body() body: ExceptionalCategoryBody) {
+    return this.bank.setExceptional(userId, body.category, body.exceptional);
   }
 
   @Put('rules/:id')

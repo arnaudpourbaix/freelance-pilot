@@ -495,16 +495,20 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
   // Autres revenus du foyer, lissés : conjoint et allocations, moins l'impôt prélevé à la source.
   const { others, scheduled, lifeInsurance, per } = hm!
   const dividends = c.months.some((m) => m.dividendsReceived > 0)
-  const rows = c.months.reduce<{ month: number; pay: number; spent: number; savings: number; cum: number }[]>(
-    (acc, m) => {
-      // Rémunération et dividendes arrivés sur ton compte ce mois-là.
-      const pay = Math.round(m.pay + m.dividendsReceived)
-      const spent = expenses[m.month - 1]!.amount
-      const savings = pay + others - spent - scheduled
-      return [...acc, { month: m.month, pay, spent, savings, cum: (acc.at(-1)?.cum ?? 0) + savings }]
-    },
-    [],
-  )
+  type SavingsRow = { month: number; pay: number; spent: number; exceptional: number; savings: number; cum: number }
+  const rows = c.months.reduce<SavingsRow[]>((acc, m) => {
+    // Rémunération et dividendes arrivés sur ton compte ce mois-là.
+    const pay = Math.round(m.pay + m.dividendsReceived)
+    const e = expenses[m.month - 1]!
+    // Dépenses ordinaires, puis exceptionnelles (payées par l'épargne) à part.
+    const spent = e.amount - e.exceptional
+    const savings = pay + others - e.amount - scheduled
+    return [
+      ...acc,
+      { month: m.month, pay, spent, exceptional: e.exceptional, savings, cum: (acc.at(-1)?.cum ?? 0) + savings },
+    ]
+  }, [])
+  const withExceptional = rows.some((x) => x.exceptional > 0.5)
   const cum = rows[11].cum
   const lowest = rows.reduce((a, b) => (b.cum < a.cum ? b : a))
   const total = (f: (x: (typeof rows)[number]) => number) => rows.reduce((t, x) => t + f(x), 0)
@@ -523,14 +527,15 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           </>
         )}
       </Text>
-      <Table.ScrollContainer minWidth={640}>
+      <Table.ScrollContainer minWidth={withExceptional ? 760 : 640}>
         <Table striped>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Mois</Table.Th>
               <Table.Th ta="right">{dividends ? 'Rémunération et dividendes' : 'Rémunération versée'}</Table.Th>
               <Table.Th ta="right">Autres revenus, impôt déduit</Table.Th>
-              <Table.Th ta="right">{kept ? 'Dépenses' : 'Train de vie'}</Table.Th>
+              <Table.Th ta="right">{!kept ? 'Train de vie' : withExceptional ? 'Dépenses ordinaires' : 'Dépenses'}</Table.Th>
+              {withExceptional && <Table.Th ta="right">Dépenses exceptionnelles</Table.Th>}
               <Table.Th ta="right">Épargne programmée</Table.Th>
               <Table.Th ta="right">Livrets, du mois</Table.Th>
               <Table.Th ta="right">Livrets, depuis janvier</Table.Th>
@@ -545,6 +550,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
                   <Signed value={others} />
                 </Table.Td>
                 <Table.Td ta="right">{out(x.spent)}</Table.Td>
+                {withExceptional && <Table.Td ta="right">{out(x.exceptional)}</Table.Td>}
                 <Table.Td ta="right">{out(scheduled)}</Table.Td>
                 <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                   {x.savings > 0.5 ? `+ ${euros(x.savings)}` : <Signed value={x.savings} />}
@@ -563,6 +569,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
                 <Signed value={others * 12} strong />
               </Table.Td>
               <Table.Td ta="right">{out(total((x) => x.spent))}</Table.Td>
+              {withExceptional && <Table.Td ta="right">{out(total((x) => x.exceptional))}</Table.Td>}
               <Table.Td ta="right">{out(scheduled * 12)}</Table.Td>
               <Table.Td ta="right">
                 <Signed value={cum} strong />
@@ -590,6 +597,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               Budget
             </Anchor>
             : le réel des relevés, puis le prévu (mois en cours : le plus grand des deux).
+            {withExceptional &&
+              ' Les exceptionnelles (vacances, gros achats : catégories marquées dans les Paramètres) sont payées par l’épargne.'}
           </Note>
         ) : (
           <Note term="Train de vie">

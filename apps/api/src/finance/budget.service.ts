@@ -48,7 +48,7 @@ export class BudgetService {
   /** Lignes de l'année avec leurs réels, et prévu / réel / estimé mois par mois. */
   async get(userId: number, year: number) {
     checkYear(year);
-    const [rows, categories, years, transactions, last, toClassify] = await Promise.all([
+    const [rows, categories, years, transactions, last, toClassify, exceptionalRows] = await Promise.all([
       this.prisma.budgetLine.findMany({
         where: { userId, year },
         include: { actuals: true },
@@ -77,7 +77,9 @@ export class BudgetService {
       this.prisma.bankTransaction.count({
         where: { userId, account: 'PERSO', category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
       }),
+      this.prisma.exceptionalCategory.findMany({ where: { userId }, select: { category: true } }),
     ]);
+    const exceptional = exceptionalRows.map((r) => r.category);
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {
       const amounts = l.amounts as number[];
       const map = new Map(actuals.map((a) => [formatDay(a.date), a.amount]));
@@ -102,6 +104,12 @@ export class BudgetService {
       lines,
       /** Prévu des lignes ; réel des opérations du compte ; estimé selon la dernière importée. */
       totals: categoryTotals(byCategory),
+      /**
+       * Catégories exceptionnelles (vacances, gros achats) : financées par l'épargne, hors du
+       * revenu nécessaire pour vivre ; et leurs totaux, compris dans totals.
+       */
+      exceptional,
+      exceptionalTotals: categoryTotals(byCategory.filter((c) => exceptional.includes(c.category))),
       byCategory,
       /** Dernière opération importée : les mois suivants sont estimés au prévu. */
       lastDay,
