@@ -148,7 +148,7 @@ compte, ce qui va sur les livrets.
   (÷ 12), impôt sur le revenu (prélèvement à la source, ÷ 12, hors acompte retenu sur les
   dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie et PER perso) et les
   **dépenses du foyer** : l'estimé du [Budget](#budget) s'il est tenu (réel des relevés, prévu
-  ensuite), séparé en ordinaires et [exceptionnelles](#dépenses-exceptionnelles), sinon le revenu
+  ensuite), séparé en train de vie et [hors train de vie](#dépenses-hors-train-de-vie), sinon le revenu
   nécessaire pour vivre d'Optimisation. Le reste va **sur les livrets**
   (négatif : il y est pris), avec son cumul depuis janvier : le même que le « Reste du mois » du
   Budget.
@@ -439,32 +439,35 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
   précédente compris) + salaire du conjoint et allocations, lissés sur 12 mois, − impôt sur le
   revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
 - **Écart au nécessaire** : revenu nécessaire pour vivre (Optimisation) − dépenses estimées
-  **ordinaires** (hors catégories exceptionnelles), et son cumul depuis janvier ; positif, le foyer
-  dépense moins que prévu. Le verdict « il suffit / il manque » de la vue Année compare de même la
-  moyenne des dépenses ordinaires au nécessaire.
+  du **train de vie** (sans les catégories hors train de vie), et son cumul depuis janvier ; positif,
+  le foyer dépense moins que prévu. Le verdict « il suffit / il manque » de la vue Année compare de
+  même la moyenne des dépenses du train de vie au nécessaire.
 - **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
   perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
-  C'est ce qui va sur les livrets, ou y est pris. Les dépenses exceptionnelles y comptent : le
-  reste est détaillé en ordinaire et exceptionnel.
+  C'est ce qui va sur les livrets, ou y est pris. Les dépenses hors train de vie y comptent :
+  le reste est détaillé en train de vie et hors train de vie.
 
-### Dépenses exceptionnelles
+### Dépenses hors train de vie
 
 Vacances, achat d'un lit… Ces dépenses entrent dans le budget de l'année, mais elles sont payées
 par l'**épargne** constituée, pas par le revenu nécessaire pour vivre : sinon ce revenu, et donc
 la rémunération que l'Optimisation propose de te verser, gonflerait pour elles.
 
-- Une catégorie se marque **exceptionnelle** dans l'onglet **Catégories** des Paramètres (toutes
-  années). La marque porte sur la catégorie, pas sur la ligne : le réel vient des opérations,
-  classées par catégorie. Pour un achat ponctuel d'une catégorie ordinaire (le lit, d'habitude en
-  Logement), le classer dans une catégorie marquée (« Logement exceptionnel »).
-- Hors budget et Inconnu ne se marquent pas. **Hors budget** n'est pas une dépense ; une dépense
-  exceptionnelle en est bien une.
+- Une catégorie se marque **hors train de vie** dans l'onglet **Catégories** des Paramètres
+  (toutes années). La marque porte sur la catégorie, pas sur la ligne : le réel vient des
+  opérations, classées par catégorie. Pour un achat ponctuel d'une catégorie du train de vie (le
+  lit, d'habitude en Logement), le classer dans une catégorie marquée (« Logement exceptionnel »).
+- Hors budget et Inconnu ne se marquent pas. À ne pas confondre : **Hors budget** n'est pas une
+  dépense (rien n'en compte) ; une dépense hors train de vie en est bien une.
 - Elles sortent de l'écart au nécessaire, mais restent dans les dépenses et le reste du mois : elles
   font bien baisser les livrets.
-- Budget : badge « exceptionnelle » sur la carte de la catégorie, colonne « dont exceptionnel » de
-  la vue Année, et un bilan : l'exceptionnel de l'année, face à ce que l'ordinaire laisse sur les
-  livrets.
-- Synthèse mensuelle et Trésorerie (Côté foyer) séparent dépenses ordinaires et exceptionnelles.
+- Budget : badge « hors train de vie » sur la carte de la catégorie (vue Mois), sous la catégorie
+  des lignes de la grille et dans les listes de catégories (grille, filtre) ; sous la grille, le
+  total prévu « dont hors train de vie » et le train de vie prévu ; repère dans l'anneau de
+  répartition ; colonne « dont hors train de vie » et bilan de l'année : ces dépenses face à ce que
+  le train de vie laisse sur les livrets.
+- Synthèse mensuelle et Trésorerie (Côté foyer) séparent dépenses du train de vie et hors train de
+  vie.
 - Renommée, une catégorie garde sa marque ; fusionnée dans une autre, elle prend celle de la
   catégorie d'arrivée.
 
@@ -518,7 +521,7 @@ relevé, qui donnent le réel du budget.
   épargne, virements entre comptes) ; ne compte pas dans le budget.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
 - **Créer une catégorie** : onglet **Catégories** des Paramètres, bouton « Nouvelle catégorie »
-  (exceptionnelle ou non). Elle existe sans usage et est proposée partout où l'on choisit une
+  (hors train de vie ou non). Elle existe sans usage et est proposée partout où l'on choisit une
   catégorie. Une catégorie sans opération, règle ni ligne du budget se supprime (corbeille) ;
   utilisée, on la renomme vers une autre pour la fusionner.
 - **Renommer une catégorie** : onglet **Catégories** des Paramètres (toutes

@@ -226,14 +226,45 @@ const filtered = (f: LineFilter) => f.categories.length > 0 || f.search.trim() !
 const matches = (f: LineFilter, l: { label: string; category: string }) =>
   (f.categories.length === 0 || f.categories.includes(l.category)) && fold(l.label).includes(fold(f.search))
 
+/** Marque des catégories hors train de vie : payées par l'épargne, hors du revenu nécessaire pour vivre. */
+const OFF_LIVING = 'hors train de vie'
+const EMPTY: string[] = []
+
+function OffLivingBadge() {
+  return (
+    <Tooltip label="Payée par l’épargne : ne compte pas face au revenu nécessaire pour vivre">
+      <Badge size="xs" variant="light" color="grape" style={{ flexShrink: 0 }}>
+        {OFF_LIVING}
+      </Badge>
+    </Tooltip>
+  )
+}
+
+/** Option d'une liste de catégories, marquée si elle est hors train de vie. */
+const categoryOption = (offLiving: string[]) =>
+  function CategoryOption({ option }: { option: { value: string } }) {
+    return (
+      <Group gap={6} wrap="nowrap" justify="space-between" w="100%">
+        <span>{option.value}</span>
+        {offLiving.includes(option.value) && (
+          <Text span size="xs" c="grape">
+            {OFF_LIVING}
+          </Text>
+        )}
+      </Group>
+    )
+  }
+
 function FilterBar({
   filter,
   onChange,
   used,
+  offLiving,
 }: {
   filter: LineFilter
   onChange: (f: LineFilter) => void
   used: string[]
+  offLiving: string[]
 }) {
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
@@ -241,6 +272,7 @@ function FilterBar({
         aria-label="Catégories"
         placeholder={filter.categories.length ? undefined : 'Toutes les catégories'}
         data={used}
+        renderOption={categoryOption(offLiving)}
         value={filter.categories}
         onChange={(categories) => onChange({ ...filter, categories })}
         clearable
@@ -340,11 +372,7 @@ function CategoryMonthCard({
           <Title order={5} c={toClassify ? 'orange' : undefined}>
             {g.category}
           </Title>
-          {exceptional && (
-            <Badge size="xs" variant="light" color="grape">
-              exceptionnelle
-            </Badge>
-          )}
+          {exceptional && <OffLivingBadge />}
         </Group>
         <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
           {entered || g.m.actual > 0 ? `${total(g.m.actual)} / ` : ''}
@@ -624,7 +652,7 @@ function MonthView({
               {r.exceptional > 0 && (
                 <>
                   <br />
-                  dont exceptionnelles {total(r.exceptional)}
+                  dont hors train de vie {total(r.exceptional)}
                 </>
               )}
             </Text>
@@ -654,7 +682,7 @@ function MonthView({
             <Text size="xs" c="dimmed">
               {r.exceptional > 0 && r.rest !== null && (
                 <>
-                  ordinaire <Signed value={r.rest + r.exceptional} />, exceptionnel − {total(r.exceptional)}
+                  train de vie <Signed value={r.rest + r.exceptional} />, hors train de vie − {total(r.exceptional)}
                   <br />
                 </>
               )}
@@ -743,11 +771,11 @@ function MonthView({
           dépenses.
         </Note>
         <Note term="Écart au nécessaire">
-          revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées, hors catégories exceptionnelles ;
+          revenu nécessaire pour vivre d’{toOptimization} − dépenses estimées, hors catégories « hors train de vie » ;
           positif, tu dépenses moins que prévu.
         </Note>
         <Note term="Reste">
-          ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée. Les dépenses exceptionnelles
+          ce qui va sur les livrets : rentrées − dépenses estimées − épargne programmée. Les dépenses hors train de vie
           (vacances, gros achats : catégories marquées dans les {toParameters}) y sont prises.
         </Note>
       </Notes>
@@ -816,12 +844,14 @@ const GridRow = memo(function GridRow({
   r,
   year,
   categories,
+  offLiving,
   setRow,
   remove,
 }: {
   r: Row
   year: number
   categories: string[]
+  offLiving: string[]
   setRow: (key: number, patch: Partial<Row>) => void
   remove: (r: Row) => void
 }) {
@@ -843,12 +873,18 @@ const GridRow = memo(function GridRow({
           aria-label="Catégorie"
           size="xs"
           data={categories}
+          renderOption={categoryOption(offLiving)}
           value={r.category}
           onChange={(v) => setRow(r.key, { category: v })}
           error={!r.category.trim()}
           maxLength={40}
           w={140}
         />
+        {offLiving.includes(r.category.trim()) && (
+          <Box mt={2}>
+            <OffLivingBadge />
+          </Box>
+        )}
       </Table.Td>
       <Table.Td>
         <Tooltip label="Des montants réels sont saisis : le rythme ne change plus" disabled={!r.hasActuals}>
@@ -978,6 +1014,9 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
       .then(reset)
   useUnsavedChanges(canWrite && dirty, invalid ? null : saveGrid)
   const totals = Array.from({ length: 12 }, (_, m) => sum(rows.map((r) => plannedOf(r, year, m))))
+  const offLiving = budget.exceptional ?? EMPTY
+  const offRows = rows.filter((r) => offLiving.includes(r.category.trim()))
+  const offTotals = Array.from({ length: 12 }, (_, m) => sum(offRows.map((r) => plannedOf(r, year, m))))
   // Filtre : masque des lignes sans les retirer ; une ligne pas encore enregistrée reste visible.
   const shown = rows.filter((r) => !r.id || matches(filter, r))
   // Tri par catégorie, puis libellé : l'ordre est gardé à l'enregistrement.
@@ -1123,7 +1162,15 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
                     </Table.Tr>
                   )}
                   {shown.map((r) => (
-                    <GridRow key={r.key} r={r} year={year} categories={categories} setRow={setRow} remove={remove} />
+                    <GridRow
+                      key={r.key}
+                      r={r}
+                      year={year}
+                      categories={categories}
+                      offLiving={offLiving}
+                      setRow={setRow}
+                      remove={remove}
+                    />
                   ))}
                 </Table.Tbody>
                 <Table.Tfoot>
@@ -1148,6 +1195,34 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
                     </Table.Td>
                     <Table.Td />
                   </Table.Tr>
+                  {offRows.length > 0 && (
+                    <>
+                      <Table.Tr c="grape">
+                        <Table.Td colSpan={4}>dont {OFF_LIVING}, payé par l’épargne</Table.Td>
+                        {offTotals.map((t, m) => (
+                          <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                            {t ? total(t) : '—'}
+                          </Table.Td>
+                        ))}
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {total(sum(offTotals))}
+                        </Table.Td>
+                        <Table.Td />
+                      </Table.Tr>
+                      <Table.Tr fw={600}>
+                        <Table.Td colSpan={4}>Train de vie prévu</Table.Td>
+                        {totals.map((t, m) => (
+                          <Table.Td key={m} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                            {total(t - offTotals[m])}
+                          </Table.Td>
+                        ))}
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {total(sum(totals) - sum(offTotals))}
+                        </Table.Td>
+                        <Table.Td />
+                      </Table.Tr>
+                    </>
+                  )}
                 </Table.Tfoot>
               </Table>
             </Table.ScrollContainer>
@@ -1168,18 +1243,27 @@ function YearGrid({ budget, categories, filter }: { budget: Budget; categories: 
           </Button>
         </Group>
       </Card>
-      <CategoryCard rows={deferredRows} year={year} />
+      <CategoryCard rows={deferredRows} year={year} offLiving={offLiving} />
     </>
   )
 }
 
 /** Répartition des dépenses prévues par catégorie, sur l'année ou un mois (grille en cours). */
-const CategoryCard = memo(function CategoryCard({ rows, year }: { rows: Row[]; year: number }) {
+const CategoryCard = memo(function CategoryCard({
+  rows,
+  year,
+  offLiving,
+}: {
+  rows: Row[]
+  year: number
+  offLiving: string[]
+}) {
   const [period, setPeriod] = useState('year')
   const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
   const byCategory = new Map<string, number>()
   for (const r of rows) {
-    const name = r.category.trim() || 'Sans catégorie'
+    const category = r.category.trim()
+    const name = !category ? 'Sans catégorie' : offLiving.includes(category) ? `${category} (${OFF_LIVING})` : category
     byCategory.set(name, (byCategory.get(name) ?? 0) + sum(months.map((m) => plannedOf(r, year, m))))
   }
   const slices = [...byCategory].map(([category, amount]) => ({ category, amount }))
@@ -1200,6 +1284,9 @@ const CategoryCard = memo(function CategoryCard({ rows, year }: { rows: Row[]; y
       <CategoryDonut slices={slices} total={period === 'year' ? 'Prévu sur l’année' : 'Prévu sur le mois'} />
       <Notes mt="sm">
         <Note>Dépenses prévues de la grille, modifications en cours comprises.</Note>
+        {offLiving.length > 0 && (
+          <Note term={OFF_LIVING}>payées par l’épargne, hors du revenu nécessaire pour vivre.</Note>
+        )}
         <Note term="Autres">au-delà de 7 catégories, les plus petites y sont regroupées.</Note>
       </Notes>
     </Card>
@@ -1246,7 +1333,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               <Table.Th ta="right">Prévu</Table.Th>
               <Table.Th ta="right">Réel saisi</Table.Th>
               <Table.Th ta="right">Estimé</Table.Th>
-              {withExceptional && <Table.Th ta="right">dont exceptionnel</Table.Th>}
+              {withExceptional && <Table.Th ta="right">dont hors train de vie</Table.Th>}
               {withNeed && (
                 <>
                   <Table.Th ta="right">Écart au nécessaire</Table.Th>
@@ -1329,7 +1416,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
           </Text>
           <Text size="sm">
             Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu
-            {withExceptional && ' hors dépenses exceptionnelles'} : <b>{total(avgPlanned)}</b> par mois en moyenne
+            {withExceptional && ' du train de vie'} : <b>{total(avgPlanned)}</b> par mois en moyenne
             {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
           </Text>
           <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
@@ -1356,7 +1443,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
       {withExceptional && (
         <>
           <Title order={5} mt="md" mb={4}>
-            Dépenses exceptionnelles
+            Dépenses hors train de vie
           </Title>
           <Stack gap={4}>
             <Text size="sm">
@@ -1366,15 +1453,15 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
             </Text>
             {rows[11].cum !== null && (
               <Text size="sm">
-                L’ordinaire laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
-                {budget.year}, l’exceptionnel en prend {total(exceptionalYear)} :{' '}
+                Le train de vie laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
+                {budget.year}, les dépenses hors train de vie en prennent {total(exceptionalYear)} :{' '}
                 {rows[11].cum >= 0 ? (
                   <Text span c="teal" inherit>
-                    l’épargne de l’année le couvre, il reste <Signed value={rows[11].cum} strong />.
+                    l’épargne de l’année les couvre, il reste <Signed value={rows[11].cum} strong />.
                   </Text>
                 ) : (
                   <Text span c="red" inherit>
-                    l’épargne de l’année ne le couvre pas, il manque <Signed value={-rows[11].cum} strong />, pris
+                    l’épargne de l’année ne les couvre pas, il manque <Signed value={-rows[11].cum} strong />, pris
                     sur l’épargne déjà constituée.
                   </Text>
                 )}
@@ -1387,7 +1474,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         <Note term="Estimé">le réel là où il est saisi, le prévu ailleurs.</Note>
         {withNeed && (
           <Note term="Écart au nécessaire">
-            nécessaire pour vivre ({money(goals.need)}) − estimé hors dépenses exceptionnelles ; positif, tu dépenses
+            nécessaire pour vivre ({money(goals.need)}) − estimé du train de vie ; positif, tu dépenses
             moins que prévu par Optimisation.
           </Note>
         )}
@@ -1447,7 +1534,7 @@ export function BudgetPage() {
           {used.length > 0 && (
             <Group gap="xs" wrap="nowrap" align="flex-start">
               <div style={{ flex: 1, minWidth: 0 }}>
-                <FilterBar filter={filter} onChange={setFilter} used={used} />
+                <FilterBar filter={filter} onChange={setFilter} used={used} offLiving={data.exceptional ?? EMPTY} />
               </div>
               {filtered(filter) && (
                 <Button variant="subtle" onClick={() => setFilter(NO_FILTER)}>

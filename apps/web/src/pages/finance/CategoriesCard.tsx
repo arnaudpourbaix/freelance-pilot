@@ -68,9 +68,10 @@ export function CategoriesCard() {
         le nouveau nom.
       </Text>
       <Text size="sm" c="dimmed" mt={4}>
-        <b>Exceptionnelle</b> : vacances, gros achats… Ses dépenses sont payées
-        par l’épargne : elles ne comptent pas face au revenu nécessaire pour
-        vivre, mais elles font bien baisser ce qui va sur les livrets.
+        <b>Hors train de vie</b> : vacances, gros achats… Ses dépenses sont
+        payées par l’épargne : elles ne comptent pas face au revenu nécessaire
+        pour vivre, mais elles font bien baisser ce qui va sur les livrets. À ne
+        pas confondre avec « Hors budget », qui n’est pas une dépense.
       </Text>
       {isPending ? (
         <Loader size="sm" mt="sm" />
@@ -91,7 +92,7 @@ export function CategoriesCard() {
               <Table.Th />
               <Table.Th ta="center">
                 <Text size="xs" fw={600}>
-                  Exceptionnelle
+                  Hors train de vie
                 </Text>
               </Table.Th>
               <Table.Th />
@@ -116,7 +117,7 @@ export function CategoriesCard() {
                     <Group justify="center">
                       <Switch
                         size="sm"
-                        aria-label={`${c.name} : exceptionnelle, financée par l’épargne`}
+                        aria-label={`${c.name} : hors train de vie, payée par l’épargne`}
                         checked={c.exceptional}
                         disabled={setExceptional.isPending}
                         onChange={(e) =>
@@ -268,7 +269,7 @@ function CreateForm({
           }
         />
         <Checkbox
-          label="Exceptionnelle : vacances, gros achats, payés par l’épargne"
+          label="Hors train de vie : vacances, gros achats, payés par l’épargne"
           checked={exceptional}
           onChange={(e) => setExceptional(e.currentTarget.checked)}
         />
@@ -354,8 +355,8 @@ function RenameForm({
               catégorie.
               {exceptional.includes(to) !== category.exceptional &&
                 (exceptional.includes(to)
-                  ? ` « ${to} » est exceptionnelle : les dépenses de « ${category.name} » le deviendront.`
-                  : ` « ${to} » n’est pas exceptionnelle : les dépenses de « ${category.name} » ne le seront plus.`)}
+                  ? ` « ${to} » est hors train de vie : les dépenses de « ${category.name} » le deviendront.`
+                  : ` « ${to} » compte dans le train de vie : les dépenses de « ${category.name} » aussi.`)}
             </Text>
           </Alert>
         )}

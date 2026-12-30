@@ -534,8 +534,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
               <Table.Th>Mois</Table.Th>
               <Table.Th ta="right">{dividends ? 'Rémunération et dividendes' : 'Rémunération versée'}</Table.Th>
               <Table.Th ta="right">Autres revenus, impôt déduit</Table.Th>
-              <Table.Th ta="right">{!kept ? 'Train de vie' : withExceptional ? 'Dépenses ordinaires' : 'Dépenses'}</Table.Th>
-              {withExceptional && <Table.Th ta="right">Dépenses exceptionnelles</Table.Th>}
+              <Table.Th ta="right">{!kept ? 'Train de vie' : withExceptional ? 'Dépenses du train de vie' : 'Dépenses'}</Table.Th>
+              {withExceptional && <Table.Th ta="right">Dépenses hors train de vie</Table.Th>}
               <Table.Th ta="right">Épargne programmée</Table.Th>
               <Table.Th ta="right">Livrets, du mois</Table.Th>
               <Table.Th ta="right">Livrets, depuis janvier</Table.Th>
@@ -598,7 +598,7 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
             </Anchor>
             : le réel des relevés, puis le prévu (mois en cours : le plus grand des deux).
             {withExceptional &&
-              ' Les exceptionnelles (vacances, gros achats : catégories marquées dans les Paramètres) sont payées par l’épargne.'}
+              ' Celles hors train de vie (vacances, gros achats : catégories marquées dans les Paramètres) sont payées par l’épargne.'}
           </Note>
         ) : (
           <Note term="Train de vie">

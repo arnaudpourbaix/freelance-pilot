@@ -376,7 +376,7 @@ function HouseholdCard({
             />
           )}
           <Row
-            label={expense && expense.exceptional > 0.5 ? 'Dépenses ordinaires' : 'Dépenses du foyer'}
+            label={expense && expense.exceptional > 0.5 ? 'Dépenses du train de vie' : 'Dépenses du foyer'}
             value={expense ? minus(expense.amount - expense.exceptional) : '—'}
             hint={
               expense ? (
@@ -401,7 +401,7 @@ function HouseholdCard({
           />
           {expense && expense.exceptional > 0.5 && (
             <Row
-              label="Dépenses exceptionnelles"
+              label="Dépenses hors train de vie"
               value={minus(expense.exceptional)}
               hint={`Payées par l’épargne, hors du revenu nécessaire pour vivre${
                 exceptionalCategories.length ? ` : ${exceptionalCategories.join(', ')}` : ''
