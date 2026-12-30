@@ -77,6 +77,7 @@ export type HouseholdInput = {
   taxParts: number;
   cafChildren: number;
   partnerIncome: number;
+  partnerNet: number | null;
   perSelf: number;
   perPartner: number;
   selfEmployedIncome?: number | null;
@@ -172,6 +173,14 @@ function dividendsOf(h: HouseholdRow | null, socialRate: number, year: number) {
 }
 
 /** Plafond PER du foyer : la somme des plafonds saisis ; null si aucun ne l'est. */
+/**
+ * Net à payer avant impôt du conjoint : ses rentrées sur le compte. Le net imposable (impôt,
+ * CAF) le remplace tant qu'il n'est pas saisi.
+ */
+function partnerNetOf(h: { partnerIncome: number; partnerNet: number | null }) {
+  return h.partnerNet ?? h.partnerIncome;
+}
+
 function householdPerCeiling(h: { perCeiling: number | null; perCeilingPartner: number | null }) {
   return h.perCeiling === null && h.perCeilingPartner === null
     ? null
@@ -604,6 +613,7 @@ export class FinanceService {
     const chargesTotal = chargesCost(charges);
     const socialRate = socialP?.value.rate ?? 0;
     const partnerIncome = household?.partnerIncome ?? 0;
+    const partnerNet = household ? partnerNetOf(household) : 0;
     // Année en entreprise individuelle : bénéfice déclaré, sans abattement de 10 %.
     const selfEmployed = household?.selfEmployedIncome ?? null;
     const regime = regimeOf(household);
@@ -652,7 +662,7 @@ export class FinanceService {
     );
     const net =
       own +
-      partnerIncome +
+      partnerNet +
       dividendsNet -
       quotaLevies -
       (tax ? tax.tax + flatTax : 0) +
@@ -726,7 +736,9 @@ export class FinanceService {
       },
       household,
       partnerIncome,
-      householdIncome: round2(own + partnerIncome + dividendsNet),
+      partnerNet,
+      /** Ce qui arrive sur les comptes avant impôt : le net à payer du conjoint. */
+      householdIncome: round2(own + partnerNet + dividendsNet),
       tax: tax && {
         year: taxP!.year,
         allowance: round2(tax.allowance),
@@ -852,6 +864,7 @@ export class FinanceService {
             perDeduction: h.perSelf + h.perPartner - o.companyPer,
             reductions: h.taxReductions,
             partnerIncome,
+            partnerNet: partnerNetOf(h),
             charges: o.chargesTotal,
             socialRate: o.socialRate,
             retained: o.retained,
@@ -1169,7 +1182,7 @@ export class FinanceService {
       const per = (h.perSelf + h.perPartner) / 12;
       const tax = (s.tax.amount - (s.dividends?.withheld ?? 0)) / 12;
       const allowances = s.allowances.available ? s.allowances.annual / 12 : 0;
-      minPay = Math.max(0, Math.round(monthly + per + tax - s.partnerIncome / 12 - allowances));
+      minPay = Math.max(0, Math.round(monthly + per + tax - s.partnerNet / 12 - allowances));
     }
     return {
       expenses,
@@ -1522,6 +1535,7 @@ export class FinanceService {
       couple: household.couple,
       parts: household.taxParts,
       partnerIncome: household.partnerIncome,
+      partnerNet: partnerNetOf(household),
       selfEmployed,
       children,
       caf:

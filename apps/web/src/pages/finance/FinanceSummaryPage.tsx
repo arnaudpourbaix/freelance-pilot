@@ -457,8 +457,14 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           )}
           <Row
             label="Revenus du conjoint"
-            value={s.household ? `+ ${euros(s.partnerIncome)}` : NA}
-            hint={s.household ? undefined : `Foyer ${s.year} non saisi`}
+            value={s.household ? `+ ${euros(s.partnerNet)}` : NA}
+            hint={
+              !s.household
+                ? `Foyer ${s.year} non saisi`
+                : s.household.partnerNet === null
+                  ? `Net à payer non saisi : net imposable en attendant`
+                  : `Net à payer avant impôt ; ${euros(s.partnerIncome)} net imposable pour l’impôt`
+            }
           />
           <Row label="Revenu du foyer avant impôt" value={household ? euros(s.householdIncome) : NA} strong />
           <Row

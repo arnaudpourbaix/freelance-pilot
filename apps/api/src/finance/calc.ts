@@ -698,6 +698,8 @@ type TradeoffInput = {
   perDeduction: number;
   reductions: number;
   partnerIncome: number;
+  /** Net à payer avant impôt du conjoint, compté dans le revenu ; absent : partnerIncome. */
+  partnerNet?: number;
   charges: number;
   socialRate: number;
   /** Bénéfice laissé dans la société, non versé. */
@@ -731,7 +733,7 @@ function householdAt(revenue: number, o: TradeoffInput) {
     remuneration: pay,
     tax,
     allowances,
-    net: pay + o.partnerIncome + (d ? d.gross - d.socialLevies : 0) - tax + allowances,
+    net: pay + (o.partnerNet ?? o.partnerIncome) + (d ? d.gross - d.socialLevies : 0) - tax + allowances,
   };
 }
 
@@ -849,7 +851,10 @@ export type ProjectionInput = {
   tax: TaxValue;
   couple: boolean;
   parts: number;
+  /** Salaire net imposable du conjoint : impôt et CAF. */
   partnerIncome: number;
+  /** Net à payer avant impôt du conjoint : ce qui arrive sur le compte ; absent : partnerIncome. */
+  partnerNet?: number;
   /** Bénéfice d'entreprise individuelle (année sans EURL) ; null : EURL. */
   selfEmployed: number | null;
   children: number;
@@ -992,7 +997,7 @@ export function projectYear(p: ProjectionInput, l: Levers) {
   // Dividendes : brut moins prélèvements sociaux ; leur impôt est dans tax.
   const dividends = d ? d.gross - d.socialLevies : 0;
   const available =
-    own - lifeInsurance + p.partnerIncome + dividends + (p.received ?? 0) - tax.tax - quotaLevies - personal - spending;
+    own - lifeInsurance + (p.partnerNet ?? p.partnerIncome) + dividends + (p.received ?? 0) - tax.tax - quotaLevies - personal - spending;
   return {
     margin: pay.margin,
     retained: pay.retained,
@@ -1310,7 +1315,7 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   // continuent, et l'épargne programmée s'arrête : la réserve ne couvre que ce qui manque au
   // train de vie.
   const living = goals.reserveLiving ?? needMonthly;
-  const gap = Math.max(0, living - p.partnerIncome / 12 - (p.received ?? 0) / 12);
+  const gap = Math.max(0, living - (p.partnerNet ?? p.partnerIncome) / 12 - (p.received ?? 0) / 12);
   const target = need > 0 ? gap * goals.reserveMonths : 0;
   // Décisions prises avec la marge de sécurité CAF ; chiffres affichés avec les vrais plafonds.
   const safe = withCafMargin(p, goals.cafMargin ?? 0);

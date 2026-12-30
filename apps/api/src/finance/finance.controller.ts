@@ -114,6 +114,16 @@ class HouseholdBody {
   @Max(10_000_000)
   partnerIncome!: number;
 
+  /**
+   * Net à payer avant impôt annuel : rentrées du foyer. Obligatoire dans le formulaire du
+   * foyer ; null accepté pour les foyers enregistrés avant ce champ (autres formulaires).
+   */
+  @IsOptional()
+  @IsInt({ message: 'Le net à payer du conjoint est un nombre entier d’euros' })
+  @Min(0)
+  @Max(10_000_000)
+  partnerNet!: number | null;
+
   @IsInt({ message: 'Les versements PER sont un nombre entier d’euros' })
   @Min(0)
   @Max(1_000_000)

@@ -31,6 +31,7 @@ type Summary = {
   tax: { amount: number; year: number } | null;
   missing: string[];
   partnerIncome: number;
+  partnerNet: number;
   net: number;
   allowances:
     | { incomeYear: number; available: false; reason: string }
@@ -64,6 +65,7 @@ const HOUSEHOLD = {
   taxParts: 5,
   cafChildren: 4,
   partnerIncome: 15_600,
+  partnerNet: 15_100,
   perSelf: 0,
   perPartner: 0,
   selfEmployedIncome: null,
@@ -261,7 +263,7 @@ describe('Finances (e2e)', () => {
     expect(s.allowances.monthly).toBeLessThanOrEqual(400);
     expect(s.allowances.annual).toBeCloseTo(s.allowances.monthly * 12, 1);
     expect(s.net).toBeCloseTo(
-      s.remuneration + s.partnerIncome - (s.tax?.amount ?? 0) + s.allowances.annual,
+      s.remuneration + s.partnerNet - (s.tax?.amount ?? 0) + s.allowances.annual,
       1,
     );
   });

@@ -69,6 +69,7 @@ describe('Comptes du foyer (e2e)', () => {
       taxParts: 2,
       cafChildren: 0,
       partnerIncome: 20_000,
+      partnerNet: 20_000,
       perSelf: 0,
       perPartner: 0,
     };

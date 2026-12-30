@@ -74,7 +74,10 @@ export type Household = {
   couple: boolean
   taxParts: number
   cafChildren: number
+  /** Salaire net imposable annuel du conjoint : impôt et CAF. */
   partnerIncome: number
+  /** Net à payer avant impôt annuel du conjoint : rentrées du foyer. Null : pas encore saisi. */
+  partnerNet: number | null
   /** PER déductible, « montant retenu » : gérant (6NS) et conjoint (6NT). */
   perSelf: number
   perPartner: number
@@ -236,6 +239,8 @@ export type FinanceSummary = {
   /** Valeurs de l'année non saisies : rien n'est repris d'une autre année. */
   missing: ('CHARGES' | 'SOCIAL' | 'HOUSEHOLD' | 'TAX')[]
   partnerIncome: number
+  /** Net à payer avant impôt du conjoint (le net imposable s'il n'est pas saisi). */
+  partnerNet: number
   householdIncome: number
   tax: {
     year: number

@@ -1025,6 +1025,24 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           value={h.partnerIncome}
           onChange={(partnerIncome) => set({ partnerIncome })}
         />
+        <NumberInput
+          label="Net à payer avant impôt annuel du conjoint"
+          description={
+            <Notes inline>
+              <Note>Cumul « net à payer avant impôt sur le revenu » des fiches de paie : ce qui arrive sur le compte.</Note>
+              <Note term="Rentrées du foyer">il est un peu plus bas que le net imposable (CSG non déductible et CRDS).</Note>
+            </Notes>
+          }
+          withAsterisk
+          error={h.partnerNet === null ? 'Obligatoire' : undefined}
+          value={h.partnerNet ?? ''}
+          onChange={(v) => set({ partnerNet: v === '' ? null : num(v) })}
+          min={0}
+          allowNegative={false}
+          allowDecimal={false}
+          thousandSeparator=" "
+          suffix=" €"
+        />
         <div>
           <SimpleGrid cols={2}>
             <Amount
@@ -1123,6 +1141,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           </Button>
           <Button
             loading={setHousehold.isPending}
+            disabled={h.partnerNet === null}
             onClick={() => setHousehold.mutate(h, { onSuccess: onClose })}
           >
             Enregistrer
@@ -1138,6 +1157,7 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   taxParts: 2,
   cafChildren: 0,
   partnerIncome: 0,
+  partnerNet: null,
   perSelf: 0,
   perPartner: 0,
   selfEmployedIncome: null,
@@ -1195,6 +1215,10 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             ],
             ['Enfants à charge (CAF)', h.cafChildren],
             ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
+            [
+              'Net à payer avant impôt du conjoint',
+              h.partnerNet === null ? 'non saisi (le net imposable le remplace)' : euros(h.partnerNet),
+            ],
             [
               'PER retenu',
               `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)} (versements personnels)`,

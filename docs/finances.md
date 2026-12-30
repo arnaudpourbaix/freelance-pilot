@@ -67,7 +67,7 @@ Pour l'année choisie :
 | Rémunération nette | (marge − bénéfice laissé dans l'EURL) ÷ (1 + taux de cotisations) ; en entreprise individuelle, le bénéfice déclaré |
 | Cotisations sociales | marge − rémunération nette |
 | Dividendes | versés dans l'année (voir [Dividendes](#dividendes)), nets de prélèvements sociaux |
-| Revenu du foyer | rémunération nette + dividendes + revenus du conjoint |
+| Revenu du foyer | rémunération nette + dividendes + net à payer avant impôt du conjoint |
 | Revenu net imposable | revenu du foyer − abattement de 10 % sur les salaires − versements PER : la ligne « Revenu imposable » de l'avis d'impôt de l'année suivante |
 | Impôt sur le revenu | voir ci-dessous |
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
@@ -144,7 +144,7 @@ compte, le reste du mois.
   (lissée, réduite ou rattrapée pour la réserve, saisie ou figée ; part de N − 1), PER pro,
   assurance vie, dividendes bruts, cotisations (prélèvement saisi ou lissées, régularisation de
   N − 1), IS (acompte, solde de N − 1), solde de fin de mois face à la réserve de sécurité.
-- **Ton foyer** : rémunération et dividendes reçus ce mois-là, revenus du conjoint et allocations
+- **Ton foyer** : rémunération et dividendes reçus ce mois-là, net à payer du conjoint et allocations
   (÷ 12), impôt sur le revenu (prélèvement à la source, ÷ 12, hors acompte retenu sur les
   dividendes) ; rentrées du foyer, moins l'épargne programmée (assurances vie, PER perso, livrets) et les
   **dépenses du foyer** : l'estimé du [Budget](#budget) s'il est tenu (réel des relevés, prévu
@@ -845,12 +845,20 @@ En SASU :
   salarié) : le champ disparaît, l'optimisation ne le propose pas ;
 - les **dividendes** ne paient jamais de cotisations.
 
-**Salaire du conjoint** : le **net imposable annuel**, c'est-à-dire le cumul « net imposable »
-de la fiche de paie de décembre, ou le montant des salaires prérempli sur la déclaration de
-revenus. Ni le brut (qui comprend les cotisations salariales), ni le net à payer (qui exclut la
-CSG non déductible et la CRDS, imposables). L'abattement de 10 % est appliqué par l'application :
-ne pas le retirer. En cours d'année, une estimation suffit (dernier cumul × 12 ÷ nombre de mois
-écoulés), à corriger avec la fiche de décembre.
+**Salaire du conjoint** : deux montants annuels, obligatoires dans le formulaire du foyer.
+
+- Le **net imposable**, pour l'impôt sur le revenu, la CAF et le plafond PER : le cumul « net
+  imposable » de la fiche de paie de décembre, ou le montant des salaires prérempli sur la
+  déclaration de revenus. L'abattement de 10 % est appliqué par l'application : ne pas le retirer.
+- Le **net à payer avant impôt**, pour les rentrées du foyer (Trésorerie, Budget, comptes du
+  foyer, Optimisation, rémunération minimale, réserve d'intercontrat) : ce qui arrive sur le
+  compte, prélèvement à la source compris (l'impôt du foyer est retiré à part). Il est un peu plus
+  bas que le net imposable : la CSG non déductible et la CRDS sont imposables mais ne sont pas
+  versées (environ 3,4 % de moins).
+
+Le brut ne sert à rien. En cours d'année, une estimation suffit (salaire du mois × 12), à corriger
+avec la fiche de décembre. Les foyers enregistrés avant le second champ l'ont vide : le net
+imposable le remplace jusqu'à ce qu'il soit saisi.
 
 Au premier accès, l'application crée le barème des revenus 2024 et les charges et le taux de
 cotisations du simulateur Hiway 2026 ; plafonds et montants CAF sont à saisir.

@@ -32,7 +32,7 @@ export type HouseholdMonthly = {
 export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
   const h = s.household
   if (!h || !s.tax) return null
-  const partner = monthly(s.partnerIncome)
+  const partner = monthly(s.partnerNet)
   const allowances = monthly(s.allowances.available ? s.allowances.annual : 0)
   const tax = monthly(s.tax.amount - (s.dividends?.withheld ?? 0))
   const lifeInsurance = Math.round(h.scheduledSavings ?? 0)

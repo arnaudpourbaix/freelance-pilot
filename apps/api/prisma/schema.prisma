@@ -580,6 +580,10 @@ model Household {
   /// Salaire net imposable annuel du conjoint (cumul de la fiche de paie de décembre),
   /// avant l'abattement de 10 % (euros).
   partnerIncome Int     @default(0)
+  /// Net à payer avant impôt annuel du conjoint (cumul des fiches de paie) : ce qui arrive
+  /// sur le compte, compté dans les rentrées du foyer. Null : pas encore saisi (le net
+  /// imposable le remplace en attendant).
+  partnerNet    Int?
   /// Versements PER déduits du revenu imposable (euros), « montant retenu » de l'avis
   /// d'impôt : le gérant (case 6NS) et le conjoint (case 6NT). Sans effet sur la CAF.
   perSelf       Int     @default(0)

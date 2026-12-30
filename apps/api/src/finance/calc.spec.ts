@@ -952,6 +952,14 @@ describe('dividendes', () => {
     expect(b.taxable).toBeCloseTo(a.taxable + 12_000 - 1_360, 6);
   });
 
+  it('compte le net à payer du conjoint dans le disponible, le net imposable dans l’impôt', () => {
+    const a = projectYear(p, none);
+    const b = projectYear({ ...p, partnerNet: 19_300 }, none);
+    expect(b.incomeTax).toBe(a.incomeTax);
+    expect(b.cafResources).toBe(a.cafResources);
+    expect(b.available).toBeCloseTo(a.available - 700, 6);
+  });
+
   it('SASU : pas de PER pro déduit de la rémunération (154 bis réservé au TNS)', () => {
     const r = projectYear(p, none);
     expect(r.companyPer).toBe(0);

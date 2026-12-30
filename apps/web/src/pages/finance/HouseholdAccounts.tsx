@@ -53,7 +53,7 @@ function Reserve({
   // suivante (réserve de sécurité) compte, celle de l'année d'avant versée cette année non.
   const shift = c ? c.payDeferred - ((c.previousPay ?? 0) - c.previousPayLeft) : 0
   const total = amount === null ? null : amount + shift
-  const others = s.partnerIncome / 12 + (s.allowances.available ? s.allowances.annual / 12 : 0)
+  const others = s.partnerNet / 12 + (s.allowances.available ? s.allowances.annual / 12 : 0)
   const gap = living === null ? null : living - others
   const months = total === null || gap === null || gap <= 0 ? null : Math.max(0, total) / gap
   const short = target > 0 && months !== null && months < target ? (target - months) * gap! : 0
