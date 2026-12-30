@@ -207,6 +207,12 @@ mois** détaille les soldes des 12 mois.
 - **Assurances vie** : l'épargne programmée du foyer et l'assurance vie payée par l'EURL.
 - **PER** : PER perso (déclarant et conjoint) et PER pro payé par l'EURL.
 
+**Réserve d'intercontrat au 31 décembre** : compte courant + livrets projetés, disponibles à tout
+moment (assurances vie et PER n'y comptent pas). Sa durée en mois se compte sur ce qui manque
+chaque mois sans rémunération : le train de vie du Budget (ou les dépenses saisies dans
+Optimisation), moins le salaire du conjoint et les allocations, qui continuent. Face à l'objectif
+de réserve d'Optimisation, s'il est coché : atteint, ou ce qui manque en euros.
+
 Les soldes au 1er janvier se saisissent dans Paramètres → **Foyer**, carte « Comptes du foyer au
 1er janvier » (le compte courant peut être négatif). Un solde laissé vide reprend le 31 décembre projeté de l'année précédente, si son solde y
 est saisi et ses mouvements calculables ; sinon il est inconnu (« — »). Pas d'intérêts ni de

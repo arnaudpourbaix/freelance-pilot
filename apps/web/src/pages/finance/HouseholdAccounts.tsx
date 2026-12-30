@@ -2,7 +2,7 @@ import { Alert, Anchor, Button, Card, Collapse, Group, Stack, Table, Text, Title
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { MONTHS, euros, type CashFlow, type FinanceSummary } from '../../finance.ts'
+import { MONTHS, decimal, euros, type CashFlow, type FinanceSummary } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useCanWrite } from '../../sharing.ts'
 import {
@@ -16,6 +16,7 @@ import {
   type Account,
 } from './accounts.ts'
 import type { Expense } from './expenses.ts'
+import { useGoals } from './goals.ts'
 
 type Cash = Extract<CashFlow, { available: true }>
 
@@ -28,6 +29,61 @@ function Amount({ value, strong }: { value: number | null; strong?: boolean }) {
     <Text span size="sm" fw={strong ? 700 : undefined} c={value === null ? 'dimmed' : value < -0.5 ? 'red' : undefined}>
       {value === null ? '—' : signed(value)}
     </Text>
+  )
+}
+
+/**
+ * Réserve d'intercontrat disponible au 31 décembre : compte courant et livrets, disponibles à
+ * tout moment. Sa durée se compte sur ce qui manque chaque mois sans rémunération : le train de
+ * vie, moins le salaire du conjoint et les allocations, qui continuent.
+ */
+function Reserve({
+  amount,
+  s,
+  c,
+  target,
+}: {
+  amount: number | null
+  s: FinanceSummary
+  c: Cash | null
+  target: number
+}) {
+  const living = c ? (c.need.expenses ?? c.need.entered) : null
+  const others = s.partnerIncome / 12 + (s.allowances.available ? s.allowances.annual / 12 : 0)
+  const gap = living === null ? null : living - others
+  const months = amount === null || gap === null || gap <= 0 ? null : Math.max(0, amount) / gap
+  const short = target > 0 && months !== null && months < target ? (target - months) * gap! : 0
+  return (
+    <Card withBorder padding="sm" bg="var(--mantine-color-default-hover)">
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <div>
+          <Text size="sm" fw={600}>
+            Réserve d’intercontrat au 31 décembre
+          </Text>
+          <Text size="xs" c="dimmed">
+            Compte courant + livrets, disponibles à tout moment.
+          </Text>
+        </div>
+        <Text fw={700} style={{ whiteSpace: 'nowrap' }}>
+          <Amount value={amount} strong />
+        </Text>
+      </Group>
+      {gap === null ? (
+        <Text size="xs" c="dimmed" mt={4}>
+          Durée inconnue : train de vie du Budget (ou dépenses saisies dans Optimisation) et trésorerie {s.year} nécessaires.
+        </Text>
+      ) : gap <= 0 ? (
+        <Text size="xs" c="teal" mt={4}>
+          Le salaire du conjoint et les allocations couvrent le train de vie : rien ne manque pendant un intercontrat.
+        </Text>
+      ) : (
+        <Text size="xs" mt={4} c={short > 0 ? 'red' : months !== null && target > 0 ? 'teal' : undefined}>
+          {months === null ? '—' : <b>{decimal(Math.round(months * 10) / 10)} mois</b>} d’intercontrat : il manque{' '}
+          {euros(gap)} par mois (train de vie {euros(living!)} − conjoint et allocations {euros(others)}).
+          {target > 0 && (short > 0 ? ` Objectif ${target} mois : il manque ${euros(short)}.` : ` Objectif ${target} mois atteint.`)}
+        </Text>
+      )}
+    </Card>
   )
 }
 
@@ -50,6 +106,7 @@ export function HouseholdAccounts({
   // Les Paramètres ne se partagent pas : le lien est pour le propriétaire.
   const own = useCanWrite('summary')
   const [detailed, setDetailed] = useState(false)
+  const [goals] = useGoals()
 
   const header = (
     <Group justify="space-between" mb="xs">
@@ -158,6 +215,17 @@ export function HouseholdAccounts({
               </Table.Tfoot>
             </Table>
           </Table.ScrollContainer>
+
+          <Reserve
+            amount={
+              monthly.checking[11] === null || monthly.savings[11] === null
+                ? null
+                : monthly.checking[11] + monthly.savings[11]
+            }
+            s={s}
+            c={c}
+            target={goals.reserveMonths}
+          />
 
           {lowest && lowest.v < -0.5 && (
             <Alert color="orange" p="xs">
