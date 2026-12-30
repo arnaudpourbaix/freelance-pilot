@@ -392,8 +392,15 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
               hint={
                 s.taxRegime === 'IR'
                   ? `Non versé mais imposé chez toi (barème, sans abattement), avec ${euros(s.quotaLevies)} de prélèvements sociaux payés par le foyer ; il reste dans la société`
-                  : `Non versé : impôt sur les sociétés ${euros(s.corporateTax)}, trésorerie ${euros(s.treasury)}`
+                  : `Non versé : il reste dans la société, imposé à l’IS`
               }
+            />
+          )}
+          {s.taxRegime === 'IS' && !miss('CHARGES') && (
+            <Row
+              label="Impôt sur les sociétés"
+              value={`− ${euros(s.corporateTax)}`}
+              hint={`Payé par la société sur le bénéfice laissé : ${isRate} ; trésorerie après IS ${euros(s.treasury)}`}
             />
           )}
           <Row
@@ -634,6 +641,29 @@ function KeyFigures({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
   )
 }
 
+const isRate = '15 % jusqu’à 42 500 €, 25 % au-delà'
+
+/** IS de l'exercice : ce que la société garde, l'impôt et quand il se paie. */
+function CompanyFigures({ s, c }: { s: FinanceSummary; c: Cash | null }) {
+  if (s.taxRegime !== 'IS' || s.selfEmployed || s.missing.includes('CHARGES')) return null
+  const tax = c?.corporateTax ?? null
+  return (
+    <SimpleGrid cols={{ base: 1, sm: 3 }}>
+      <KeyFigure label="Bénéfice laissé dans l’EURL" value={euros(s.retained)} hint="Non versé, imposé à l’IS" />
+      <KeyFigure
+        label="Impôt sur les sociétés"
+        value={euros(s.corporateTax)}
+        hint={
+          tax
+            ? `${euros(tax.current - tax.due)} d’acomptes en ${s.year}, solde ${euros(tax.due)} le 15 mai ${s.year + 1}`
+            : isRate
+        }
+      />
+      <KeyFigure label="Trésorerie après IS" value={euros(s.treasury)} hint="Ce que l’exercice laisse dans la société" />
+    </SimpleGrid>
+  )
+}
+
 const budgetLink = (
   <Anchor component={Link} to="/finances/budget" size="xs">
     Budget
@@ -824,6 +854,7 @@ export function FinanceSummaryPage({ view }: { view: SummaryView }) {
               <Title order={3} mt="md">
                 Entreprise et impôt
               </Title>
+              <CompanyFigures s={data} c={c} />
               <SimpleGrid cols={{ base: 1, md: 2 }}>
                 <IncomeCard s={data} />
                 <MonthsCard s={data} />
