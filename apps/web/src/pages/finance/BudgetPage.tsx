@@ -14,16 +14,17 @@ import {
   Modal,
   MultiSelect,
   NumberInput,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import {
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconPlus,
@@ -52,7 +53,7 @@ import { useGoals } from './goals.ts'
 import { householdMonthly, type HouseholdMonthly } from './household.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
-import { PlannedExpenses } from './PlannedExpenses.tsx'
+import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
 import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
 
 const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
@@ -750,6 +751,7 @@ function MonthView({
 /** Mois par mois : prévu, réel, rentrées, reste et cumul ; puis la comparaison au train de vie. */
 function YearResults({ budget, income }: { budget: Budget; income: Income | null }) {
   const [goals] = useGoals()
+  const [explained, setExplained] = useState(false)
   const rows = results(budget, income, goals.need)
   const h = income?.household ?? null
   const withNeed = goals.need > 0
@@ -761,196 +763,238 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
   const known = rows.filter((r) => r.cum !== null)
   const lowest = known.length === 12 ? known.reduce((a, b) => (b.cum! < a.cum! ? b : a)) : null
   return (
-    <Card withBorder>
-      <Title order={4} mb="xs">
-        Mois par mois
-      </Title>
-      {lowest && (
-        <Text size="sm" mb="xs">
-          {lowest.cum! < 0 ? (
-            <>
-              Au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : <Signed value={lowest.cum} strong /> depuis
-              janvier. L’année se termine à <Signed value={rows[11].cum} strong />.
-            </>
-          ) : (
-            <>
-              Jamais dans le rouge depuis janvier : l’année se termine à <Signed value={rows[11].cum} strong />.
-            </>
+    <>
+      <Card withBorder>
+        <SimpleGrid cols={{ base: 2, sm: withNeed && withExceptional ? 4 : withNeed || withExceptional ? 3 : 2 }}>
+          <Stat label="Reste fin décembre, vers les livrets" value={<Signed value={rows[11].cum} />}>
+            {lowest && lowest.cum! < 0 && (
+              <Text size="xs" c="red">
+                au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : <Signed value={lowest.cum} />
+              </Text>
+            )}
+            {lowest && lowest.cum! >= 0 && (
+              <Text size="xs" c="dimmed">
+                jamais dans le rouge depuis janvier
+              </Text>
+            )}
+          </Stat>
+          <Stat label={withExceptional ? 'Train de vie estimé' : 'Dépenses estimées'} value={`${total(avgEstimated)}/mois`}>
+            <Text size="xs" c="dimmed">
+              {total(avgPlanned)} prévus
+              {withNeed && <>, nécessaire {money(goals.need)}</>}
+            </Text>
+          </Stat>
+          {withNeed && (
+            <Stat label="Écart au nécessaire sur l’année" value={<Signed value={rows[11].gapCum} />}>
+              <Text size="xs" c={avgEstimated > goals.need ? 'red' : 'teal'}>
+                {avgEstimated > goals.need
+                  ? `il manque ${total(avgEstimated - goals.need)} par mois`
+                  : `${total(goals.need - avgEstimated)} de marge par mois`}
+              </Text>
+            </Stat>
           )}
-        </Text>
-      )}
-      <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0)}>
-        <Table striped fz="sm">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Mois</Table.Th>
-              <Table.Th ta="right">Prévu</Table.Th>
-              <Table.Th ta="right">Réel saisi</Table.Th>
-              <Table.Th ta="right">Estimé</Table.Th>
-              {withExceptional && <Table.Th ta="right">dont hors train de vie</Table.Th>}
-              {withNeed && (
-                <>
-                  <Table.Th ta="right">Écart au nécessaire</Table.Th>
-                  <Table.Th ta="right">Écart cumulé</Table.Th>
-                </>
-              )}
-              <Table.Th ta="right">Rentrées</Table.Th>
-              <Table.Th ta="right">Reste</Table.Th>
-              <Table.Th ta="right">Reste cumulé</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {rows.map((r) => (
-              <Table.Tr key={r.month}>
-                <Table.Td>{MONTHS[r.month - 1]}</Table.Td>
-                <Table.Td ta="right">{total(r.planned)}</Table.Td>
-                <Table.Td ta="right">{r.actual > 0 ? total(r.actual) : '—'}</Table.Td>
-                <Table.Td ta="right">{total(r.estimated)}</Table.Td>
-                {withExceptional && <Table.Td ta="right">{r.exceptional > 0 ? total(r.exceptional) : '—'}</Table.Td>}
+          {withExceptional && (
+            <Stat label="Hors train de vie" value={total(exceptionalYear)}>
+              <Text size="xs" c="dimmed">
+                payés par l’épargne, {total(exceptionalPlanned)} prévus
+              </Text>
+            </Stat>
+          )}
+        </SimpleGrid>
+      </Card>
+
+      <Card withBorder>
+        <Title order={4} mb="xs">
+          Mois par mois
+        </Title>
+        <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0)}>
+          <Table striped fz="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Mois</Table.Th>
+                <Table.Th ta="right">Prévu</Table.Th>
+                <Table.Th ta="right">Réel saisi</Table.Th>
+                <Table.Th ta="right">Estimé</Table.Th>
+                {withExceptional && <Table.Th ta="right">dont hors train de vie</Table.Th>}
+                {withNeed && (
+                  <>
+                    <Table.Th ta="right">Écart au nécessaire</Table.Th>
+                    <Table.Th ta="right">Écart cumulé</Table.Th>
+                  </>
+                )}
+                <Table.Th ta="right">Rentrées</Table.Th>
+                <Table.Th ta="right">Reste</Table.Th>
+                <Table.Th ta="right">Reste cumulé</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((r) => (
+                <Table.Tr key={r.month}>
+                  <Table.Td>{MONTHS[r.month - 1]}</Table.Td>
+                  <Table.Td ta="right">{total(r.planned)}</Table.Td>
+                  <Table.Td ta="right">{r.actual > 0 ? total(r.actual) : '—'}</Table.Td>
+                  <Table.Td ta="right">{total(r.estimated)}</Table.Td>
+                  {withExceptional && <Table.Td ta="right">{r.exceptional > 0 ? total(r.exceptional) : '—'}</Table.Td>}
+                  {withNeed && (
+                    <>
+                      <Table.Td ta="right">
+                        <Signed value={r.gap} />
+                      </Table.Td>
+                      <Table.Td ta="right">
+                        <Signed value={r.gapCum} strong />
+                      </Table.Td>
+                    </>
+                  )}
+                  <Table.Td ta="right">
+                    <Signed value={r.income} />
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    <Signed value={r.rest} />
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    <Signed value={r.cum} strong />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+            <Table.Tfoot>
+              <Table.Tr fw={700}>
+                <Table.Td>Année</Table.Td>
+                <Table.Td ta="right">{total(sum(rows.map((r) => r.planned)))}</Table.Td>
+                <Table.Td ta="right">{total(sum(rows.map((r) => r.actual)))}</Table.Td>
+                <Table.Td ta="right">{total(sum(rows.map((r) => r.estimated)))}</Table.Td>
+                {withExceptional && <Table.Td ta="right">{total(exceptionalYear)}</Table.Td>}
                 {withNeed && (
                   <>
                     <Table.Td ta="right">
-                      <Signed value={r.gap} />
+                      <Signed value={rows[11].gapCum} strong />
                     </Table.Td>
-                    <Table.Td ta="right">
-                      <Signed value={r.gapCum} strong />
-                    </Table.Td>
+                    <Table.Td />
                   </>
                 )}
                 <Table.Td ta="right">
-                  <Signed value={r.income} />
+                  <Signed value={rows.every((r) => r.income !== null) ? sum(rows.map((r) => r.income!)) : null} />
                 </Table.Td>
                 <Table.Td ta="right">
-                  <Signed value={r.rest} />
+                  <Signed value={rows[11].cum} strong />
                 </Table.Td>
-                <Table.Td ta="right">
-                  <Signed value={r.cum} strong />
-                </Table.Td>
+                <Table.Td />
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-          <Table.Tfoot>
-            <Table.Tr fw={700}>
-              <Table.Td>Année</Table.Td>
-              <Table.Td ta="right">{total(sum(rows.map((r) => r.planned)))}</Table.Td>
-              <Table.Td ta="right">{total(sum(rows.map((r) => r.actual)))}</Table.Td>
-              <Table.Td ta="right">{total(sum(rows.map((r) => r.estimated)))}</Table.Td>
-              {withExceptional && <Table.Td ta="right">{total(exceptionalYear)}</Table.Td>}
-              {withNeed && (
-                <>
-                  <Table.Td ta="right">
-                    <Signed value={rows[11].gapCum} strong />
-                  </Table.Td>
-                  <Table.Td />
-                </>
-              )}
-              <Table.Td ta="right">
-                <Signed value={rows.every((r) => r.income !== null) ? sum(rows.map((r) => r.income!)) : null} />
-              </Table.Td>
-              <Table.Td ta="right">
-                <Signed value={rows[11].cum} strong />
-              </Table.Td>
-              <Table.Td />
-            </Table.Tr>
-          </Table.Tfoot>
-        </Table>
-      </Table.ScrollContainer>
-      <MissingIncome income={income} />
-
-      <Title order={5} mt="md" mb={4}>
-        Face au revenu nécessaire pour vivre
-      </Title>
-      {withNeed ? (
-        <Stack gap={4}>
-          <Text size="sm">
-            Écart cumulé fin décembre : <Signed value={rows[11].gapCum} strong />{' '}
-            {rows[11].gapCum! >= 0
-              ? 'de dépenses en moins que le nécessaire.'
-              : 'de dépenses en plus que le nécessaire.'}
-          </Text>
-          <Text size="sm">
-            Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu
-            {withExceptional && ' du train de vie'} : <b>{total(avgPlanned)}</b> par mois en moyenne
-            {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
-          </Text>
-          <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
-            {avgEstimated > goals.need
-              ? `Il ne suffit pas : il manque ${total(avgEstimated - goals.need)} par mois. Relève-le dans Optimisation, ou réduis le budget.`
-              : `Il suffit, avec ${total(goals.need - avgEstimated)} de marge par mois.`}
-          </Text>
-          <Notes>
-            <Note>
-              Le nécessaire pour vivre ne comprend pas l’épargne programmée
-              {h ? ` (${money(h.scheduled)} par mois)` : ''}, comptée à part.
-            </Note>
-            <Note>
-              Il est gardé dans ce navigateur : saisi ailleurs, il faut le reporter ici dans {toOptimization}.
-            </Note>
-          </Notes>
-        </Stack>
-      ) : (
-        <Text size="sm" c="dimmed">
-          Pas de revenu nécessaire pour vivre dans ce navigateur : saisis-le dans {toOptimization} pour le comparer au
-          budget.
-        </Text>
-      )}
-      {withExceptional && (
-        <>
-          <Title order={5} mt="md" mb={4}>
-            Dépenses hors train de vie
-          </Title>
-          <Stack gap={4}>
-            <Text size="sm">
-              {total(exceptionalYear)} estimés sur l’année ({total(exceptionalPlanned)} prévus) :{' '}
-              {budget.exceptional.join(', ')}. Payées par l’épargne, elles ne comptent pas face au revenu nécessaire
-              pour vivre.
-            </Text>
-            {rows[11].cum !== null && (
-              <Text size="sm">
-                Le train de vie laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
-                {budget.year}, les dépenses hors train de vie en prennent {total(exceptionalYear)} :{' '}
-                {rows[11].cum >= 0 ? (
-                  <Text span c="teal" inherit>
-                    l’épargne de l’année les couvre, il reste <Signed value={rows[11].cum} strong />.
-                  </Text>
-                ) : (
-                  <Text span c="red" inherit>
-                    l’épargne de l’année ne les couvre pas, il manque <Signed value={-rows[11].cum} strong />, pris
-                    sur l’épargne déjà constituée.
-                  </Text>
-                )}
+            </Table.Tfoot>
+          </Table>
+        </Table.ScrollContainer>
+        <MissingIncome income={income} />
+        <Button
+          variant="subtle"
+          size="compact-sm"
+          mt="sm"
+          leftSection={explained ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          onClick={() => setExplained((v) => !v)}
+        >
+          Comprendre ces chiffres
+        </Button>
+        <Collapse expanded={explained}>
+          <Box pt="sm">
+            <Title order={5} mb={4}>
+              Face au revenu nécessaire pour vivre
+            </Title>
+            {withNeed ? (
+              <Stack gap={4}>
+                <Text size="sm">
+                  Écart cumulé fin décembre : <Signed value={rows[11].gapCum} strong />{' '}
+                  {rows[11].gapCum! >= 0
+                    ? 'de dépenses en moins que le nécessaire.'
+                    : 'de dépenses en plus que le nécessaire.'}
+                </Text>
+                <Text size="sm">
+                  Nécessaire pour vivre : <b>{money(goals.need)}</b> par mois ; budget prévu
+                  {withExceptional && ' du train de vie'} : <b>{total(avgPlanned)}</b> par mois en moyenne
+                  {Math.abs(avgEstimated - avgPlanned) >= 1 && <>, {total(avgEstimated)} estimés avec les réels</>}.
+                </Text>
+                <Text size="sm" c={avgEstimated > goals.need ? 'red' : 'teal'}>
+                  {avgEstimated > goals.need
+                    ? `Il ne suffit pas : il manque ${total(avgEstimated - goals.need)} par mois. Relève-le dans Optimisation, ou réduis le budget.`
+                    : `Il suffit, avec ${total(goals.need - avgEstimated)} de marge par mois.`}
+                </Text>
+                <Notes>
+                  <Note>
+                    Le nécessaire pour vivre ne comprend pas l’épargne programmée
+                    {h ? ` (${money(h.scheduled)} par mois)` : ''}, comptée à part.
+                  </Note>
+                  <Note>
+                    Il est gardé dans ce navigateur : saisi ailleurs, il faut le reporter ici dans {toOptimization}.
+                  </Note>
+                </Notes>
+              </Stack>
+            ) : (
+              <Text size="sm" c="dimmed">
+                Pas de revenu nécessaire pour vivre dans ce navigateur : saisis-le dans {toOptimization} pour le comparer au
+                budget.
               </Text>
             )}
-          </Stack>
-        </>
+            {withExceptional && (
+              <>
+                <Title order={5} mt="md" mb={4}>
+                  Dépenses hors train de vie
+                </Title>
+                <Stack gap={4}>
+                  <Text size="sm">
+                    {total(exceptionalYear)} estimés sur l’année ({total(exceptionalPlanned)} prévus) :{' '}
+                    {budget.exceptional.join(', ')}. Payées par l’épargne, elles ne comptent pas face au revenu nécessaire
+                    pour vivre.
+                  </Text>
+                  {rows[11].cum !== null && (
+                    <Text size="sm">
+                      Le train de vie laisse <Signed value={rows[11].cum + exceptionalYear} strong /> sur les livrets en{' '}
+                      {budget.year}, les dépenses hors train de vie en prennent {total(exceptionalYear)} :{' '}
+                      {rows[11].cum >= 0 ? (
+                        <Text span c="teal" inherit>
+                          l’épargne de l’année les couvre, il reste <Signed value={rows[11].cum} strong />.
+                        </Text>
+                      ) : (
+                        <Text span c="red" inherit>
+                          l’épargne de l’année ne les couvre pas, il manque <Signed value={-rows[11].cum} strong />, pris
+                          sur l’épargne déjà constituée.
+                        </Text>
+                      )}
+                    </Text>
+                  )}
+                </Stack>
+              </>
+            )}
+            <Notes mt="sm">
+              <Note term="Estimé">le réel là où il est saisi, le prévu ailleurs.</Note>
+              {withNeed && (
+                <Note term="Écart au nécessaire">
+                  nécessaire pour vivre ({money(goals.need)}) − estimé du train de vie ; positif, tu dépenses
+                  moins que prévu par Optimisation.
+                </Note>
+              )}
+              <Note term="Rentrées">
+                rémunération et dividendes versés ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
+              </Note>
+              <Note term="Reste">
+                ce qui va sur les livrets : rentrées − estimé − épargne programmée
+                {h
+                  ? ` (${money(h.scheduled)} par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)})`
+                  : ''}
+                .
+              </Note>
+            </Notes>
+          </Box>
+        </Collapse>
+      </Card>
+      {budget.lines.length > 0 && (
+        <CategoryShare lines={budget.lines} year={budget.year} offLiving={budget.exceptional ?? EMPTY} />
       )}
-      <Notes mt="sm">
-        <Note term="Estimé">le réel là où il est saisi, le prévu ailleurs.</Note>
-        {withNeed && (
-          <Note term="Écart au nécessaire">
-            nécessaire pour vivre ({money(goals.need)}) − estimé du train de vie ; positif, tu dépenses
-            moins que prévu par Optimisation.
-          </Note>
-        )}
-        <Note term="Rentrées">
-          rémunération et dividendes versés ce mois-là (Trésorerie) et autres revenus du foyer, impôt déduit.
-        </Note>
-        <Note term="Reste">
-          ce qui va sur les livrets : rentrées − estimé − épargne programmée
-          {h
-            ? ` (${money(h.scheduled)} par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)})`
-            : ''}
-          .
-        </Note>
-      </Notes>
-    </Card>
+    </>
   )
 }
 
 /** Budget du foyer : dépenses prévues et réelles, et ce qu'il reste chaque mois. */
 export function BudgetPage() {
   const [year] = useYear()
-  const [view, setView] = useState('month')
+  const [tab, setTab] = useState<string | null>('summary')
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
   // Catégories proposées : de départ (renommées), utilisées, et créées dans les Paramètres ; pas
@@ -966,17 +1010,14 @@ export function BudgetPage() {
   ].sort((a, b) => a.localeCompare(b, 'fr'))
   return (
     <Stack>
-      <Group justify="space-between">
-        <Title order={2}>Budget {year}</Title>
-        <SegmentedControl
-          value={view}
-          onChange={setView}
-          data={[
-            { value: 'month', label: 'Mois' },
-            { value: 'year', label: 'Année' },
-          ]}
-        />
-      </Group>
+      <Title order={2}>Budget {year}</Title>
+      <Tabs value={tab} onChange={setTab}>
+        <Tabs.List>
+          <Tabs.Tab value="summary">Synthèse</Tabs.Tab>
+          <Tabs.Tab value="month">Mois</Tabs.Tab>
+          <Tabs.Tab value="planned">Dépenses prévues</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -985,7 +1026,7 @@ export function BudgetPage() {
         <Alert color="red">{error.message}</Alert>
       ) : (
         <>
-          {used.length > 0 && (
+          {tab !== 'summary' && used.length > 0 && (
             <Group gap="xs" wrap="nowrap" align="flex-start">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <FilterBar filter={filter} onChange={setFilter} used={used} offLiving={data.exceptional ?? EMPTY} />
@@ -997,39 +1038,20 @@ export function BudgetPage() {
               )}
             </Group>
           )}
-          {view === 'month' ? (
+          {tab === 'summary' ? (
+            <YearResults budget={data} income={income} />
+          ) : tab === 'month' ? (
             <MonthView key={year} budget={data} income={income} categories={categories} filter={filter} />
           ) : (
-            <YearGridAndResults year={year} data={data} income={income} categories={categories} filter={filter} />
+            <PlannedExpenses
+              key={year}
+              budget={data}
+              categories={categories}
+              shown={data.lines.filter((l) => matches(filter, l))}
+            />
           )}
         </>
       )}
     </Stack>
-  )
-}
-
-function YearGridAndResults({
-  year,
-  data,
-  income,
-  categories,
-  filter,
-}: {
-  year: number
-  data: Budget
-  income: Income | null
-  categories: string[]
-  filter: LineFilter
-}) {
-  return (
-    <>
-      <PlannedExpenses
-        key={year}
-        budget={data}
-        categories={categories}
-        shown={data.lines.filter((l) => matches(filter, l))}
-      />
-      <YearResults budget={data} income={income} />
-    </>
   )
 }

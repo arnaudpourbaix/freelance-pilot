@@ -451,7 +451,7 @@ function TableView({
 // ---------------------------------------------------------------- Section
 
 /** Répartition des dépenses prévues par catégorie, sur l'année ou un mois. */
-function CategoryShare({ lines, year, offLiving }: { lines: BudgetLine[]; year: number; offLiving: string[] }) {
+export function CategoryShare({ lines, year, offLiving }: { lines: BudgetLine[]; year: number; offLiving: string[] }) {
   const [period, setPeriod] = useState('year')
   const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
   const by = new Map<string, number>()
@@ -631,7 +631,6 @@ export function PlannedExpenses({
           </Group>
         )}
       </Card>
-      {budget.lines.length > 0 && <CategoryShare lines={budget.lines} year={year} offLiving={offLiving} />}
       <Modal
         opened={editing !== null}
         onClose={() => setEditing(null)}

@@ -440,7 +440,7 @@ le revenu nécessaire pour vivre suffit et ce qu'il reste chaque mois.
   revenu (prélèvement à la source). Même calcul que « Côté foyer » de la Trésorerie.
 - **Écart au nécessaire** : revenu nécessaire pour vivre (Optimisation) − dépenses estimées
   du **train de vie** (sans les catégories hors train de vie), et son cumul depuis janvier ; positif,
-  le foyer dépense moins que prévu. Le verdict « il suffit / il manque » de la vue Année compare de
+  le foyer dépense moins que prévu. Le verdict « il suffit / il manque » de la Synthèse compare de
   même la moyenne des dépenses du train de vie au nécessaire.
 - **Reste du mois** : rentrées − dépenses estimées − épargne programmée (assurances vie et PER
   perso, saisis avec le foyer : inutile de les compter en dépenses), et son cumul depuis janvier.
@@ -461,26 +461,32 @@ la rémunération que l'Optimisation propose de te verser, gonflerait pour elles
   dépense (rien n'en compte) ; une dépense hors train de vie en est bien une.
 - Elles sortent de l'écart au nécessaire, mais restent dans les dépenses et le reste du mois : elles
   font bien baisser les livrets.
-- Budget : badge « hors train de vie » sur la carte de la catégorie (vue Mois), sous la catégorie
-  des lignes de la grille et dans les listes de catégories (grille, filtre) ; sous la grille, le
-  total prévu « dont hors train de vie » et le train de vie prévu ; repère dans l'anneau de
-  répartition ; colonne « dont hors train de vie » et bilan de l'année : ces dépenses face à ce que
-  le train de vie laisse sur les livrets.
+- Budget : badge « hors train de vie » sur la carte de la catégorie (onglet Mois), sur les
+  catégories des dépenses prévues et dans les listes de catégories (panneau, filtre) ; sous les
+  dépenses prévues, le total « dont hors train de vie » et le train de vie prévu ; dans la
+  Synthèse, chiffre clé « Hors train de vie », repère dans l'anneau de répartition, colonne « dont
+  hors train de vie » et, dans « Comprendre ces chiffres », ces dépenses face à ce que le train de
+  vie laisse sur les livrets.
 - Synthèse mensuelle et Trésorerie (Côté foyer) séparent dépenses du train de vie et hors train de
   vie.
 - Renommée, une catégorie garde sa marque ; fusionnée dans une autre, elle prend celle de la
   catégorie d'arrivée.
 
-Deux vues, avec au-dessus un filtre par catégories et une recherche dans les libellés : ils
-masquent des lignes, sans changer les totaux, le reste ni la répartition.
+Trois onglets. Mois et Dépenses prévues ont au-dessus un filtre par catégories et une recherche
+dans les libellés : ils masquent des lignes, sans changer les totaux ni le reste.
 
+- **Synthèse**, ouverte par défaut : les chiffres clés de l'année (reste fin décembre vers les
+  livrets et mois le plus bas, train de vie estimé par mois face au prévu et au nécessaire, écart
+  au nécessaire sur l'année, hors train de vie), le tableau **mois par mois** (prévu, réel, estimé,
+  écart au nécessaire, rentrées, reste et leurs cumuls), puis l'anneau de **répartition par
+  catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Les
+  explications (comparaison au revenu nécessaire pour vivre d'Optimisation, dépenses hors train de
+  vie, définitions des colonnes) sont repliées sous « Comprendre ces chiffres ».
 - **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, reste ; une carte
   par catégorie avec réel / prévu, l'écart (pour le mois en cours : ce qui reste du prévu), ses
   lignes prévues et ses opérations (dépliables, à reclasser d'un clic) ; boutons « Dépense en
   espèces » et « Dépense ponctuelle prévue » (ligne non récurrente sur le mois).
-- **Année** : les **dépenses prévues**, un anneau de répartition par catégorie (année ou mois ;
-  au-delà de 7 catégories, « Autres »), puis mois par mois le prévu, le réel, les rentrées, le
-  reste et le cumul. Comparaison avec le revenu nécessaire pour vivre d'Optimisation.
+- **Dépenses prévues** : la liste et son panneau d'édition, ci-dessous.
 
 Les dépenses prévues se lisent en **liste**, regroupée par catégorie (repliable, avec son total
 par mois et par an), triée par libellé. Chaque ligne montre son montant en clair : « 1 200 €/mois »,
