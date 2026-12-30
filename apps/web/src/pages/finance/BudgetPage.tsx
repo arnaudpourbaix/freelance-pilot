@@ -51,9 +51,10 @@ import { CashModal, TransactionList } from './bank.tsx'
 import { EMPTY, OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
 import { useGoals } from './goals.ts'
 import { householdMonthly, savingsYear, scheduledYear, type HouseholdMonthly } from './household.ts'
-import { useCanWrite } from '../../sharing.ts'
+import { useActing, useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
+import { openingsOf, useSavingsWithPrevious } from './accounts.ts'
 import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
 
 const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
@@ -763,10 +764,32 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
   const withExceptional = budget.exceptional.length > 0 && (exceptionalYear > 0 || exceptionalPlanned > 0)
   const known = rows.filter((r) => r.cum !== null)
   const lowest = known.length === 12 ? known.reduce((a, b) => (b.cum! < a.cum! ? b : a)) : null
+  // Compte courant en fin de mois : son solde au 1er janvier (Paramètres, Foyer) + le reste cumulé.
+  const { savings, prevFlows } = useSavingsWithPrevious(budget.year)
+  const opening = savings.data
+    ? openingsOf(savings.data.current, savings.data.previous, prevFlows).checking
+    : { amount: null, source: null }
+  const account = (cum: number | null) => (opening.amount === null || cum === null ? null : opening.amount + cum)
+  const withAccount = opening.amount !== null
+  // Les Paramètres ne se partagent pas : le lien est pour le propriétaire.
+  const own = !useActing()
   return (
     <>
       <Card withBorder>
         <SimpleGrid cols={{ base: 2, sm: withNeed && withExceptional ? 4 : withNeed || withExceptional ? 3 : 2 }}>
+          {withAccount ? (
+            <Stat label="Compte courant fin décembre" value={<Signed value={account(rows[11].cum)} />}>
+              {lowest && (
+                <Text size="xs" c={account(lowest.cum)! < -0.5 ? 'red' : 'dimmed'}>
+                  au plus bas fin {MONTHS[lowest.month - 1].toLowerCase()} : <Signed value={account(lowest.cum)} />
+                  {account(lowest.cum)! < -0.5 ? ', à découvert' : ''}
+                </Text>
+              )}
+              <Text size="xs" c="dimmed">
+                reste de l’année : <Signed value={rows[11].cum} />
+              </Text>
+            </Stat>
+          ) : (
           <Stat label="Reste fin décembre" value={<Signed value={rows[11].cum} />}>
             {lowest && lowest.cum! < 0 && (
               <Text size="xs" c="red">
@@ -779,6 +802,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               </Text>
             )}
           </Stat>
+          )}
           <Stat label={withExceptional ? 'Train de vie estimé' : 'Dépenses estimées'} value={`${total(avgEstimated)}/mois`}>
             <Text size="xs" c="dimmed">
               {total(avgPlanned)} prévus
@@ -808,7 +832,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         <Title order={4} mb="xs">
           Mois par mois
         </Title>
-        <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0)}>
+        <Table.ScrollContainer minWidth={(withNeed ? 860 : 620) + (withExceptional ? 110 : 0) + (withAccount ? 120 : 0)}>
           <Table striped fz="sm">
             <Table.Thead>
               <Table.Tr>
@@ -826,6 +850,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                 <Table.Th ta="right">Rentrées</Table.Th>
                 <Table.Th ta="right">Reste</Table.Th>
                 <Table.Th ta="right">Reste cumulé</Table.Th>
+                {withAccount && <Table.Th ta="right">Compte courant fin de mois</Table.Th>}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -855,6 +880,11 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                   <Table.Td ta="right">
                     <Signed value={r.cum} strong />
                   </Table.Td>
+                  {withAccount && (
+                    <Table.Td ta="right">
+                      <Signed value={account(r.cum)} strong />
+                    </Table.Td>
+                  )}
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -880,11 +910,27 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
                   <Signed value={rows[11].cum} strong />
                 </Table.Td>
                 <Table.Td />
+                {withAccount && <Table.Td />}
               </Table.Tr>
             </Table.Tfoot>
           </Table>
         </Table.ScrollContainer>
         <MissingIncome income={income} />
+        {!withAccount && savings.data && own && (
+          <Text size="xs" c="dimmed" mt="xs">
+            Pour voir le compte courant en fin de mois, saisis son solde au 1er janvier dans les{' '}
+            <Anchor component={Link} to="/finances/parametres?onglet=foyer" size="xs">
+              Paramètres (Foyer)
+            </Anchor>
+            .
+          </Text>
+        )}
+        {withAccount && opening.source === 'previous' && (
+          <Text size="xs" c="dimmed" mt="xs">
+            Compte courant au 1er janvier : <Signed value={opening.amount} />, repris du 31 décembre {budget.year - 1}{' '}
+            projeté.
+          </Text>
+        )}
         <Button
           variant="subtle"
           size="compact-sm"

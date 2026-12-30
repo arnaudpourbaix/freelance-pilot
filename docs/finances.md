@@ -524,7 +524,10 @@ dans les libellés : ils masquent des lignes, sans changer les totaux ni le rest
 - **Synthèse**, ouverte par défaut : les chiffres clés de l'année (reste fin décembre et mois le
   plus bas, train de vie estimé par mois face au prévu et au nécessaire, écart
   au nécessaire sur l'année, hors train de vie), le tableau **mois par mois** (prévu, réel, estimé,
-  écart au nécessaire, rentrées, reste et leurs cumuls), puis l'anneau de **répartition par
+  écart au nécessaire, rentrées, reste et leurs cumuls, et le **compte courant en fin de mois** :
+  son solde au 1er janvier, saisi dans Paramètres → Foyer ou repris du 31 décembre projeté, plus
+  le reste cumulé ; le chiffre clé devient alors le compte courant fin décembre et son mois le plus
+  bas), puis l'anneau de **répartition par
   catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Les
   explications (comparaison au revenu nécessaire pour vivre d'Optimisation, dépenses hors train de
   vie, définitions des colonnes) sont repliées sous « Comprendre ces chiffres ».
