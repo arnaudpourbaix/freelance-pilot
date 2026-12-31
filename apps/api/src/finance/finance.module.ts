@@ -11,6 +11,6 @@ import { FinanceService } from './finance.service.js';
 @Module({
   controllers: [FinanceController, BudgetController, BankController, GoalsController, SavingsController],
   providers: [FinanceService, BudgetService, BankService],
-  exports: [FinanceService],
+  exports: [FinanceService, BankService],
 })
 export class FinanceModule {}

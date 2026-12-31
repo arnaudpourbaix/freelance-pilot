@@ -73,6 +73,7 @@ model User {
   financeParameters FinanceParameter[]
   households        Household[]
   budgetLines       BudgetLine[]
+  connections       Connection[]
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
   categoryRenames   CategoryRename[]
@@ -709,6 +710,8 @@ model BankTransaction {
   /// Identifiant de l'opération dans le relevé (FITID) : un réimport ne la duplique pas.
   /// Null : saisie à la main.
   fitid    String?
+  /// Identifiant chez un connecteur (Hiway) ; null : opération connue du seul relevé.
+  externalId String?
   /// Date de l'achat (carte) ou de l'opération.
   date     DateTime @db.Date
   /// En euros : négatif pour une dépense, positif pour une rentrée ou un remboursement.
@@ -729,6 +732,7 @@ model BankTransaction {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, account, fitid])
+  @@unique([userId, account, externalId])
   @@index([userId, account, date])
   @@index([userId, merchant])
 }
@@ -815,4 +819,35 @@ model FinanceGoals {
 
   userId Int  @id
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Compte d'un service externe relié par un utilisateur (facultatif : l'appli marche sans).
+model Connection {
+  id           Int       @id @default(autoincrement())
+  /// HIWAY.
+  provider     String
+  /// Application OAuth pour laquelle le jeton a été émis.
+  clientId     String
+  /// Jeton de renouvellement, chiffré (AES-256-GCM, clé CONNECTORS_KEY).
+  refreshToken String
+  /// Accès refusé par le service : il faut se reconnecter.
+  expired      Boolean   @default(false)
+  lastSyncAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+/// Inscription de l'appli auprès d'un service (OAuth), une par adresse de retour.
+model ConnectorClient {
+  id          Int      @id @default(autoincrement())
+  provider    String
+  redirectUri String
+  clientId    String
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, redirectUri])
 }

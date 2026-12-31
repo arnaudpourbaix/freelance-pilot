@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
 import { CapturesModule } from './captures/captures.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
+import { ConnectorsModule } from './connectors/connectors.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { EnvironmentController } from './environment.controller.js';
@@ -38,6 +39,7 @@ import { SettingsModule } from './settings/settings.module.js';
     DashboardModule,
     CapturesModule,
     FinanceModule,
+    ConnectorsModule,
   ],
   controllers: [AppController, EnvironmentController],
   providers: [AppService],

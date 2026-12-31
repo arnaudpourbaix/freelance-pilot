@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
+import { matchOperations, type ExternalOperation } from './external.js';
 import { FinanceService } from './finance.service.js';
 
 /** Qui a classé une opération. */
@@ -28,6 +29,9 @@ export type Account = (typeof ACCOUNTS)[number];
 
 /** Opération lue d'un relevé, prête à enregistrer (sans le classement). */
 type Parsed = { fitid: string; posted: string; date: string; amount: number; label: string; memo: string; merchant: string };
+
+/** Début de l'identifiant d'une opération venue d'un connecteur, absente de tout relevé importé. */
+const EXTERNAL = 'ext-';
 
 /** Opérations qu'une règle peut classer : toutes sauf celles classées à la main. */
 const notManual: Prisma.BankTransactionWhereInput = {
@@ -103,7 +107,8 @@ export class BankService {
     ]);
     const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
     const seen = new Set(known.map((k) => k.fitid));
-    const fresh = unique.filter((o) => !seen.has(o.fitid));
+    let fresh = unique.filter((o) => !seen.has(o.fitid));
+    if (account === 'PRO') fresh = await this.adoptExternal(userId, fresh);
     const data = fresh.map((o) => {
       const rule = ruleOf.get(o.merchant);
       const byDefault = rule ? null : this.byDefault(account, o, owner, renames);
@@ -128,6 +133,96 @@ export class BankService {
       toClassify: await this.prisma.bankTransaction.count({ where: { userId, account, category: null } }),
       from: days[0] ?? null,
       to: days.at(-1) ?? null,
+    });
+  }
+
+  /**
+   * Opérations d'un relevé déjà venues d'un connecteur : elles prennent l'identifiant du relevé
+   * au lieu d'être ajoutées une seconde fois. Renvoie celles qui restent à ajouter.
+   */
+  private async adoptExternal(userId: number, ops: Parsed[]): Promise<Parsed[]> {
+    const rows = await this.prisma.bankTransaction.findMany({
+      where: { userId, account: 'PRO', fitid: { startsWith: EXTERNAL } },
+    });
+    if (!rows.length) return ops;
+    const matched = matchOperations(ops, rows.map(view));
+    const links = [...matched];
+    if (links.length)
+      await this.prisma.$executeRaw`
+        UPDATE "BankTransaction" t SET "fitid" = v.fitid
+        FROM unnest(${links.map(([, id]) => id)}::int[], ${links.map(([i]) => ops[i].fitid)}::text[]) AS v(id, fitid)
+        WHERE t.id = v.id AND t."userId" = ${userId}`;
+    return ops.filter((_, i) => !matched.has(i));
+  }
+
+  /**
+   * Met le compte pro à jour avec toutes les opérations lues chez un service externe
+   * (connecteur). Celles déjà importées d'un relevé sont reliées et gardent leur rattachement ;
+   * les autres sont ajoutées. Une opération refusée n'est jamais ajoutée ; déjà importée, elle
+   * passe en « Refusé », sauf si elle a été classée à la main.
+   */
+  async syncExternal(userId: number, all: ExternalOperation[]) {
+    const account = 'PRO' as const;
+    const [rules, rows, owner] = await Promise.all([
+      this.prisma.categoryRule.findMany({ where: { userId, account } }),
+      this.prisma.bankTransaction.findMany({ where: { userId, account, fitid: { not: null } } }),
+      this.owner(userId),
+    ]);
+    const idOf = new Map(rows.flatMap((r) => (r.externalId ? [[r.externalId, r.id] as const] : [])));
+    const fresh = all.filter((o) => !idOf.has(o.id));
+    const unlinked = rows.filter((r) => !r.externalId).map(view);
+    const matched = matchOperations(fresh, unlinked);
+    const links = [...matched].map(([i, id]) => ({ id, externalId: fresh[i].id }));
+    for (const l of links) idOf.set(l.externalId, l.id);
+
+    const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
+    const data = fresh
+      .filter((o, i) => !o.void && !matched.has(i))
+      .map((o) => {
+        const rule = ruleOf.get(o.merchant);
+        const byDefault = rule ? null : (o.target ?? this.byDefault(account, o, owner, new Map()));
+        return {
+          userId,
+          account,
+          fitid: `${EXTERNAL}${o.id}`,
+          externalId: o.id,
+          date: parseDay(o.date),
+          amount: Math.round(o.amount * 100) / 100,
+          label: o.label,
+          memo: o.memo,
+          merchant: o.merchant,
+          category: rule ?? byDefault,
+          classifiedBy: rule ? 'RULE' : byDefault ? 'DEFAULT' : null,
+        };
+      });
+    const voidIds = all.filter((o) => o.void).flatMap((o) => idOf.get(o.id) ?? []);
+
+    const [, created, rejected] = await this.prisma.$transaction([
+      this.prisma.$executeRaw`
+        UPDATE "BankTransaction" t SET "externalId" = v.external
+        FROM unnest(${links.map((l) => l.id)}::int[], ${links.map((l) => l.externalId)}::text[]) AS v(id, external)
+        WHERE t.id = v.id AND t."userId" = ${userId}`,
+      this.prisma.bankTransaction.createMany({ data, skipDuplicates: true }),
+      // Fait établi par la banque : aucune règle ne doit le changer ensuite (MANUAL).
+      this.prisma.bankTransaction.updateMany({
+        where: { userId, id: { in: voidIds }, ...notManual },
+        data: { category: PRO_TARGETS.REJECTED, classifiedBy: 'MANUAL' },
+      }),
+    ]);
+
+    // Importées d'un relevé mais inconnues du service, sur la période qu'il couvre.
+    const linked = new Set(links.map((l) => l.id));
+    const days = all.filter((o) => !o.void).map((o) => o.date).sort();
+    const unknown = unlinked
+      .filter((r) => !linked.has(r.id) && r.category !== PRO_TARGETS.REJECTED)
+      .filter((r) => days.length > 0 && r.date >= days[0] && r.date <= days.at(-1)!)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return this.synced(userId, account, {
+      added: created.count,
+      linked: links.length,
+      rejected: rejected.count,
+      toClassify: await this.prisma.bankTransaction.count({ where: { userId, account, category: null } }),
+      unknown,
     });
   }
 

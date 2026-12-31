@@ -57,6 +57,7 @@ import {
   type ChargeSource,
   type RowState,
 } from './pro.ts'
+import { HiwaySync } from './HiwaySync.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
@@ -861,6 +862,7 @@ function Operations({ open }: { open: OperationsState | null }) {
         ]}
         style={{ alignSelf: 'flex-start' }}
       />
+      {pro && <HiwaySync onSynced={(n) => n > 0 && setView('to-classify')} />}
       <SegmentedControl
         value={view}
         onChange={setView}

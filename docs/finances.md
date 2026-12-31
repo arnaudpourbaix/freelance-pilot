@@ -664,6 +664,7 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
   opérations identiques du même jour), si bien qu'un réimport qui chevauche n'ajoute que les
   nouvelles. Les longs numéros sont masqués. Un export ne doit jamais être mis dans le dépôt
   (`*transaction_export*.csv` est ignoré par git).
+- **Hiway** (facultatif) : voir [Connecteur Hiway](#connecteur-hiway).
 - **Fournisseur** : reconnu dans le libellé Swan (`HOSTINGER`, `ABEILLE VIE`, `SWISSLIFE AR`,
   `URSSAF`, `TVA`…). C'est la clé des règles, propres au compte pro.
 - **Poste prévu** : chaque opération est rattachée à une **charge** (page Charges et
@@ -729,6 +730,32 @@ pro est celui de l'EURL, chez **Swan**. Son but n'est pas de classer les dépens
 
 Une charge renommée ne suit pas : ses opérations restent rattachées à l'ancien libellé. Il faut
 les rattacher à nouveau (changer la règle).
+
+### Connecteur Hiway
+
+Facultatif, pour les sociétés dont Hiway tient la comptabilité : le bouton **Synchroniser avec
+Hiway** lit les opérations du compte pro sans export CSV. L'appli n'en dépend pas : sans lui, tout
+passe par l'import CSV, qui reste disponible à côté. Le code est à part
+(`apps/api/src/connectors`), les finances ne connaissent aucun service particulier.
+
+- **Activer** : définir `CONNECTORS_KEY` dans l'environnement de l'API (voir
+  `apps/api/.env.example`), une clé par environnement. Sans clé, rien n'est proposé à l'écran.
+- **Se connecter** : lien « Client Hiway ? » sur le compte pro, puis connexion sur le site de
+  Hiway. L'appli ne voit pas le mot de passe ; elle garde un jeton chiffré, en lecture seule.
+  Quand Hiway le refuse, le bouton devient **Reconnecter Hiway**.
+- **Opérations** : toutes celles de la société principale. Celles en attente sont ignorées
+  jusqu'à leur passage, celles rejetées ou annulées ne sont pas ajoutées.
+- **Déjà importées par CSV** : reconnues au montant et au libellé (sinon au fournisseur) à 5 jours
+  près, ou au montant seul à un jour près s'il n'y a qu'une possibilité. Elles gardent leur
+  rattachement. Celles que Hiway ne connaît pas sur la même période sont listées, jamais
+  supprimées. À l'inverse, un CSV importé ensuite n'ajoute pas ce que Hiway a déjà apporté.
+- **Refusé** : une opération du CSV que Hiway donne pour rejetée passe seule en « Refusé », sauf si
+  elle a été classée à la main.
+- **Rattachement** : la règle du fournisseur, sinon la catégorie Hiway (facture, rémunération,
+  URSSAF, TVA, IS, capital et virements entre comptes), sinon le rattachement automatique habituel.
+- **Partage** : seul le titulaire du compte peut se connecter et synchroniser.
+- **Technique** : Hiway n'a pas d'API publique classique ; l'appli utilise son serveur MCP
+  (`https://mcp.hiway.fr/users`, OAuth), que Hiway peut modifier. En cas d'échec : l'import CSV.
 
 ## Paramètres annuels
 
