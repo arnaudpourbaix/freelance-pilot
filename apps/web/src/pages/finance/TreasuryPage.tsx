@@ -27,7 +27,7 @@ import {
 } from '../../finance.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useExpenses } from './expenses.ts'
-import { householdMonthly } from './household.ts'
+import { householdMonthly, yearOf } from './household.ts'
 import { useYear } from './useYear.ts'
 import { useActing } from '../../sharing.ts'
 
@@ -615,8 +615,8 @@ function HouseholdSavings({ c }: { c: Extract<CashFlow, { available: true }> }) 
           </Note>
         )}
         <Note term="Épargne programmée">
-          assurances vie ({euros(lifeInsurance)} par mois), PER perso ({euros(per)} par mois)
-          {toSavings.some((v) => v > 0) ? ' et versements vers les livrets' : ''}, saisis avec le foyer.
+          sur l’année, assurances vie {euros(yearOf(lifeInsurance))}, PER perso {euros(yearOf(per))}, livrets{' '}
+          {euros(yearOf(toSavings))} : le réel des opérations classées en épargne, sinon les versements saisis avec le foyer.
         </Note>
         <Note term="Reste">
           il s’accumule sur le compte courant ; négatif, il y est pris. Les soldes des comptes et les virements vers les

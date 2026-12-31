@@ -27,7 +27,7 @@ import {
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { useCanWrite } from '../../sharing.ts'
-import { money, OUTSIDE } from './categories.ts'
+import { isExpense, money } from './categories.ts'
 import { PRO_TARGETS, chargeSource, sortTargets, unclassified, type ChargeSource } from './pro.ts'
 import { AddChargeModal } from './proCharge.tsx'
 
@@ -51,7 +51,7 @@ export function CategoryBadge({ category, account = 'PERSO' }: { category: strin
   return (
     <Badge
       color="gray"
-      variant={category === OUTSIDE || category === PRO_TARGETS.INTERNAL || category === PRO_TARGETS.REJECTED ? 'outline' : 'light'}
+      variant={!isExpense(category) || category === PRO_TARGETS.INTERNAL || category === PRO_TARGETS.REJECTED ? 'outline' : 'light'}
       style={{ flexShrink: 0, textTransform: 'none', maxWidth: 160 }}
     >
       {category}
@@ -447,7 +447,7 @@ function CashForm({
         />
         <Autocomplete
           label="Catégorie"
-          data={categories.filter((c) => c !== OUTSIDE)}
+          data={categories.filter(isExpense)}
           value={category}
           onChange={setCategory}
           maxLength={40}

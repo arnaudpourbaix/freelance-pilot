@@ -16,12 +16,14 @@ export type HouseholdMonthly = {
   tax: number
   /** Autres revenus du foyer, impôt déduit : conjoint + allocations − impôt. */
   others: number
-  /** Épargne programmée : assurances vie… (saisie par mois), PER perso, et livrets (mois par mois). */
-  lifeInsurance: number
-  per: number
-  /** Versements vers les livrets, de janvier à décembre. */
+  /**
+   * Épargne de chaque mois (index 0 : janvier), par compte : réel des opérations classées en
+   * épargne, sinon versements programmés saisis avec le foyer. Négatif : retrait.
+   */
+  lifeInsurance: number[]
+  per: number[]
   savings: number[]
-  /** Épargne programmée de chaque mois (index 0 : janvier) : assurances vie + PER perso + livrets. */
+  /** Total de chaque mois. */
   scheduled: number[]
 }
 
@@ -35,9 +37,7 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
   const partner = monthly(s.partnerNet)
   const allowances = monthly(s.allowances.available ? s.allowances.annual : 0)
   const tax = monthly(s.tax.amount - (s.dividends?.withheld ?? 0))
-  const lifeInsurance = Math.round(h.scheduledSavings ?? 0)
-  const per = monthly(h.perSelf + h.perPartner)
-  const savings = h.savingsTransfers ?? Array<number>(12).fill(0)
+  const { lifeInsurance, per, savings } = s.saved
   return {
     partner,
     allowances,
@@ -46,7 +46,7 @@ export function householdMonthly(s: FinanceSummary): HouseholdMonthly | null {
     lifeInsurance,
     per,
     savings,
-    scheduled: savings.map((x) => lifeInsurance + per + x),
+    scheduled: savings.map((x, i) => lifeInsurance[i] + per[i] + x),
   }
 }
 
@@ -70,6 +70,5 @@ export function householdMonth(
   return { pay, dividends, income, rest }
 }
 
-/** Épargne programmée de l'année, et sa part vers les livrets. */
-export const scheduledYear = (hm: HouseholdMonthly) => hm.scheduled.reduce((t, x) => t + x, 0)
-export const savingsYear = (hm: HouseholdMonthly) => hm.savings.reduce((t, x) => t + x, 0)
+/** Total de l'année de versements mensuels. */
+export const yearOf = (months: number[]) => months.reduce((t, x) => t + x, 0)

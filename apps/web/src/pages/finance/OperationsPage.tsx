@@ -61,7 +61,7 @@ import { ConditionRules } from './ConditionRules.tsx'
 import { HiwaySync } from './HiwaySync.tsx'
 import { RecurringPayments } from './RecurringPayments.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
-import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
+import { OUTSIDE, SAVINGS, UNKNOWN, isExpense, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 
@@ -164,9 +164,10 @@ function MonthOperations({ year, categories, account }: { year: number; categori
       (chosen.length === 0 || chosen.includes(nameOf(t))) &&
       fold(`${t.merchant} ${t.label} ${t.memo}`).includes(fold(search)),
   )
-  const spent = -txs.filter((t) => t.category !== OUTSIDE).reduce((s, t) => s + t.amount, 0)
+  const spent = -txs.filter((t) => isExpense(t.category)).reduce((s, t) => s + t.amount, 0)
   const outsideIn = txs.filter((t) => t.category === OUTSIDE && t.amount > 0).reduce((s, t) => s + t.amount, 0)
   const outsideOut = -txs.filter((t) => t.category === OUTSIDE && t.amount < 0).reduce((s, t) => s + t.amount, 0)
+  const saved = -txs.filter((t) => t.category && SAVINGS.includes(t.category)).reduce((s, t) => s + t.amount, 0)
   // Compte pro : une opération refusée n'a pas bougé le compte.
   const moved = txs.filter((t) => !isRejected(t))
   const credits = moved.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
@@ -237,6 +238,7 @@ function MonthOperations({ year, categories, account }: { year: number; categori
                   </Text>
                   <Text size="xs" c="dimmed">
                     sorties − {money(Math.round(outsideOut * 100) / 100)}
+                    {saved !== 0 && ` ; épargne ${money(Math.round(saved * 100) / 100)}`}
                   </Text>
                 </div>
                 <div>
@@ -941,12 +943,15 @@ function Operations({ open }: { open: OperationsState | null }) {
             rester à classer ; « Rechercher » cherche son nom sur le web pour l’identifier.
           </Note>
           <Note term={OUTSIDE}>
-            ce qui n’est pas une dépense : salaires et allocations, impôt prélevé à la source, épargne, virements entre
-            comptes. Ils ne comptent pas dans le{' '}
+            ce qui n’est pas une dépense : salaires et allocations, impôt prélevé à la source, virements entre comptes. Ils ne comptent pas dans le{' '}
             <Anchor component={Link} to="/finances/budget" inherit>
               Budget
             </Anchor>
             .
+          </Note>
+          <Note term="Épargne">
+            versements vers les livrets, une assurance vie ou un PER perso : pas des dépenses. Ils remplacent les
+            versements prévus dans les comptes du foyer, le Budget et la Trésorerie ; un retrait se classe pareil.
           </Note>
           <Note term="Remboursement">classé dans la catégorie de la dépense, il la réduit (mutuelle en Santé…).</Note>
         </Notes>

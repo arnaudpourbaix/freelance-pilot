@@ -226,6 +226,11 @@ L'**épargne programmée** se saisit avec le foyer : assurances vie (un montant 
 (versements de l'année), et **livrets** (tous les mois, certains mois ou mois par mois). Elle est
 retirée du reste du mois partout : Budget, Trésorerie, Synthèses.
 
+Dès qu'une opération de l'année est classée dans une catégorie d'**épargne**, le compte concerné suit
+les **relevés** : le réel pour les mois qu'ils couvrent, le prévu avant et après (premier et dernier
+mois des relevés, incomplets : le plus grand des deux). Le nécessaire du foyer garde les montants
+prévus, et l'impôt le PER saisi avec le foyer : c'est lui qui est déclaré.
+
 ## Plafond CAF
 
 Les allocations familiales d'une année dépendent des **ressources de deux ans avant** : les
@@ -639,6 +644,10 @@ relevé, qui donnent le réel du budget.
   à la main.
 - **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
   épargne, virements entre comptes) ; ne compte pas dans le budget.
+- **Épargne** (compte du foyer) : trois catégories fixes, **Épargne (livrets)**, **Épargne (assurance
+  vie)** et **Épargne (PER)**, pour les versements vers ces comptes. Ce ne sont pas des dépenses : voir
+  l'[épargne programmée](#comptes-du-foyer). Un retrait vers le compte courant se classe pareil et la
+  réduit. Le PER et l'assurance vie payés par l'EURL se rattachent, eux, sur le compte pro.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
 - **Créer une catégorie** : onglet **Catégories** des Paramètres, bouton « Nouvelle catégorie »
   (hors train de vie ou non). Elle existe sans usage et est proposée partout où l'on choisit une

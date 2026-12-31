@@ -39,6 +39,11 @@ export function searchUrl(merchant: string) {
 
 /** Opérations qui ne sont pas des dépenses : rentrées, impôt à la source, épargne, virements internes. */
 export const OUTSIDE = 'Hors budget'
+/** Versements vers l'épargne du foyer : ils suivent les comptes du foyer, pas le budget. */
+export const SAVINGS = ['Épargne (livrets)', 'Épargne (assurance vie)', 'Épargne (PER)']
+/** Une dépense du budget (ou une opération à classer), ni hors budget ni épargne. */
+export const isExpense = (category: string | null) =>
+  category === null || (category !== OUTSIDE && !SAVINGS.includes(category))
 /** Réel des opérations pas encore classées. */
 export const TO_CLASSIFY = 'À classer'
 
@@ -53,7 +58,7 @@ export function useCategories(year: number) {
   const list = categoryList?.categories.filter((c) => !c.fixed).map((c) => c.name) ?? []
   const used = [...(budget.data?.categories ?? []), ...(rules.data ?? []).map((r) => r.category), ...list]
   const defaults = CATEGORIES.map((c) => renames[c] ?? c)
-  return [...new Set([...defaults, ...used].filter((c) => c !== OUTSIDE)), OUTSIDE]
+  return [...new Set([...defaults, ...used].filter(isExpense)), ...SAVINGS, OUTSIDE]
 }
 
 /** 1 234 € ou 37,50 € : les centimes seulement s'il y en a. */

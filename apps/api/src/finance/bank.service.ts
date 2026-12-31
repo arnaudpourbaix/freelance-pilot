@@ -8,6 +8,7 @@ import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx,
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
 import { monthlyTotal, overlaps, recurringPayments } from './recurring.js';
+import { SAVINGS_NAMES } from './savings.js';
 import { conditionFor, type Condition } from './conditions.js';
 import { matchOperations, type ExternalOperation } from './external.js';
 import { FinanceService } from './finance.service.js';
@@ -22,7 +23,7 @@ export const CASH = 'ESPECES';
 export type CashInput = { date: string; amount: number; label: string; category: string };
 
 /** Catégories du foyer que l'appli traite à part : elles ne se renomment pas. */
-const FIXED_CATEGORIES = [OUTSIDE, 'Inconnu'];
+const FIXED_CATEGORIES = [OUTSIDE, 'Inconnu', ...SAVINGS_NAMES];
 
 /** Nom actuel de chaque catégorie renommée (ancien nom → nouveau). */
 type Renames = Map<string, string>;
@@ -380,7 +381,7 @@ export class BankService {
   async renameCategory(userId: number, from: string, to: string) {
     if (from === to) throw new BadRequestException('Le nouveau nom est le même');
     if (FIXED_CATEGORIES.includes(from) || FIXED_CATEGORIES.includes(to))
-      throw new BadRequestException(`« ${OUTSIDE} » et « Inconnu » ne se renomment pas`);
+      throw new BadRequestException(`« ${FIXED_CATEGORIES.includes(from) ? from : to} » est traitée à part : elle ne se renomme pas, et rien ne se renomme vers elle`);
     const p = this.prisma;
     const used = await Promise.all([
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: from } }),

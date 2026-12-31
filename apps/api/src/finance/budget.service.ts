@@ -4,6 +4,7 @@ import { NotificationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MONTHS, euros, overruns, type FinanceAlert } from './alerts.js';
 import { OUTSIDE } from './bank.js';
+import { SAVINGS_NAMES } from './savings.js';
 import {
   actualDateError,
   categoryTotals,
@@ -99,7 +100,7 @@ export class BudgetService {
       transactions.map((t) => ({ ...t, date: formatDay(t.date) })),
       year,
       lastDay,
-      OUTSIDE,
+      [OUTSIDE, ...SAVINGS_NAMES],
     );
     return {
       year,

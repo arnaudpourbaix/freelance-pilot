@@ -11,6 +11,7 @@ import { formatDay, parseDay, today } from '../common/dates.js';
 import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { FinanceAlert } from './alerts.js';
+import { SAVINGS_NAMES, savingsFlows } from './savings.js';
 import { BudgetService } from './budget.service.js';
 import { withActualMonths } from './pro.js';
 import { withInvoices, type Invoice } from './invoices.js';
@@ -571,6 +572,42 @@ export class FinanceService {
    * rémunération, impôt du foyer et position face au plafond CAF (ressources de
    * l'année N, qui comptent pour les allocations de N + 2).
    */
+  /**
+   * Épargne du foyer versée chaque mois : le réel des relevés là où ils le donnent, sinon le
+   * prévu du foyer (assurances vie et PER perso lissés, livrets mois par mois).
+   */
+  private async savedByMonth(
+    userId: number,
+    year: number,
+    h: { perSelf: number; perPartner: number; scheduledSavings: number; savingsTransfers: unknown } | null,
+  ) {
+    const where = { userId, account: 'PERSO' };
+    const [rows, bounds] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { ...where, category: { in: SAVINGS_NAMES }, date: { gte: utcDay(year, 1, 1), lte: utcDay(year, 12, 31) } },
+        select: { date: true, amount: true, category: true },
+      }),
+      this.prisma.bankTransaction.aggregate({
+        where: { ...where, fitid: { not: null } },
+        _min: { date: true },
+        _max: { date: true },
+      }),
+    ]);
+    const twelve = (x: number) => Array<number>(12).fill(x);
+    const { flows, actual } = savingsFlows(
+      {
+        savings: (h?.savingsTransfers as number[] | null | undefined) ?? twelve(0),
+        lifeInsurance: twelve(Math.round(h?.scheduledSavings ?? 0)),
+        per: twelve(Math.round(((h?.perSelf ?? 0) + (h?.perPartner ?? 0)) / 12)),
+      },
+      rows.map((r) => ({ ...r, date: formatDay(r.date) })),
+      year,
+      bounds._min.date && formatDay(bounds._min.date),
+      bounds._max.date && formatDay(bounds._max.date),
+    );
+    return { ...flows, actual };
+  }
+
   async summary(userId: number, year: number, now = new Date()) {
     checkYear(year);
     await this.ensureDefaults(userId);
@@ -732,6 +769,8 @@ export class FinanceService {
         progressive: household!.dividendsProgressive,
       },
       household,
+      /** Épargne du foyer mois par mois ; actual : comptes suivis d'après les relevés. */
+      saved: await this.savedByMonth(userId, year, household),
       partnerIncome,
       partnerNet,
       /** Ce qui arrive sur les comptes avant impôt : le net à payer du conjoint. */

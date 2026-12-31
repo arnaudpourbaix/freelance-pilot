@@ -32,7 +32,7 @@ import {
 import { Note, Notes } from '../../components/Notes.tsx'
 import { useExpenses, type Expense } from './expenses.ts'
 import { HouseholdAccounts } from './HouseholdAccounts.tsx'
-import { householdMonth, householdMonthly, savingsYear, scheduledYear } from './household.ts'
+import { householdMonth, householdMonthly, yearOf } from './household.ts'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -569,9 +569,9 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
   const rest = known ? add(months.map((m) => m.rest!)) : null
   const companyPer = c ? add(c.months.map((m) => m.companyPer)) : s.companyPer
   const companyLifeInsurance = c ? add(c.months.map((m) => m.companyLifeInsurance)) : s.companyLifeInsurance
-  const lifeInsurance = hm.lifeInsurance * 12
-  const per = hm.per * 12
-  const savings = savingsYear(hm)
+  const lifeInsurance = yearOf(hm.lifeInsurance)
+  const per = yearOf(hm.per)
+  const savings = yearOf(hm.savings)
   const income = add(months.map((m) => m.income))
   const saved = rest === null ? null : rest + lifeInsurance + per + savings + companyPer + companyLifeInsurance
   return {
@@ -586,7 +586,7 @@ function householdYear(s: FinanceSummary, c: Cash | null, expenses: (Expense | n
     lifeInsurance,
     per,
     savings,
-    scheduled: scheduledYear(hm),
+    scheduled: yearOf(hm.scheduled),
     companyPer,
     companyLifeInsurance,
     saved,
@@ -715,7 +715,7 @@ function HouseholdYearCard({ s, c, y }: { s: FinanceSummary; c: Cash | null; y: 
           {hm.allowances > 0 && <Row label="Allocations familiales" value={plus(hm.allowances * 12)} />}
           <Row label="Impôt sur le revenu" value={minus(hm.tax * 12)} hint="Prélèvement à la source" />
           <Row label="Rentrées du foyer" value={euros(y.income)} strong />
-          {y.scheduled > 0 && (
+          {Math.abs(y.scheduled) > 0.5 && (
             <Row
               label="Épargne programmée"
               value={minus(y.scheduled)}
@@ -774,9 +774,9 @@ function SavingsCard({ s, y }: { s: FinanceSummary; y: HouseholdYear | null }) {
               value={y.rest === null ? '—' : signed(y.rest)}
               hint="Ce qui reste sur le compte courant une fois tout payé"
             />
-            {y.savings > 0 && <Row label="Livrets" value={euros(y.savings)} hint="Versements programmés du foyer" />}
-            {y.lifeInsurance > 0 && <Row label="Assurances vie" value={euros(y.lifeInsurance)} hint="Épargne programmée du foyer" />}
-            {y.per > 0 && <Row label="PER perso" value={euros(y.per)} hint="Épargne programmée du foyer" />}
+            {Math.abs(y.savings) > 0.5 && <Row label="Livrets" value={signed(y.savings)} hint="Versements du foyer" />}
+            {y.lifeInsurance > 0 && <Row label="Assurances vie" value={euros(y.lifeInsurance)} hint="Versements du foyer" />}
+            {y.per > 0 && <Row label="PER perso" value={euros(y.per)} hint="Versements du foyer" />}
             {y.companyPer > 0.5 && <Row label="PER pro" value={euros(y.companyPer)} hint="Payé par l’EURL, pris sur ta rémunération" />}
             {y.companyLifeInsurance > 0.5 && (
               <Row label="Assurance vie payée par l’EURL" value={euros(y.companyLifeInsurance)} hint="Prise sur ta rémunération" />

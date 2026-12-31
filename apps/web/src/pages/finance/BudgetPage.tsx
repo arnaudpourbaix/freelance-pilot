@@ -48,8 +48,8 @@ import {
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
-import { EMPTY, OUTSIDE, TO_CLASSIFY, useCategories } from './categories.ts'
-import { householdMonthly, savingsYear, type HouseholdMonthly } from './household.ts'
+import { EMPTY, TO_CLASSIFY, isExpense, useCategories } from './categories.ts'
+import { householdMonthly, yearOf, type HouseholdMonthly } from './household.ts'
 import { useActing, useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
@@ -517,7 +517,7 @@ function MonthView({
   const entered = month <= lastMonth
   // Lignes du mois : les récurrentes toujours, les ponctuelles seulement là où elles comptent.
   const ofMonth = budget.lines.filter((l) => l.recurring || l.months[month - 1].planned > 0)
-  const txs = (ops.data?.transactions ?? []).filter((t) => t.category !== OUTSIDE)
+  const txs = (ops.data?.transactions ?? []).filter((t) => isExpense(t.category))
   const search = fold(filter.search)
   const names = [
     ...new Set([
@@ -607,9 +607,9 @@ function MonthView({
           <Stat label="Épargne programmée" value={h ? money(h.scheduled[month - 1]) : '—'}>
             {h && (
               <Notes>
-                <span>Assurances vie {money(h.lifeInsurance)}</span>
-                <span>PER perso {money(h.per)}</span>
-                {h.savings[month - 1] > 0 && <span>Livrets {money(h.savings[month - 1])}</span>}
+                <span>Assurances vie {money(h.lifeInsurance[month - 1])}</span>
+                <span>PER perso {money(h.per[month - 1])}</span>
+                {h.savings[month - 1] !== 0 && <span>Livrets {money(h.savings[month - 1])}</span>}
               </Notes>
             )}
           </Stat>
@@ -957,9 +957,7 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
               <Note term="Reste">
                 ce qui reste sur le compte courant : rentrées − estimé − épargne programmée
                 {h
-                  ? ` (par mois : assurances vie ${money(h.lifeInsurance)}, PER perso ${money(h.per)}${
-                      savingsYear(h) > 0 ? `, livrets ${money(savingsYear(h) / 12)} en moyenne` : ''
-                    })`
+                  ? ` (sur l’année : assurances vie ${money(yearOf(h.lifeInsurance))}, PER perso ${money(yearOf(h.per))}, livrets ${money(yearOf(h.savings))})`
                   : ''}
                 .
               </Note>
@@ -982,9 +980,9 @@ export function BudgetPage() {
   const income = useIncome(year)
   const overdrafts = overdraftsOf(year, useCheckingBalances(year))
   // Catégories proposées : de départ (renommées), utilisées, et créées dans les Paramètres ; pas
-  // « Hors budget », qui n'est pas une dépense. Mémoïsé sur leur contenu : les lignes de la grille
+  // « Hors budget » ni l'épargne, qui ne sont pas des dépenses. Mémoïsé sur leur contenu : les lignes de la grille
   // ne se redessinent pas tant que la liste ne change pas.
-  const proposed = useCategories(year).filter((c) => c !== OUTSIDE)
+  const proposed = useCategories(year).filter(isExpense)
   const proposedKey = proposed.join('\u0000')
   const categories = useMemo(() => (proposedKey ? proposedKey.split('\u0000') : []), [proposedKey])
   const [filter, setFilter] = useState<LineFilter>(NO_FILTER)

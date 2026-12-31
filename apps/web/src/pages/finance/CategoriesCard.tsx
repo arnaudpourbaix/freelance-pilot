@@ -25,6 +25,7 @@ import {
   useSetExceptional,
   type CategoryUse,
 } from "../../finance.ts";
+import { SAVINGS } from "./categories.ts";
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n > 1 ? many : one}`;
@@ -232,7 +233,7 @@ function CreateForm({
   const taken = existing.some(
     (c) => c.localeCompare(value, "fr", { sensitivity: "base" }) === 0,
   );
-  const reserved = ["Hors budget", "Inconnu", "À classer"].includes(value);
+  const reserved = ["Hors budget", "Inconnu", "À classer", ...SAVINGS].includes(value);
   const valid = value !== "" && !taken && !reserved;
   return (
     <form

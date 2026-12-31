@@ -236,6 +236,11 @@ export type FinanceSummary = {
   /** Dividendes versés dans l'année ; null : aucun. */
   dividends: Dividends | null
   household: Household | null
+  /**
+   * Épargne du foyer versée chaque mois : réel des relevés, sinon prévu ; actual : comptes suivis
+   * d'après les opérations classées en épargne.
+   */
+  saved: Record<'savings' | 'lifeInsurance' | 'per', number[]> & { actual: ('savings' | 'lifeInsurance' | 'per')[] }
   /** Valeurs de l'année non saisies : rien n'est repris d'une autre année. */
   missing: ('CHARGES' | 'SOCIAL' | 'HOUSEHOLD' | 'TAX')[]
   partnerIncome: number
@@ -1132,12 +1137,10 @@ export function useSetWorkMonth() {
 export function useBankMutations(account: Account = 'PERSO') {
   const qc = useQueryClient()
   const onSuccess = () => {
-    // Compte pro : l'API remet aussi les charges au réel à jour (trésorerie, synthèse…).
-    if (account === 'PRO') void qc.invalidateQueries({ queryKey: KEY })
-    void qc.invalidateQueries({ queryKey: BANK })
+    // Le classement change aussi le budget, l'épargne, les synthèses et la trésorerie.
+    void qc.invalidateQueries({ queryKey: KEY })
     // Budget dépassé, relevé à importer.
     void qc.invalidateQueries({ queryKey: ['notifications'] })
-    void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
   }
   return {
     importStatement: useMutation({

@@ -26,12 +26,6 @@ tient compte du foyer), solde bancaire, devis et clients, notes de frais et inde
 
 - Éventuellement : séparer « Téléphone et internet » des Abonnements ; ajouter « Noël ».
 
-## Plus utile
-
-1. **Virements d'épargne** : rattacher les « VIR PERM » vers les comptes d'épargne à la répartition de
-   l'épargne, pour qu'elle suive les montants réellement versés et non plus les montants prévus.
-   Prérequis : lister quels libellés de virement sont de l'épargne, et vers quel support.
-
 ## Plus tard, peut-être
 
 - Récupérer les opérations automatiquement auprès de la banque via un agrégateur, sans export OFX.

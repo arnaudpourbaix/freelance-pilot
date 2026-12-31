@@ -1117,6 +1117,7 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           </Text>
           <Notes inline>
             <Note>Versements depuis le compte courant, retirés du reste du mois ; PER perso déjà saisi au-dessus.</Note>
+            <Note term="Réel">les opérations classées en « Épargne » remplacent ces montants pour les mois couverts par les relevés.</Note>
             <Note term="Le reste">s’accumule sur le compte courant : voir le Budget, la Trésorerie et les comptes du foyer de la Synthèse annuelle.</Note>
           </Notes>
         </div>

@@ -42,8 +42,8 @@ export function flowsOf(
   return {
     checking: rest,
     savings: hm.savings,
-    lifeInsurance: months.map((i) => hm.lifeInsurance + (c ? c.months[i].companyLifeInsurance : s.companyLifeInsurance / 12)),
-    per: months.map((i) => hm.per + (c ? c.months[i].companyPer : s.companyPer / 12)),
+    lifeInsurance: months.map((i) => hm.lifeInsurance[i] + (c ? c.months[i].companyLifeInsurance : s.companyLifeInsurance / 12)),
+    per: months.map((i) => hm.per[i] + (c ? c.months[i].companyPer : s.companyPer / 12)),
   }
 }
 

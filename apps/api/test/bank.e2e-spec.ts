@@ -395,6 +395,34 @@ describe('Opérations du compte (e2e)', () => {
     await as.get('/notifications').expect(200);
   });
 
+  it('suit l’épargne versée, sans la compter en dépense', async () => {
+    const as = await signIn(app, 'bank-savings');
+    const line = (id: number, day: string, who: string, amount: string) =>
+      `<STMTTRN><DTPOSTED>2026${day}\n<TRNAMT>${amount}\n<FITID>s${id}\n<NAME>VIR PERM\n<MEMO>000001 VIR PERM POUR: ${who} REF: 1\n</STMTTRN>`;
+    const content = `<OFX>${line(1, '0901', 'JEAN MARTIN', '-250.00')}${line(2, '1001', 'JEAN MARTIN', '-250.00')}${line(3, '1002', 'LOUIS', '-30.00')}${line(4, '1101', 'JEAN MARTIN', '-250.00')}</OFX>`;
+    await as().post('/finance/bank/import').send({ content }).expect(200);
+    type Saved = { saved: { savings: number[]; per: number[]; actual: string[] } };
+    const saved = async () => ((await as().get('/finance/summary?year=2026').expect(200)).body as Saved).saved;
+    const actual = async () =>
+      ((await as().get('/finance/budget?year=2026').expect(200)).body as { totals: { actual: number }[] }).totals[9].actual;
+    expect(await saved()).toMatchObject({ savings: Array(12).fill(0), actual: [] });
+    expect(await actual()).toBe(280);
+
+    await as()
+      .post('/finance/bank/merchants/classify')
+      .send({ merchant: 'VIR → JEAN MARTIN', category: 'Épargne (livrets)', remember: true })
+      .expect(200);
+    expect(await saved()).toMatchObject({
+      savings: [0, 0, 0, 0, 0, 0, 0, 0, 250, 250, 250, 0],
+      per: Array(12).fill(0),
+      actual: ['savings'],
+    });
+    expect(await actual()).toBe(30);
+    // Catégorie traitée à part : ni créée, ni renommée.
+    await as().post('/finance/bank/categories').send({ name: 'Épargne (PER)' }).expect(400);
+    await as().post('/finance/bank/categories/rename').send({ from: 'Épargne (livrets)', to: 'Livrets' }).expect(400);
+  });
+
   it('isole les opérations de chaque utilisateur', async () => {
     const [mine] = await december();
     expect((await month(2026, 12, other)).transactions).toEqual([]);

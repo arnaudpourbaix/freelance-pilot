@@ -146,8 +146,10 @@ export function categoryYear(
   transactions: { date: string; amount: number; category: string | null }[],
   year: number,
   lastDay: string | null,
-  outside: string,
+  /** Catégories qui ne sont pas des dépenses. */
+  outside: string | readonly string[],
 ): CategoryYear[] {
+  const excluded = [outside].flat();
   const planned = new Map<string, number[]>();
   const actual = new Map<string, number[]>();
   const at = (map: Map<string, number[]>, c: string) => {
@@ -156,7 +158,7 @@ export function categoryYear(
   };
   for (const l of lines) l.months.forEach((m, i) => (at(planned, l.category)[i] += m.planned));
   for (const t of transactions) {
-    if (Number(t.date.slice(0, 4)) !== year || t.category === outside) continue;
+    if (Number(t.date.slice(0, 4)) !== year || (t.category !== null && excluded.includes(t.category))) continue;
     at(actual, t.category ?? TO_CLASSIFY)[Number(t.date.slice(5, 7)) - 1] -= t.amount;
   }
   // Mois (1 à 12) de la dernière opération dans l'année ; 0 : aucun mois connu ; 13 : tous.

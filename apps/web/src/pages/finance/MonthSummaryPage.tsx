@@ -362,13 +362,13 @@ function HouseholdCard({
             hint={`Prélèvement à la source : impôt sur les revenus ${s.year}, ÷ 12`}
           />
           <Row label="Rentrées du foyer" value={euros(x.income)} strong />
-          {hm.scheduled[month - 1] > 0 && (
+          {Math.abs(hm.scheduled[month - 1]) > 0.5 && (
             <Row
               label="Épargne programmée"
               value={minus(hm.scheduled[month - 1])}
-              hint={`Assurances vie ${euros(hm.lifeInsurance)} · PER perso ${euros(hm.per)}${
-                hm.savings[month - 1] > 0 ? ` · livrets ${euros(hm.savings[month - 1])}` : ''
-              }, saisis avec le foyer`}
+              hint={`Assurances vie ${euros(hm.lifeInsurance[month - 1])} · PER perso ${euros(hm.per[month - 1])}${
+                hm.savings[month - 1] !== 0 ? ` · livrets ${euros(hm.savings[month - 1])}` : ''
+              }`}
             />
           )}
           <Row
