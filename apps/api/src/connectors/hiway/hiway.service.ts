@@ -8,10 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { AuthConfig } from '../../auth/auth.config.js';
 import { BankService } from '../../finance/bank.service.js';
+import { InvoicesService } from '../../finance/invoices.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { decrypt, encrypt, parseKey } from '../crypto.js';
 import { HiwayClient, HiwayDenied, type Flow } from './hiway.client.js';
-import { toOperation } from './hiway.js';
+import { toInvoice, toOperation, type HiwayInvoice } from './hiway.js';
 
 const PROVIDER = 'HIWAY';
 const RECONNECT = 'Hiway demande de te reconnecter';
@@ -31,6 +32,7 @@ export class HiwayService {
     private readonly prisma: PrismaService,
     private readonly hiway: HiwayClient,
     private readonly bank: BankService,
+    private readonly invoices: InvoicesService,
   ) {
     const raw = config.get<string>('CONNECTORS_KEY');
     this.key = parseKey(raw);
@@ -105,7 +107,18 @@ export class HiwayService {
     }
   }
 
-  /** Lit les opérations chez Hiway et met à jour celles du compte pro. */
+  /** Met à jour les factures ; null si Hiway ne les a pas données comme prévu. */
+  private async syncInvoices(userId: number, read: HiwayInvoice[] | Error): Promise<number | null> {
+    try {
+      if (read instanceof Error) throw read;
+      return await this.invoices.sync(userId, read.map(toInvoice).filter((i) => i !== null));
+    } catch (e) {
+      this.logger.error('Lecture des factures Hiway en échec', e as Error);
+      return null;
+    }
+  }
+
+  /** Lit les opérations et les factures chez Hiway, et met à jour le compte pro. */
   async sync(userId: number) {
     const key = this.requireKey();
     const c = await this.prisma.connection.findUnique({ where: this.where(userId) });
@@ -121,6 +134,7 @@ export class HiwayService {
     }
 
     let operations;
+    let invoices;
     try {
       const access = await this.hiway.refresh(c.clientId, token);
       if (access.refreshToken && access.refreshToken !== token)
@@ -128,7 +142,9 @@ export class HiwayService {
           where: { id: c.id },
           data: { refreshToken: encrypt(key, access.refreshToken, this.context(userId)) },
         });
-      operations = (await this.hiway.transactions(access.accessToken)).map(toOperation).filter((o) => o !== null);
+      const read = await this.hiway.read(access.accessToken);
+      operations = read.transactions.map(toOperation).filter((o) => o !== null);
+      invoices = read.invoices;
     } catch (e) {
       if (e instanceof HiwayDenied) {
         await this.prisma.connection.updateMany({ where: { id: c.id }, data: { expired: true } });
@@ -140,7 +156,7 @@ export class HiwayService {
       this.logger.error('Lecture des opérations Hiway en échec', e as Error);
       throw new BadGatewayException('Hiway ne répond pas comme prévu : réessaie, ou importe le CSV');
     }
-    const result = await this.bank.syncExternal(userId, operations);
+    const result = { ...(await this.bank.syncExternal(userId, operations)), invoices: await this.syncInvoices(userId, invoices) };
     await this.prisma.connection.updateMany({ where: { id: c.id }, data: { lastSyncAt: new Date() } });
     return result;
   }

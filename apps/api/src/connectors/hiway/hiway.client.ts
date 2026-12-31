@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as oidc from 'openid-client';
-import type { HiwayTransaction } from './hiway.js';
+import type { HiwayInvoice, HiwayTransaction } from './hiway.js';
 
 const MCP_URL = 'https://mcp.hiway.fr/users';
 /** Serveur d'autorisation annoncé par le serveur MCP (/.well-known/oauth-protected-resource/users). */
@@ -100,30 +100,36 @@ export class HiwayClient {
     }
   }
 
-  /** Toutes les opérations bancaires de la société principale. */
-  async transactions(accessToken: string): Promise<HiwayTransaction[]> {
+  /**
+   * Toutes les opérations bancaires et factures de la société principale. invoices : l'erreur,
+   * si seules les factures sont en échec, pour ne pas perdre les opérations.
+   */
+  async read(accessToken: string): Promise<{ transactions: HiwayTransaction[]; invoices: HiwayInvoice[] | Error }> {
     const tool = await this.session(accessToken);
     const companies = await tool('list_companies', {});
     const company = Array.isArray(companies)
       ? (companies as Company[]).find((c) => c.type === 'DEFAULT')
       : undefined;
     if (!company) throw new Error('Aucune société principale chez Hiway');
-    const found = new Map<string, HiwayTransaction>();
-    let offset = 0;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const r = (await tool('list_transactions', { companyId: company.id, offset })) as {
-        count?: unknown;
-        transactions?: unknown;
-      };
-      if (typeof r?.count !== 'number' || !Array.isArray(r.transactions))
-        throw new Error('Réponse Hiway inattendue (list_transactions)');
-      for (const t of r.transactions as HiwayTransaction[]) found.set(t.id, t);
-      offset += r.transactions.length;
-      if (offset >= r.count) return [...found.values()];
-      if (!r.transactions.length) break;
-    }
-    // Une liste incomplète ferait passer des opérations pour absentes de Hiway.
-    throw new Error('Liste des opérations Hiway incomplète');
+    const all = async <T extends { id: string }>(name: string, field: string): Promise<T[]> => {
+      const found = new Map<string, T>();
+      let offset = 0;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const r = (await tool(name, { companyId: company.id, offset })) as Record<string, unknown>;
+        const items = r?.[field];
+        if (typeof r?.count !== 'number' || !Array.isArray(items)) throw new Error(`Réponse Hiway inattendue (${name})`);
+        for (const t of items as T[]) found.set(t.id, t);
+        offset += items.length;
+        if (offset >= r.count) return [...found.values()];
+        if (!items.length) break;
+      }
+      // Une liste incomplète ferait passer des éléments pour absents de Hiway.
+      throw new Error(`Liste Hiway incomplète (${name})`);
+    };
+    return {
+      transactions: await all<HiwayTransaction>('list_transactions', 'transactions'),
+      invoices: await all<HiwayInvoice>('list_invoices', 'invoices').catch((e: Error) => e),
+    };
   }
 
   /** Ouvre une session MCP ; renvoie de quoi appeler un outil. */

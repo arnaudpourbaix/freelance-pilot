@@ -12,6 +12,8 @@ import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BudgetService } from './budget.service.js';
 import { withActualMonths } from './pro.js';
+import { withInvoices, type Invoice } from './invoices.js';
+import { loadInvoices } from './invoices.load.js';
 import {
   cafCeilings,
   cafMonthly,
@@ -1007,6 +1009,8 @@ export class FinanceService {
         gap: round2(contributions.gap),
       },
       charges: s.charges.items,
+      /** Factures émises connues (connecteur) : elles remplacent l'estimation de leur mois travaillé. */
+      invoices: r.issued.map((i) => ({ ...i.work, number: i.number, issuedOn: i.issuedOn })),
     };
   }
 
@@ -1035,6 +1039,7 @@ export class FinanceService {
         minPay: number;
         minPaySource: 'entered' | 'need' | null;
         need: Need;
+        issued: Invoice[];
         contributions: {
           due: number;
           previous: number;
@@ -1050,11 +1055,12 @@ export class FinanceService {
       return { available: false, reason: 'PAY' };
 
     // Délai de paiement jusqu'à 120 jours : le travail d'août N − 1 peut encore tomber en janvier.
-    const [days, missions, previous, beforePrevious] = await Promise.all([
+    const [days, missions, previous, beforePrevious, issued] = await Promise.all([
       this.days(userId, utcDay(year - 1, 8, 1), utcDay(year, 12, 31)),
       this.prisma.mission.findMany({ where: { userId }, select: { id: true, paymentDays: true } }),
       this.corporateTaxOf(userId, year - 1, now),
       this.corporateTaxOf(userId, year - 2, now),
+      loadInvoices(this.prisma, userId),
     ]);
     const delay = new Map(missions.map((m) => [m.id, m.paymentDays]));
     // N − 1 en entreprise individuelle : son travail est encaissé par l'EI, pas par l'EURL.
@@ -1103,7 +1109,13 @@ export class FinanceService {
     const c = cashFlow({
       year,
       openingCash: opening ?? 0,
-      invoices: [...invoices.values()],
+      // Factures réelles, si un connecteur les donne : elles remplacent l'estimation de leur mois.
+      invoices: withInvoices(
+        [...invoices.values()],
+        issued.invoices.filter((i) => !(previousSelfEmployed && i.work.year < year)),
+        issued.settled,
+        formatDay(today(now)),
+      ),
       charges: s.charges.items,
       pay: s.remuneration - s.companyLifeInsurance,
       companyPer: s.companyPer,
@@ -1151,6 +1163,7 @@ export class FinanceService {
       minPaySource,
       need,
       contributions,
+      issued: issued.invoices,
     };
   }
 

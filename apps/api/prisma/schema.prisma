@@ -74,6 +74,7 @@ model User {
   households        Household[]
   budgetLines       BudgetLine[]
   connections       Connection[]
+  invoices          Invoice[]
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
   categoryRenames   CategoryRename[]
@@ -148,6 +149,9 @@ enum NotificationType {
   CAF_CEILING_NEAR // Revenus projetés du foyer proches du plafond CAF
   CAF_CEILING_EXCEEDED // Revenus projetés du foyer au-dessus du plafond CAF
   OPTIMIZATION_OUTDATED // Le plan du foyer (PER, bénéfice laissé) n'est plus la meilleure stratégie de l'Optimisation
+  INVOICE_OVERDUE // Facture émise, échue et pas encaissée
+  INVOICE_MISSING // Mois travaillé sans facture
+  INVOICE_GAP // Montant facturé différent du travail du calendrier
 }
 
 /// Société : entreprise où l'on travaille, ou intermédiaire (apporteur d'affaires,
@@ -839,6 +843,34 @@ model Connection {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+/// Facture émise par l'EURL, lue chez un connecteur. Elle remplace l'estimation de son mois
+/// travaillé dans la trésorerie. Sans connecteur, il n'y en a aucune.
+model Invoice {
+  id           Int      @id @default(autoincrement())
+  externalId   String
+  number       String
+  clientName   String
+  /// Statut donné par le service, pour l'affichage.
+  status       String
+  issuedOn     DateTime @db.Date
+  dueOn        DateTime @db.Date
+  /// TTC ; négatif pour un avoir.
+  total        Float
+  vat          Float
+  paid         Float
+  /// Mois travaillé : déduit de la date à la première lecture, puis corrigeable à la main.
+  workYear     Int
+  workMonth    Int
+  /// Dernière lecture chez le service.
+  seenAt       DateTime
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId])
+  @@index([userId, workYear])
 }
 
 /// Inscription de l'appli auprès d'un service (OAuth), une par adresse de retour.

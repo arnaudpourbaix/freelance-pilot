@@ -401,6 +401,8 @@ function Treasury({ c }: { c: Extract<CashFlow, { available: true }> }) {
           </Anchor>
           . À 30 jours, le travail de janvier est encaissé en mars, celui de décembre {c.year - 1} en février.
           Montants HT, hors TVA.
+          {c.invoices.length > 0 &&
+            ' Un mois déjà facturé prend ses vraies factures : leur montant, et la date de leur arrivée sur le compte ou leur échéance.'}
         </Note>
         {c.previousSelfEmployed && (
           <Note>

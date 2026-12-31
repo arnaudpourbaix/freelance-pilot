@@ -12,6 +12,9 @@ export type NotificationType =
   | 'CAF_CEILING_NEAR'
   | 'CAF_CEILING_EXCEEDED'
   | 'OPTIMIZATION_OUTDATED'
+  | 'INVOICE_OVERDUE'
+  | 'INVOICE_MISSING'
+  | 'INVOICE_GAP'
 
 export type AppNotification = {
   id: number

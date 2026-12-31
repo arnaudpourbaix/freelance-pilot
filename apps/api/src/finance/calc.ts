@@ -303,8 +303,17 @@ export function cashMonth(year: number, month: number, paymentDays: number) {
 export function cashFlow(o: {
   year: number;
   openingCash: number;
-  /** Chiffre d'affaires HT par mois de travail, avec le délai de paiement du client. */
-  invoices: { year: number; month: number; amount: number; paymentDays: number }[];
+  /**
+   * Chiffre d'affaires HT par mois de travail, avec le délai de paiement du client ; cash : mois
+   * d'encaissement connu (facture réelle), à la place de l'estimation.
+   */
+  invoices: {
+    year: number;
+    month: number;
+    amount: number;
+    paymentDays: number;
+    cash?: { year: number; month: number };
+  }[];
   /** Charges de l'année : montants facturés, sortis en entier (même une dépense partagée). */
   charges: { amount: number; month?: number | null; months?: number[] | null }[];
   pay: number;
@@ -420,7 +429,7 @@ export function cashFlow(o: {
   let receivables = 0;
   for (const inv of o.invoices) {
     // Pas de date exacte : 30 jours après le 1er tombe le 31 ou le 1er selon la longueur du mois.
-    const cash = cashMonth(inv.year, inv.month, inv.paymentDays);
+    const cash = inv.cash ?? cashMonth(inv.year, inv.month, inv.paymentDays);
     const y = cash.year;
     // Payé avant l'ouverture du compte : encaissé à son ouverture.
     if (y === o.year) {

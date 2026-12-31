@@ -16,6 +16,7 @@ import {
 } from '../common/follow-up.js';
 import { openStageFilter, stageRef } from '../common/stages.js';
 import { FinanceService } from '../finance/finance.service.js';
+import { InvoicesService } from '../finance/invoices.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** Horizon des actions « à venir ». */
@@ -37,6 +38,8 @@ const EVOLVING: NotificationType[] = [
   NotificationType.CAF_CEILING_NEAR,
   NotificationType.CAF_CEILING_EXCEEDED,
   NotificationType.OPTIMIZATION_OUTDATED,
+  NotificationType.INVOICE_OVERDUE,
+  NotificationType.INVOICE_MISSING,
 ];
 
 const companyRef = { select: { id: true, name: true } } as const;
@@ -48,6 +51,7 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly finance: FinanceService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   /**
@@ -177,7 +181,7 @@ export class NotificationsService {
       });
     }
 
-    // Finances : valeurs annuelles à saisir, plafond CAF, optimisation à revoir.
+    // Finances : valeurs annuelles à saisir, plafond CAF, optimisation à revoir, factures.
     const users =
       userId === undefined
         ? (
@@ -188,7 +192,8 @@ export class NotificationsService {
           ).map((u) => u.id)
         : [userId];
     for (const id of users) {
-      for (const a of await this.finance.alerts(id, now)) {
+      const found = [...(await this.finance.alerts(id, now)), ...(await this.invoices.alerts(id, now))];
+      for (const a of found) {
         alerts.push({ ...a, userId: id, opportunityId: null, actionId: null });
       }
     }
@@ -256,14 +261,17 @@ export class NotificationsService {
     // Non lues d'abord, puis par urgence : retard, aujourd'hui, à relancer, à venir.
     const rank: Record<NotificationType, number> = {
       ACTION_OVERDUE: 0,
-      CAF_CEILING_EXCEEDED: 1,
-      ACTION_DUE_TODAY: 2,
-      STALE_OPPORTUNITY: 3,
-      NO_RESPONSE: 4,
-      CAF_CEILING_NEAR: 5,
-      OPTIMIZATION_OUTDATED: 6,
-      ACTION_UPCOMING: 7,
-      FINANCE_PARAMETER_MISSING: 8,
+      INVOICE_OVERDUE: 1,
+      INVOICE_MISSING: 2,
+      CAF_CEILING_EXCEEDED: 3,
+      ACTION_DUE_TODAY: 4,
+      INVOICE_GAP: 5,
+      STALE_OPPORTUNITY: 6,
+      NO_RESPONSE: 7,
+      CAF_CEILING_NEAR: 8,
+      OPTIMIZATION_OUTDATED: 9,
+      ACTION_UPCOMING: 10,
+      FINANCE_PARAMETER_MISSING: 11,
     };
     const due = (n: (typeof items)[number]) =>
       n.action?.dueDate?.getTime() ?? 0;

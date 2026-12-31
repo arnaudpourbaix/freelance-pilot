@@ -25,6 +25,7 @@ import {
   IconCalendarEvent,
   IconCheck,
   IconClockPause,
+  IconFileInvoice,
   IconHourglassOff,
   IconMail,
   IconMailOpened,
@@ -34,6 +35,7 @@ import {
 } from '@tabler/icons-react'
 import { useNavigate } from 'react-router'
 import { formatDay, opportunityName, opportunitySubtitle } from '../format.ts'
+import type { OperationsState } from '../pages/finance/OperationsPage.tsx'
 import {
   useNotificationMutations,
   useNotifications,
@@ -51,6 +53,9 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   CAF_CEILING_NEAR: { icon: IconScale, color: 'orange', label: 'Plafond CAF' },
   CAF_CEILING_EXCEEDED: { icon: IconAlertOctagon, color: 'red', label: 'Plafond CAF dépassé' },
   OPTIMIZATION_OUTDATED: { icon: IconPigMoney, color: 'teal', label: 'Optimisation à revoir' },
+  INVOICE_OVERDUE: { icon: IconFileInvoice, color: 'red', label: 'Facture en retard' },
+  INVOICE_MISSING: { icon: IconFileInvoice, color: 'orange', label: 'Facture manquante' },
+  INVOICE_GAP: { icon: IconFileInvoice, color: 'orange', label: 'Facture à vérifier' },
 }
 
 /** Page ouverte par une notification : la piste, ou les finances. */
@@ -139,7 +144,9 @@ export function NotificationBell() {
   const open = (n: AppNotification) => {
     if (!n.read) markRead.mutate({ id: n.id, read: true })
     close()
-    void navigate(target(n))
+    if (n.type.startsWith('INVOICE_'))
+      void navigate('/finances/operations', { state: { account: 'PRO', view: 'invoices' } satisfies OperationsState })
+    else void navigate(target(n))
   }
 
   return (

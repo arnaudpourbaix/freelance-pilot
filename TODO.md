@@ -5,6 +5,25 @@
 - Utiliser les finances un mois avec de vrais relevés : import, classement des commerçants, connexion de la
   personne invitée via le partage. Revoir cette liste ensuite, selon ce qui manque à l'usage.
 
+## Connecteur Hiway
+
+Facultatif : l'appli doit toujours fonctionner sans. Lecture seule : ni création de facture, ni
+relance, ni virement depuis l'appli.
+
+1. ~~**Factures** : les comparer au calendrier, encaissements réels dans la Trésorerie, alertes de
+   retard.~~ Fait, voir [Factures](docs/finances.md#factures).
+2. **Notes de frais et indemnités kilométriques** (si utilisées) : ce que la société doit au gérant,
+   en sortie à venir du compte pro et en rentrée du foyer ; reconnaître le remboursement pour ne pas
+   le compter en rémunération. Prérequis : avoir de vraies notes de frais chez Hiway.
+
+À demander à Claude, sans développement :
+
+- Contrôle de fin d'année : CA, rémunération versée, IS et URSSAF de Hiway face à ceux de l'appli.
+- Ménage chez Hiway : opérations à classer, justificatifs manquants.
+
+Écarté : TVA et comptabilité (gérées par Hiway), rémunération conseillée par Hiway (l'Optimisation
+tient compte du foyer), solde bancaire, devis et clients.
+
 ## Opérations du compte : petits ajouts
 
 - Ajouter « Repas au travail » aux catégories par défaut.

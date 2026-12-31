@@ -1,6 +1,7 @@
 /** Opérations bancaires lues chez Hiway, traduites pour le compte pro. Fonctions pures. */
 import { maskMemo } from '../../finance/bank.js';
 import type { ExternalOperation } from '../../finance/external.js';
+import type { ExternalInvoice } from '../../finance/invoices.js';
 import { PRO_TARGETS, SWAN_TYPES, swanMerchant } from '../../finance/pro.js';
 
 export type HiwayTransaction = {
@@ -71,5 +72,44 @@ export function toOperation(t: HiwayTransaction): ExternalOperation | null {
     merchant: swanMerchant(name),
     void: isVoid,
     ...kind(t),
+  };
+}
+
+export type HiwayInvoice = {
+  id: string;
+  number: string;
+  /** INVOICE, ou un avoir. */
+  type: string;
+  status: string;
+  clientName: string;
+  date: string;
+  dueDate: string;
+  totalAmount: string | number;
+  vatAmount: string | number;
+  paidAmount: string | number;
+  currency: string;
+};
+
+/** Facture émise ; null pour un brouillon, une facture annulée ou en erreur. */
+export function toInvoice(i: HiwayInvoice): ExternalInvoice | null {
+  if (['DRAFT', 'CANCELLED', 'ERROR'].includes(i.status)) return null;
+  const amounts = [i.totalAmount, i.vatAmount, i.paidAmount].map((a) => Math.abs(a === '' || a === null ? NaN : Number(a)));
+  const dates = [i.date, i.dueDate].map((d) => new Date(d));
+  if (!i.id || !i.number || amounts.some((a) => !Number.isFinite(a)) || dates.some((d) => Number.isNaN(d.getTime())))
+    throw new Error('Facture Hiway illisible');
+  if (i.currency !== 'EUR') throw new Error(`Devise non gérée : ${i.currency}`);
+  // Un avoir réduit ce qui est facturé.
+  const sign = i.type.includes('CREDIT') ? -1 : 1;
+  const [total, vat, paid] = amounts.map((a) => (a === 0 ? 0 : sign * a));
+  return {
+    externalId: i.id,
+    number: i.number,
+    clientName: i.clientName ?? '',
+    status: i.status,
+    issuedOn: parisDay.format(dates[0]),
+    dueOn: parisDay.format(dates[1]),
+    total,
+    vat,
+    paid,
   };
 }

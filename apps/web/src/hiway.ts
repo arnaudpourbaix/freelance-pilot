@@ -19,6 +19,8 @@ export type HiwaySync = {
   /** Passées en « Refusé ». */
   rejected: number
   toClassify: number
+  /** Factures lues ; null : Hiway ne les a pas données. */
+  invoices: number | null
   /** Importées d'un relevé, inconnues de Hiway sur la même période. */
   unknown: BankTransaction[]
 }
@@ -40,6 +42,7 @@ export function useHiwayMutations() {
       onSettled: () => {
         void qc.invalidateQueries({ queryKey: KEY })
         void qc.invalidateQueries({ queryKey: ['finance'] })
+        void qc.invalidateQueries({ queryKey: ['notifications'] })
       },
     }),
     disconnect: useMutation({

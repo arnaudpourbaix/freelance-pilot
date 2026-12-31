@@ -34,6 +34,7 @@ import {
   useBankYear,
   useCategoryRules,
   useDefaultRules,
+  useInvoices,
   useToClassify,
   type Account,
   type BankTransaction,
@@ -58,6 +59,7 @@ import {
   type RowState,
 } from './pro.ts'
 import { HiwaySync } from './HiwaySync.tsx'
+import { Invoices } from './Invoices.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
@@ -820,7 +822,7 @@ function useAccount(initial?: Account): [Account, (a: Account) => void] {
 }
 
 /** Ouverture de la page sur le rapprochement d'un mois (alerte de la barre du haut). */
-export type OperationsState = { account: 'PRO'; month: number }
+export type OperationsState = { account: 'PRO'; month?: number; view?: 'invoices' }
 
 export function OperationsPage() {
   const location = useLocation()
@@ -833,7 +835,10 @@ function Operations({ open }: { open: OperationsState | null }) {
   const [year] = useYear()
   const [account, setAccount] = useAccount(open?.account)
   const pro = account === 'PRO'
-  const [view, setView] = useState(pro ? 'check' : 'month')
+  const [view, setView] = useState<string>(open?.view ?? (pro ? 'check' : 'month'))
+  // Factures : seulement si un connecteur en a donné.
+  const invoices = useInvoices(year, pro)
+  const withInvoices = pro && (invoices.data?.tracked ?? false)
   const personal = useCategories(year)
   const targets = useProTargets(year)
   const categories = pro ? targets : personal
@@ -869,6 +874,7 @@ function Operations({ open }: { open: OperationsState | null }) {
         data={[
           ...(pro ? [{ value: 'check', label: 'Rapprochement' }] : []),
           { value: 'month', label: 'Mois' },
+          ...(withInvoices || (pro && view === 'invoices') ? [{ value: 'invoices', label: 'Factures' }] : []),
           { value: 'to-classify', label: count ? `${pending} (${count})` : pending },
           { value: 'rules', label: 'Règles' },
         ]}
@@ -876,6 +882,8 @@ function Operations({ open }: { open: OperationsState | null }) {
       />
       {view === 'check' && pro ? (
         <Reconciliation key={year} year={year} categories={categories} initialMonth={open?.month} />
+      ) : view === 'invoices' && pro ? (
+        <Invoices year={year} />
       ) : view === 'month' ? (
         <MonthOperations key={`${account}-${year}`} year={year} categories={categories} account={account} />
       ) : view === 'to-classify' ? (

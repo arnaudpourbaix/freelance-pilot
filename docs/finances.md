@@ -757,6 +757,28 @@ passe par l'import CSV, qui reste disponible à côté. Le code est à part
 - **Technique** : Hiway n'a pas d'API publique classique ; l'appli utilise son serveur MCP
   (`https://mcp.hiway.fr/users`, OAuth), que Hiway peut modifier. En cas d'échec : l'import CSV.
 
+### Factures
+
+Vue **Factures** du compte pro, visible seulement si un connecteur (Hiway) a donné des factures.
+Sans elles, la Trésorerie garde ses estimations. Les factures sont relues à chaque synchronisation.
+
+- **Mois travaillé** : le connecteur ne le donne pas. Il est déduit de la date de la facture : le mois
+  précédent, ou le même mois à partir du 25. Il se corrige sur la ligne, et la correction est gardée.
+- **États** : **Encaissé**, **En attente**, **À facturer** (jusqu'au 10 du mois suivant), **Écart**
+  (HT facturé différent d'un euro ou plus des jours du calendrier × TJM), **Pas de facture** (après
+  le 10), **En retard** (échéance passée). Rien n'est réclamé avant la première facture connue.
+- **Envoi** : pas suivi. Selon le client, la facture part par mail ou se dépose sur son portail : le
+  « non envoyée » de Hiway dit seulement que Hiway ne l'a pas envoyée lui-même.
+- **Encaissement** : première rentrée « Encaissements clients » du compte pro au même montant TTC
+  depuis la facture (120 jours au plus après l'échéance). Une facture ainsi retrouvée est payée, même
+  si le service ne le sait pas encore.
+- **Trésorerie** : les factures d'un mois remplacent son estimation, montant et date : arrivée réelle
+  sur le compte, sinon échéance ; une facture en retard est attendue dans le mois en cours. Un mois à
+  plusieurs missions pas entièrement facturé garde l'estimation du reste. Le chiffre d'affaires, lui,
+  vient toujours du calendrier.
+- **Notifications** : facture en retard, mois sans facture, écart avec le calendrier. Elles valent à la
+  date de la dernière synchronisation, indiquée dans le message.
+
 ## Paramètres annuels
 
 La page est découpée en onglets, gardés dans l'adresse (`?onglet=…`) pour que les liens des

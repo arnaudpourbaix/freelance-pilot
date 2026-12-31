@@ -5,12 +5,14 @@ import { BudgetController } from './budget.controller.js';
 import { BudgetService } from './budget.service.js';
 import { GoalsController } from './goals.controller.js';
 import { SavingsController } from './savings.controller.js';
+import { InvoicesController } from './invoices.controller.js';
+import { InvoicesService } from './invoices.service.js';
 import { FinanceController } from './finance.controller.js';
 import { FinanceService } from './finance.service.js';
 
 @Module({
-  controllers: [FinanceController, BudgetController, BankController, GoalsController, SavingsController],
-  providers: [FinanceService, BudgetService, BankService],
-  exports: [FinanceService, BankService],
+  controllers: [FinanceController, BudgetController, BankController, GoalsController, SavingsController, InvoicesController],
+  providers: [FinanceService, BudgetService, BankService, InvoicesService],
+  exports: [FinanceService, BankService, InvoicesService],
 })
 export class FinanceModule {}

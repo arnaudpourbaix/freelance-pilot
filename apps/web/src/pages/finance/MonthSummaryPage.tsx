@@ -120,6 +120,7 @@ function WorkCard({ s, c, month }: { s: FinanceSummary; c: Cash | null; month: n
       )
     : []
   const later = r.revenue - cashed.reduce((t, f) => t + f.amount, 0)
+  const issued = (c?.invoices ?? []).filter((i) => i.year === s.year && i.month === month)
   const next = month === 12 ? `janvier ${s.year + 1}` : lower(month + 1)
   return (
     <Card withBorder>
@@ -140,7 +141,11 @@ function WorkCard({ s, c, month }: { s: FinanceSummary; c: Cash | null; month: n
               value=""
               hint={
                 <>
-                  Facturé le 1er {next}
+                  {issued.length
+                    ? issued
+                        .map((i) => `Facture ${i.number} du ${i.issuedOn.split('-').reverse().join('/')}`)
+                        .join(', ')
+                    : `Facturé le 1er ${next}`}
                   {cashed.map((f) => `, ${euros(f.amount)} encaissés en ${lower(f.in)}`).join('')}
                   {later > 0.5 && `, ${euros(later)} encaissés en ${s.year + 1}`}.
                 </>

@@ -5,9 +5,12 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { HiwayClient, HiwayDenied } from '../src/connectors/hiway/hiway.client.js';
-import type { HiwayTransaction } from '../src/connectors/hiway/hiway.js';
+import type { HiwayInvoice, HiwayTransaction } from '../src/connectors/hiway/hiway.js';
+import { FinanceService } from '../src/finance/finance.service.js';
+import { InvoicesService } from '../src/finance/invoices.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createUser, client, type Http } from './auth.js';
+import { companyIdOf } from './company-id.js';
 
 type Tx = { id: number; date: string; amount: number; memo: string; merchant: string; category: string | null; classifiedBy: string | null };
 
@@ -35,6 +38,7 @@ const tx = (day: string, label: string, amount: number, extra: Partial<HiwayTran
 /** Hiway simulé : aucune requête ne sort des tests. */
 const fake = {
   transactions: [] as HiwayTransaction[],
+  invoices: [] as HiwayInvoice[] | Error,
   denied: false,
   revoked: [] as string[],
 };
@@ -46,7 +50,7 @@ const fakeClient = {
     url.searchParams.get('state') === 'etat' ? Promise.resolve('jeton-secret') : Promise.reject(new Error('state')),
   revoke: (_: string, token: string) => Promise.resolve(void fake.revoked.push(token)),
   refresh: () => (fake.denied ? Promise.reject(new HiwayDenied('expiré')) : Promise.resolve({ accessToken: 'acces' })),
-  transactions: () => Promise.resolve(fake.transactions),
+  read: () => Promise.resolve({ transactions: fake.transactions, invoices: fake.invoices }),
 };
 
 async function createApp(key: string) {
@@ -165,6 +169,76 @@ describe('Connecteur Hiway (e2e)', () => {
     const txs = await year();
     expect(txs.find((t) => t.merchant === 'JEAN DUPONT')).toMatchObject({ category: 'Refusé', classifiedBy: 'MANUAL' });
     expect(txs.find((t) => t.id === row.id)!.category).toBe('Formation');
+  });
+
+  describe('factures', () => {
+    const NOW = new Date('2026-12-31T12:00:00');
+    const inv = (number: string, date: string, dueDate: string, ht: number, paid: boolean): HiwayInvoice => ({
+      id: `inv-${number}`, number, type: 'INVOICE', status: paid ? 'PAID' : 'SENT', clientName: 'Client',
+      date: `${date}T07:00:00.000Z`, dueDate: `${dueDate}T16:00:00.000Z`,
+      totalAmount: String(ht * 1.2), vatAmount: String(ht * 0.2), paidAmount: paid ? String(ht * 1.2) : '0', currency: 'EUR',
+    });
+    const months = async () => (await app.get(InvoicesService).year(userId, 2026, NOW)).months;
+    const receipts = async () => {
+      const c = await app.get(FinanceService).cashflow(userId, 2026, NOW);
+      if (!c.available) throw new Error(c.reason);
+      return c.months.map((m) => m.receipts);
+    };
+
+    it('n’en propose aucune sans facture connue', async () => {
+      expect((await http().get('/finance/invoices?year=2026').expect(200)).body).toMatchObject({ tracked: false, months: [] });
+    });
+
+    it('les compare au calendrier et les suit dans la trésorerie', async () => {
+      const companyId = await companyIdOf(http, 'Client');
+      await http().get('/finance/parameters').expect(200);
+      // Septembre 22 jours, octobre 22, novembre 20, à 500 €.
+      await http().post('/finance/missions')
+        .send({ companyId, tjm: 500, startDate: '2026-09-01', endDate: '2026-11-30' }).expect(201);
+      const work = await app.get(FinanceService).summary(userId, 2026, NOW);
+      const ca = (m: number) => work.revenue.months[m - 1].revenue;
+      const estimated = await receipts();
+      expect(estimated.slice(10)).toEqual([ca(9), ca(10)]);
+
+      fake.invoices = [
+        // Travail de septembre : payée en décembre d'après le compte (13 200 € le 2), échue en novembre.
+        inv('F1', '2026-10-07', '2026-11-06', 11_000, true),
+        inv('F2', '2026-11-06', '2026-12-06', ca(10) - 500, false),
+      ];
+      expect((await sync().expect(200)).body).toMatchObject({ invoices: 2 });
+      expect(await months()).toMatchObject([
+        { month: 9, expected: 11_000, invoiced: 11_000, state: 'PAID', invoices: [{ settledOn: '2026-12-02' }] },
+        { month: 10, state: 'OVERDUE', invoiced: ca(10) - 500 },
+        { month: 11, state: 'MISSING', invoices: [] },
+      ]);
+      // Le réel remplace l'estimation : rien en novembre, les deux en décembre (F2 en retard).
+      expect((await receipts()).slice(10)).toEqual([0, 11_000 + ca(10) - 500]);
+
+      const alerts = await app.get(InvoicesService).alerts(userId, NOW);
+      expect(alerts.map((a) => a.type)).toEqual(['INVOICE_OVERDUE', 'INVOICE_GAP', 'INVOICE_MISSING']);
+      expect(alerts[0].message).toMatch(/F2 en retard/);
+    });
+
+    it('garde le mois corrigé à la main, et retire une facture annulée', async () => {
+      const f2 = (await months())[1].invoices[0];
+      await http().patch(`/finance/invoices/${f2.id}`).send({ year: 2026, month: 11 }).expect(204);
+      await http().patch(`/finance/invoices/${f2.id}`).send({ year: 2026, month: 13 }).expect(400);
+      await sync().expect(200);
+      expect((await months()).map((m) => [m.month, m.invoices.map((i) => i.number)])).toEqual([[9, ['F1']], [10, []], [11, ['F2']]]);
+      fake.invoices = [(fake.invoices as HiwayInvoice[])[0], { ...(fake.invoices as HiwayInvoice[])[1], status: 'CANCELLED' }];
+      expect((await sync().expect(200)).body).toMatchObject({ invoices: 1 });
+      expect((await months())[2]).toMatchObject({ month: 11, state: 'MISSING' });
+    });
+
+    it('garde opérations et factures si Hiway ne donne plus les factures', async () => {
+      fake.invoices = new Error('format');
+      expect((await sync().expect(200)).body).toMatchObject({ invoices: null, added: 0 });
+      expect((await months())[0].invoices).toHaveLength(1);
+      fake.invoices = [];
+      const other = await createUser(app, 'hiway-factures');
+      const id = (await months())[0].invoices[0].id;
+      await client(app, other.cookie).patch(`/finance/invoices/${id}`).send({ year: 2026, month: 1 }).expect(404);
+    });
   });
 
   it('reste privé : ni une autre personne, ni un partage n’y ont accès', async () => {

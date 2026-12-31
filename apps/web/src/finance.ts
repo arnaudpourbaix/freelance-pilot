@@ -457,6 +457,8 @@ export type CashFlow =
        */
       contributions: { due: number; previous: number; debits: boolean; paid: number; gap: number }
       charges: Charge[]
+      /** Factures émises connues (connecteur), par mois travaillé ; vide : tout est estimé. */
+      invoices: { year: number; month: number; number: string; issuedOn: Day }[]
     }
 
 /** Trésorerie de l'EURL mois par mois, avec la réserve et le minimum saisis pour l'entreprise. */
@@ -1034,6 +1036,49 @@ export function useSetExceptional() {
       void qc.invalidateQueries({ queryKey: BANK })
       void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
     },
+  })
+}
+
+export type InvoiceState = 'LATER' | 'MISSING' | 'OVERDUE' | 'GAP' | 'WAITING' | 'PAID'
+export type InvoiceView = {
+  id: number
+  number: string
+  clientName: string
+  /** Statut donné par le service. */
+  status: string
+  issuedOn: Day
+  dueOn: Day
+  /** TTC. */
+  total: number
+  net: number
+  work: { year: number; month: number }
+  isPaid: boolean
+  overdue: boolean
+  /** Arrivée sur le compte pro ; null : pas trouvée dans ses opérations. */
+  settledOn: Day | null
+}
+/** Mois travaillés face à leurs factures ; tracked : des factures sont connues (connecteur). */
+export type InvoiceYear = {
+  year: number
+  tracked: boolean
+  seenAt: string | null
+  months: { month: number; expected: number; invoiced: number; state: InvoiceState; invoices: InvoiceView[] }[]
+}
+
+export const useInvoices = (year: number, enabled: boolean) =>
+  useQuery({
+    queryKey: [...KEY, 'invoices', year],
+    queryFn: () => api.get<InvoiceYear>(`/finance/invoices?year=${year}`),
+    enabled,
+  })
+
+/** Corrige le mois travaillé d'une facture : la trésorerie suit. */
+export function useSetWorkMonth() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; year: number; month: number }) =>
+      api.patch(`/finance/invoices/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   })
 }
 

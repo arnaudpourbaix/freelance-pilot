@@ -70,6 +70,11 @@ export function HiwaySync({ onSynced }: { onSynced: (toClassify: number) => void
           message: [
             r.linked ? `${plural(r.linked, 'déjà importée(s), reconnue(s)')}.` : '',
             r.rejected ? `${plural(r.rejected, 'passée(s) en « Refusé »')}.` : '',
+            r.invoices === null
+              ? 'Les factures n’ont pas pu être lues.'
+              : r.invoices
+                ? `${plural(r.invoices, 'facture(s) à jour')}.`
+                : '',
             r.toClassify ? `${r.toClassify} sans correspondance.` : 'Tout correspond à un poste prévu.',
           ]
             .filter(Boolean)
