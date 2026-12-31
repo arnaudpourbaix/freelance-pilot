@@ -616,7 +616,8 @@ relevé, qui donnent le réel du budget.
   créancier pour un prélèvement (`PRLV …`), bénéficiaire ou émetteur pour un virement
   (`VIR → …`, `VIR ← …`), `ECHEANCE PRET`, `CHEQUE`, `BANQUE` (frais, cotisations). Ailleurs, le
   libellé court.
-- **Classement** : dans l'ordre, la règle du commerce, sinon un classement automatique (grandes
+- **Classement** : dans l'ordre, la première règle selon le montant ou le jour qui est remplie,
+  sinon la règle du commerce, sinon un classement automatique (grandes
   enseignes en Courses, carburant en Transport, remboursements CPAM et mutuelles en Santé, impôt
   à la source et rentrées en Hors budget, prêt en Logement…), sinon **À classer**. Une opération
   classée automatiquement est marquée « auto » dans la liste (infobulle) ; ce classement n'est
@@ -628,6 +629,14 @@ relevé, qui donnent le réel du budget.
   opération se remet à classer.
 - **Règles** : changer la catégorie d'une règle reclasse ses opérations (sauf celles classées à la
   main) ; la supprimer leur rend le classement automatique, ou les remet à classer.
+- **Règles selon le montant ou le jour** (compte du foyer, onglet **Règles**) : un début de mot du
+  commerce, un montant (« à partir de » compris, « moins de » non compris) et/ou des jours (en
+  semaine, du lundi au vendredi, jours fériés compris, ou le week-end). Exemple : boulangerie,
+  moins de 3 € → Courses ; en semaine → Repas au travail. Elles passent devant les règles des
+  commerces et ne valent que pour les dépenses, pas les remboursements. La première remplie
+  l'emporte : la flèche en fait passer une avant la précédente. Ajouter, modifier, déplacer ou
+  supprimer une règle reclasse les seules opérations dont le résultat change, sauf celles classées
+  à la main.
 - **Hors budget** : ce qui n'est pas une dépense (salaires, allocations, impôt à la source,
   épargne, virements entre comptes) ; ne compte pas dans le budget.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
@@ -647,7 +656,8 @@ relevé, qui donnent le réel du budget.
 
 Trois vues : **Mois** (dépenses du budget, hors budget, opérations filtrables par catégorie et
 recherche), **À classer** (celles de l'année choisie, regroupées par commerce, les plus fréquents
-d'abord ; un lien mène aux autres années où il en reste), **Règles**.
+d'abord ; un lien mène aux autres années où il en reste, sans les
+années passées pour le compte du foyer), **Règles**.
 
 Sur chaque commerce à classer, **Rechercher** cherche son nom sur le web pour l'identifier
 (pas pour les virements, retraits, chèques et frais bancaires), et **Je ne sais pas** classe ses

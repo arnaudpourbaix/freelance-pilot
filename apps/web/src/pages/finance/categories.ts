@@ -5,6 +5,7 @@ export const CATEGORIES = [
   'Logement',
   'Énergie et eau',
   'Courses',
+  'Repas au travail',
   'Transport',
   'Enfants',
   'Santé',

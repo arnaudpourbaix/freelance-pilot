@@ -15,7 +15,7 @@ type Tx = {
   memo: string;
   merchant: string;
   category: string | null;
-  classifiedBy: 'RULE' | 'DEFAULT' | 'MANUAL' | null;
+  classifiedBy: 'RULE' | 'CONDITION' | 'DEFAULT' | 'MANUAL' | null;
   cash: boolean;
 };
 type Month = { transactions: Tx[]; toClassify: number; firstDay: string | null; lastDay: string | null };
@@ -284,6 +284,64 @@ describe('Opérations du compte (e2e)', () => {
     await remove('Vacances').expect(404);
     expect((await list()).categories.map((c) => c.name)).not.toContain('Vacances');
     expect((await other().get('/finance/bank/categories').expect(200)).body.categories).toEqual([]);
+  });
+
+  it('classe selon le montant et le jour, devant la règle du commerce', async () => {
+    const user = await signIn(app, 'bank-conditions');
+    // 4 décembre 2026 : vendredi ; 5 : samedi.
+    const line = (id: number, day: string, amount: string) =>
+      `<STMTTRN><DTPOSTED>202612${day}\n<TRNAMT>${amount}\n<FITID>c${id}\n<NAME>CARTE X1234 ${day}/12\n<MEMO>CARTE X1234 ${day}/12 BOULANGERIE DU PONT\n</STMTTRN>`;
+    const load = (...lines: string[]) =>
+      user().post('/finance/bank/import').send({ content: `<OFX>${lines.join('')}</OFX>` }).expect(200);
+    const state = async () =>
+      Object.fromEntries((await month(2026, 12, user)).transactions.map((t) => [t.amount, [t.category, t.classifiedBy]]));
+    const post = (body: object) => user().post('/finance/bank/conditions').send(body);
+    type Cond = { id: number; category: string; count: number };
+    const list = async () => (await user().get('/finance/bank/conditions').expect(200)).body as Cond[];
+
+    await load(line(1, '04', '-1.20'), line(2, '04', '-8.50'), line(3, '05', '-9.50'));
+    await post({ text: 'boulangerie', category: 'Courses' }).expect(400);
+    await post({ text: 'boulangerie', minAmount: 5, maxAmount: 3, category: 'Courses' }).expect(400);
+
+    expect((await post({ text: 'boulangerie', days: 'WEEKDAY', category: 'Repas au travail' }).expect(201)).body).toEqual({ updated: 2 });
+    // Ajoutée après : la première remplie garde l'opération, jusqu'à ce que celle-ci passe devant.
+    expect((await post({ text: 'boulangerie', maxAmount: 3, category: 'Pain' }).expect(201)).body).toEqual({ updated: 0 });
+    const pain = (await list())[1];
+    expect((await user().post(`/finance/bank/conditions/${pain.id}/raise`).expect(200)).body).toEqual({ updated: 1 });
+    expect((await list()).map((c) => [c.category, c.count])).toEqual([
+      ['Pain', 1],
+      ['Repas au travail', 1],
+    ]);
+    expect(await state()).toEqual({
+      '-1.2': ['Pain', 'CONDITION'],
+      '-8.5': ['Repas au travail', 'CONDITION'],
+      '-9.5': ['Courses', 'DEFAULT'],
+    });
+
+    // La règle du commerce ne prend que le reste ; un nouveau relevé suit les conditions.
+    const saturday = (await month(2026, 12, user)).transactions.find((t) => t.amount === -9.5)!;
+    await user().patch(`/finance/bank/transactions/${saturday.id}`).send({ category: 'Loisirs', remember: true }).expect(200);
+    await load(line(4, '07', '-7.00'), line(5, '06', '-6.00'));
+    expect(await state()).toEqual({
+      '-1.2': ['Pain', 'CONDITION'],
+      '-8.5': ['Repas au travail', 'CONDITION'],
+      '-9.5': ['Loisirs', 'RULE'],
+      '-7': ['Repas au travail', 'CONDITION'],
+      '-6': ['Loisirs', 'RULE'],
+    });
+
+    // Les conditions suivent un renommage, et une catégorie utilisée ne se supprime pas.
+    const renamed = await user().post('/finance/bank/categories/rename').send({ from: 'Pain', to: 'Petits achats' }).expect(200);
+    expect(renamed.body).toMatchObject({ transactions: 1, rules: 1 });
+    // Un autre utilisateur ne les voit ni ne les change.
+    expect((await other().get('/finance/bank/conditions').expect(200)).body).toEqual([]);
+    await other().delete(`/finance/bank/conditions/${pain.id}`).expect(404);
+
+    // Modifiée puis supprimée : les opérations reprennent la règle suivante, sinon celle du commerce.
+    await user().put(`/finance/bank/conditions/${pain.id}`).send({ text: 'boulangerie', maxAmount: 1, category: 'Petits achats' }).expect(200);
+    expect((await state())['-1.2']).toEqual(['Repas au travail', 'CONDITION']);
+    for (const c of await list()) await user().delete(`/finance/bank/conditions/${c.id}`).expect(200);
+    expect(Object.values(await state())).toEqual(Array(5).fill(['Loisirs', 'RULE']));
   });
 
   it('isole les opérations de chaque utilisateur', async () => {

@@ -5,11 +5,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
+import { conditionFor, type Condition } from './conditions.js';
 import { matchOperations, type ExternalOperation } from './external.js';
 import { FinanceService } from './finance.service.js';
 
 /** Qui a classé une opération. */
-export const CLASSIFIED_BY = ['RULE', 'DEFAULT', 'MANUAL'] as const;
+export const CLASSIFIED_BY = ['RULE', 'CONDITION', 'DEFAULT', 'MANUAL'] as const;
 export type ClassifiedBy = (typeof CLASSIFIED_BY)[number];
 
 /** Commerce des dépenses en espèces saisies à la main. */
@@ -36,6 +37,11 @@ const EXTERNAL = 'ext-';
 /** Opérations qu'une règle peut classer : toutes sauf celles classées à la main. */
 const notManual: Prisma.BankTransactionWhereInput = {
   OR: [{ classifiedBy: null }, { classifiedBy: { not: 'MANUAL' } }],
+};
+
+/** Opérations que la règle d'un commerce peut classer : une règle avec conditions passe devant. */
+const forMerchantRule: Prisma.BankTransactionWhereInput = {
+  OR: [{ classifiedBy: null }, { classifiedBy: { notIn: ['MANUAL', 'CONDITION'] } }],
 };
 
 /** Dates d'une année civile. */
@@ -96,7 +102,7 @@ export class BankService {
     }
     if (!parsed.length) throw new BadRequestException('Aucune opération dans ce relevé');
     const unique = [...new Map(parsed.map((o) => [o.fitid, o])).values()];
-    const [rules, known, owner, renames] = await Promise.all([
+    const [rules, known, owner, renames, conditions] = await Promise.all([
       this.prisma.categoryRule.findMany({ where: { userId, account } }),
       this.prisma.bankTransaction.findMany({
         where: { userId, account, fitid: { in: unique.map((o) => o.fitid) } },
@@ -104,25 +110,28 @@ export class BankService {
       }),
       account === 'PRO' ? this.owner(userId) : null,
       this.renames(userId),
+      account === 'PERSO' ? this.conditionRules(userId) : [],
     ]);
     const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
     const seen = new Set(known.map((k) => k.fitid));
     let fresh = unique.filter((o) => !seen.has(o.fitid));
     if (account === 'PRO') fresh = await this.adoptExternal(userId, fresh);
     const data = fresh.map((o) => {
-      const rule = ruleOf.get(o.merchant);
+      const date = parseDay(o.date);
+      const condition = conditionFor(conditions, { ...o, date });
+      const rule = condition?.category ?? ruleOf.get(o.merchant);
       const byDefault = rule ? null : this.byDefault(account, o, owner, renames);
       return {
         userId,
         account,
         fitid: o.fitid,
-        date: parseDay(o.date),
+        date,
         amount: Math.round(o.amount * 100) / 100,
         label: o.label,
         memo: o.memo,
         merchant: o.merchant,
         category: rule ?? byDefault,
-        classifiedBy: rule ? 'RULE' : byDefault ? 'DEFAULT' : null,
+        classifiedBy: condition ? 'CONDITION' : rule ? 'RULE' : byDefault ? 'DEFAULT' : null,
       };
     });
     const { count } = await this.prisma.bankTransaction.createMany({ data, skipDuplicates: true });
@@ -278,13 +287,14 @@ export class BankService {
    * lignes du budget), et les renommages, que les catégories proposées appliquent aussi.
    */
   async categories(userId: number) {
-    const [txs, rules, lines, renames, created] = await Promise.all([
+    const [txs, rules, conditions, lines, renames, created] = await Promise.all([
       this.prisma.bankTransaction.groupBy({
         by: ['category'],
         where: { userId, account: 'PERSO', category: { not: null } },
         _count: { _all: true },
       }),
       this.prisma.categoryRule.groupBy({ by: ['category'], where: { userId, account: 'PERSO' }, _count: { _all: true } }),
+      this.conditionRules(userId),
       this.prisma.budgetLine.groupBy({ by: ['category'], where: { userId }, _count: { _all: true } }),
       this.renames(userId),
       this.prisma.householdCategory.findMany({ where: { userId } }),
@@ -297,6 +307,7 @@ export class BankService {
     };
     for (const t of txs) of(t.category!).transactions = t._count._all;
     for (const r of rules) of(r.category).rules = r._count._all;
+    for (const c of conditions) of(c.category).rules++;
     for (const l of lines) of(l.category).lines = l._count._all;
     // Une catégorie créée ou marquée reste listée sans usage.
     for (const c of created) of(c.category);
@@ -331,6 +342,7 @@ export class BankService {
     return Promise.all([
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category } }),
       p.categoryRule.count({ where: { userId, account: 'PERSO', category } }),
+      p.conditionRule.count({ where: { userId, category } }),
       p.budgetLine.count({ where: { userId, category } }),
     ]);
   }
@@ -370,6 +382,7 @@ export class BankService {
     const used = await Promise.all([
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: from } }),
       p.categoryRule.count({ where: { userId, account: 'PERSO', category: from } }),
+      p.conditionRule.count({ where: { userId, category: from } }),
       p.budgetLine.count({ where: { userId, category: from } }),
       // Créée dans les Paramètres, sans usage encore.
       p.householdCategory.count({ where: { userId, category: from } }),
@@ -380,6 +393,7 @@ export class BankService {
     const target = await Promise.all([
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: to } }),
       p.categoryRule.count({ where: { userId, account: 'PERSO', category: to } }),
+      p.conditionRule.count({ where: { userId, category: to } }),
       p.budgetLine.count({ where: { userId, category: to } }),
       p.householdCategory.count({ where: { userId, category: to } }),
     ]);
@@ -387,9 +401,10 @@ export class BankService {
     // « from » n'existe que par un renommage (X → from) : ces renommages mènent maintenant à
     // « to », inutile d'en garder un pour « from » (revenir à X n'en laisse aucun).
     const renamed = (await p.categoryRename.count({ where: { userId, to: from } })) > 0;
-    const [transactions, rules, lines] = await p.$transaction([
+    const [transactions, rules, conditions, lines] = await p.$transaction([
       p.bankTransaction.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
       p.categoryRule.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
+      p.conditionRule.updateMany({ where: { userId, category: from }, data: { category: to } }),
       p.budgetLine.updateMany({ where: { userId, category: from }, data: { category: to } }),
       // Les anciens noms qui menaient à « from » mènent maintenant à « to » ; revenir à un
       // ancien nom efface son renommage.
@@ -406,7 +421,7 @@ export class BankService {
         ? p.householdCategory.deleteMany({ where: { userId, category: from } })
         : p.householdCategory.updateMany({ where: { userId, category: from }, data: { category: to } }),
     ]);
-    return { transactions: transactions.count, rules: rules.count, lines: lines.count };
+    return { transactions: transactions.count, rules: rules.count + conditions.count, lines: lines.count };
   }
 
   /** Nom du gérant, pour reconnaître sa rémunération sur le compte pro. */
@@ -528,7 +543,7 @@ export class BankService {
         update: { category },
       }),
       this.prisma.bankTransaction.updateMany({
-        where: { userId, account, merchant, fitid: { not: null }, ...notManual },
+        where: { userId, account, merchant, fitid: { not: null }, ...forMerchantRule },
         data: { category, classifiedBy: 'RULE' },
       }),
     ]);
@@ -629,6 +644,129 @@ export class BankService {
       ),
     ]);
     await this.synced(userId, account, null);
+  }
+
+  /** Règles avec conditions du compte du foyer, dans l'ordre où elles s'appliquent. */
+  private conditionRules(userId: number) {
+    return this.prisma.conditionRule.findMany({ where: { userId }, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
+  }
+
+  /** Les mêmes, avec le nombre d'opérations que chacune classe. */
+  async conditions(userId: number) {
+    const [rules, ops] = await Promise.all([
+      this.conditionRules(userId),
+      this.prisma.bankTransaction.findMany({
+        where: { userId, account: 'PERSO', classifiedBy: 'CONDITION' },
+        select: { merchant: true, amount: true, date: true },
+      }),
+    ]);
+    const counts = new Map<number, number>();
+    for (const o of ops) {
+      const c = conditionFor(rules, o);
+      if (c) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+    }
+    return rules.map(({ id, text, minAmount, maxAmount, days, category }) => ({
+      id,
+      text,
+      minAmount,
+      maxAmount,
+      days,
+      category,
+      count: counts.get(id) ?? 0,
+    }));
+  }
+
+  /** Ajoute une règle avec conditions, à la suite des autres. */
+  async addCondition(userId: number, input: Condition) {
+    this.checkCondition(input);
+    const rules = await this.conditionRules(userId);
+    const position = (rules.at(-1)?.position ?? 0) + 1;
+    return this.changeConditions(userId, rules, [...rules, input], [
+      this.prisma.conditionRule.create({ data: { ...input, position, userId } }),
+    ]);
+  }
+
+  async updateCondition(userId: number, id: number, input: Condition) {
+    this.checkCondition(input);
+    const { rules, index } = await this.findCondition(userId, id);
+    return this.changeConditions(userId, rules, rules.with(index, { ...rules[index], ...input }), [
+      this.prisma.conditionRule.update({ where: { id }, data: input }),
+    ]);
+  }
+
+  async removeCondition(userId: number, id: number) {
+    const { rules, index } = await this.findCondition(userId, id);
+    return this.changeConditions(userId, rules, rules.toSpliced(index, 1), [
+      this.prisma.conditionRule.delete({ where: { id } }),
+    ]);
+  }
+
+  /** Fait passer une règle avant la précédente ; la première ne bouge pas. */
+  async raiseCondition(userId: number, id: number) {
+    const { rules, index } = await this.findCondition(userId, id);
+    if (index === 0) return { updated: 0 };
+    const after = rules.toSpliced(index - 1, 2, rules[index], rules[index - 1]);
+    return this.changeConditions(
+      userId,
+      rules,
+      after,
+      after.map((r, i) => this.prisma.conditionRule.update({ where: { id: r.id }, data: { position: i + 1 } })),
+    );
+  }
+
+  private async findCondition(userId: number, id: number) {
+    const rules = await this.conditionRules(userId);
+    const index = rules.findIndex((r) => r.id === id);
+    if (index < 0) throw new NotFoundException('Règle introuvable');
+    return { rules, index };
+  }
+
+  private checkCondition({ minAmount, maxAmount, days }: Condition) {
+    if (minAmount === null && maxAmount === null && days === null)
+      throw new BadRequestException('Ajoute une condition de montant ou de jour');
+    if (minAmount !== null && maxAmount !== null && minAmount >= maxAmount)
+      throw new BadRequestException('Le montant minimum doit être inférieur au maximum');
+  }
+
+  /**
+   * Enregistre un changement des règles avec conditions, et reclasse les seules opérations dont
+   * il change le résultat. Celles classées à la main ne changent pas ; celles qui ne remplissent
+   * plus aucune règle reprennent la règle de leur commerce, sinon le classement de départ.
+   */
+  private async changeConditions(
+    userId: number,
+    before: Condition[],
+    after: Condition[],
+    writes: Prisma.PrismaPromise<unknown>[],
+  ) {
+    const account = 'PERSO' as const;
+    const [ops, rules, renames] = await Promise.all([
+      this.prisma.bankTransaction.findMany({
+        where: { userId, account, fitid: { not: null }, amount: { lt: 0 }, ...notManual },
+      }),
+      this.prisma.categoryRule.findMany({ where: { userId, account } }),
+      this.renames(userId),
+    ]);
+    const ruleOf = new Map(rules.map((r) => [r.merchant, r.category]));
+    const groups = new Map<string, { data: { category: string | null; classifiedBy: ClassifiedBy | null }; ids: number[] }>();
+    for (const o of ops) {
+      const was = conditionFor(before, o)?.category ?? null;
+      const now = conditionFor(after, o)?.category ?? null;
+      if (was === now || (now === null && o.classifiedBy !== 'CONDITION')) continue;
+      const rule = ruleOf.get(o.merchant);
+      const category = now ?? rule ?? this.byDefault(account, o, null, renames);
+      const classifiedBy = now ? 'CONDITION' : rule ? 'RULE' : category ? 'DEFAULT' : null;
+      const key = JSON.stringify([category, classifiedBy]);
+      if (!groups.has(key)) groups.set(key, { data: { category, classifiedBy }, ids: [] });
+      groups.get(key)!.ids.push(o.id);
+    }
+    await this.prisma.$transaction([
+      ...writes,
+      ...[...groups.values()].map(({ data, ids }) =>
+        this.prisma.bankTransaction.updateMany({ where: { userId, id: { in: ids } }, data }),
+      ),
+    ]);
+    return { updated: [...groups.values()].reduce((n, g) => n + g.ids.length, 0) };
   }
 }
 

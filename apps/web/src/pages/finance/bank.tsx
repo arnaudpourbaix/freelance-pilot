@@ -36,6 +36,7 @@ const signed = (n: number) => `${n < 0 ? '−' : '+'} ${money(Math.abs(n))}`
 
 const BY: Record<ClassifiedBy, string> = {
   RULE: 'règle du commerce',
+  CONDITION: 'règle selon le montant ou le jour',
   DEFAULT: 'classement automatique',
   MANUAL: 'classée à la main',
 }

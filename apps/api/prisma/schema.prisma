@@ -77,6 +77,7 @@ model User {
   invoices          Invoice[]
   bankTransactions  BankTransaction[]
   categoryRules     CategoryRule[]
+  conditionRules    ConditionRule[]
   categoryRenames   CategoryRename[]
   householdCategories HouseholdCategory[]
   sharesGiven       Share[]
@@ -727,7 +728,7 @@ model BankTransaction {
   merchant String
   /// Catégorie du budget, « Hors budget », ou null : à classer.
   category String?
-  /// Qui l'a classée : RULE (règle mémorisée), DEFAULT (règle de départ), MANUAL (choix pour
+  /// Qui l'a classée : RULE (règle mémorisée), CONDITION (règle avec conditions), DEFAULT (règle de départ), MANUAL (choix pour
   /// cette opération seulement, jamais changé par une règle) ; null : à classer.
   classifiedBy String?
   createdAt DateTime @default(now())
@@ -753,6 +754,27 @@ model CategoryRule {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, account, merchant])
+}
+
+/// Règle de classement du compte du foyer selon le montant ou le jour de la dépense. Passe devant
+/// la règle du commerce ; la première remplie, par position, l'emporte.
+model ConditionRule {
+  id        Int     @id @default(autoincrement())
+  /// Début d'un mot du commerce.
+  text      String
+  /// À partir de ce montant (compris).
+  minAmount Float?
+  /// Moins que ce montant (non compris).
+  maxAmount Float?
+  /// WEEKDAY : du lundi au vendredi ; WEEKEND ; null : tous les jours.
+  days      String?
+  category  String
+  position  Int
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
 }
 
 /// Catégorie du foyer renommée (Paramètres) : le classement de départ des opérations et les

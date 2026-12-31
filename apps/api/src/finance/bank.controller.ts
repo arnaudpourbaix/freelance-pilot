@@ -29,6 +29,7 @@ import {
 import { UserId } from '../auth/auth.decorators.js';
 import { Shared } from '../auth/sharing.js';
 import { ACCOUNTS, BankService, type Account } from './bank.service.js';
+import { RULE_DAYS, type RuleDays } from './conditions.js';
 
 /** Texte nettoyé (espaces en trop retirés). */
 const Trim = () =>
@@ -119,6 +120,46 @@ class RuleBody {
   @MaxLength(80, CATEGORY)
   category!: string;
 }
+
+const RULE_AMOUNT = { message: 'Le montant est un nombre d’euros, au centime' };
+
+class ConditionBody {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Indique le commerce' })
+  @MaxLength(60, { message: 'Commerce trop long (60 caractères au plus)' })
+  text!: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, RULE_AMOUNT)
+  @Min(0.01, { message: 'Le montant est positif' })
+  @Max(1_000_000)
+  minAmount?: number | null;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, RULE_AMOUNT)
+  @Min(0.01, { message: 'Le montant est positif' })
+  @Max(1_000_000)
+  maxAmount?: number | null;
+
+  @IsOptional()
+  @IsIn(RULE_DAYS, { message: 'Jours inconnus' })
+  days?: RuleDays | null;
+
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Choisis une catégorie' })
+  @MaxLength(80, CATEGORY)
+  category!: string;
+}
+
+const condition = (b: ConditionBody) => ({
+  text: b.text,
+  minAmount: b.minAmount ?? null,
+  maxAmount: b.maxAmount ?? null,
+  days: b.days ?? null,
+  category: b.category,
+});
 
 class CashBody {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date invalide' })
@@ -292,5 +333,33 @@ export class BankController {
   @HttpCode(204)
   removeRule(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
     return this.bank.removeRule(userId, id);
+  }
+
+  /** Règles du compte du foyer selon le montant ou le jour, dans l'ordre où elles s'appliquent. */
+  @Get('conditions')
+  conditions(@UserId() userId: number) {
+    return this.bank.conditions(userId);
+  }
+
+  @Post('conditions')
+  addCondition(@UserId() userId: number, @Body() body: ConditionBody) {
+    return this.bank.addCondition(userId, condition(body));
+  }
+
+  @Put('conditions/:id')
+  updateCondition(@UserId() userId: number, @Param('id', ParseIntPipe) id: number, @Body() body: ConditionBody) {
+    return this.bank.updateCondition(userId, id, condition(body));
+  }
+
+  /** Fait passer une règle avant la précédente. */
+  @Post('conditions/:id/raise')
+  @HttpCode(200)
+  raiseCondition(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.bank.raiseCondition(userId, id);
+  }
+
+  @Delete('conditions/:id')
+  removeCondition(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.bank.removeCondition(userId, id);
   }
 }

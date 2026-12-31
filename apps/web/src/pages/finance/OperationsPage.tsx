@@ -57,6 +57,7 @@ import {
   type ChargeSource,
   type RowState,
 } from './pro.ts'
+import { ConditionRules } from './ConditionRules.tsx'
 import { HiwaySync } from './HiwaySync.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
@@ -408,8 +409,11 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
       </Center>
     )
   if (isError) return <Alert color="red">{error.message}</Alert>
-  const { groups, otherYears } = data
-  // Reste à classer d'autres années : un lien pour y passer.
+  const { groups } = data
+  // Reste à classer d'autres années : un lien pour y passer. Compte du foyer : les années passées
+  // ne sont plus signalées, leur budget est terminé.
+  const thisYear = Number(today().slice(0, 4))
+  const otherYears = data.otherYears.filter((o) => pro || o.year >= thisYear)
   const others = otherYears.length > 0 && (
     <Alert color="orange" p="xs">
       <Text size="sm">
@@ -471,6 +475,7 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
 function Rules({ categories, account }: { categories: string[]; account: Account }) {
   return (
     <Stack gap="lg">
+      {account === 'PERSO' && <ConditionRules categories={categories} />}
       <SavedRules categories={categories} account={account} />
       {account === 'PERSO' && <DefaultRules />}
     </Stack>

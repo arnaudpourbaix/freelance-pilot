@@ -896,7 +896,7 @@ export function useBudgetMutations(year: number) {
 
 // ---------------------------------------------------------------- Opérations du compte
 
-export type ClassifiedBy = 'RULE' | 'DEFAULT' | 'MANUAL'
+export type ClassifiedBy = 'RULE' | 'CONDITION' | 'DEFAULT' | 'MANUAL'
 export type BankTransaction = {
   id: number
   date: Day
@@ -923,6 +923,16 @@ export type MerchantGroup = { merchant: string; count: number; total: number; tr
 /** À classer de l'année, et combien il en reste les autres années. */
 export type ToClassify = { groups: MerchantGroup[]; otherYears: { year: number; count: number }[] }
 export type CategoryRule = { id: number; merchant: string; category: string; count: number }
+export type RuleDays = 'WEEKDAY' | 'WEEKEND'
+/** Règle selon le montant (minimum compris, maximum non compris) ou le jour ; null : sans condition. */
+export type ConditionRuleInput = {
+  text: string
+  minAmount: number | null
+  maxAmount: number | null
+  days: RuleDays | null
+  category: string
+}
+export type ConditionRule = ConditionRuleInput & { id: number; count: number }
 export type ImportResult = { added: number; known: number; toClassify: number; from: Day | null; to: Day | null }
 export type CashInput = { date: Day; amount: number; label: string; category: string }
 
@@ -965,6 +975,13 @@ export const useDefaultRules = () =>
   useQuery({
     queryKey: [...BANK, 'default-rules'],
     queryFn: () => api.get<DefaultRule[]>('/finance/bank/default-rules'),
+  })
+
+/** Règles du compte du foyer selon le montant ou le jour, dans l'ordre où elles s'appliquent. */
+export const useConditionRules = () =>
+  useQuery({
+    queryKey: [...BANK, 'conditions'],
+    queryFn: () => api.get<ConditionRule[]>('/finance/bank/conditions'),
   })
 
 export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
@@ -1121,6 +1138,21 @@ export function useBankMutations(account: Account = 'PERSO') {
     }),
     removeRule: useMutation({
       mutationFn: (id: number) => api.delete(`/finance/bank/rules/${id}`),
+      onSuccess,
+    }),
+    saveCondition: useMutation({
+      mutationFn: ({ id, ...body }: ConditionRuleInput & { id?: number }) =>
+        id === undefined
+          ? api.post<{ updated: number }>('/finance/bank/conditions', body)
+          : api.put<{ updated: number }>(`/finance/bank/conditions/${id}`, body),
+      onSuccess,
+    }),
+    raiseCondition: useMutation({
+      mutationFn: (id: number) => api.post<{ updated: number }>(`/finance/bank/conditions/${id}/raise`, {}),
+      onSuccess,
+    }),
+    removeCondition: useMutation({
+      mutationFn: (id: number) => api.delete<{ updated: number }>(`/finance/bank/conditions/${id}`),
       onSuccess,
     }),
   }

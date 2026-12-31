@@ -24,11 +24,7 @@ tient compte du foyer), solde bancaire, devis et clients, notes de frais et inde
 
 ## Opérations du compte : petits ajouts
 
-- Ajouter « Repas au travail » aux catégories par défaut.
 - Éventuellement : séparer « Téléphone et internet » des Abonnements ; ajouter « Noël ».
-- Bandeau « Aussi à classer » : ne plus signaler les années passées.
-- Règles de classement avec conditions de montant ou de jour de la semaine. Exemple : boulangerie,
-  moins de 3 € → Courses ; en semaine → Repas au travail.
 
 ## Plus utile
 
