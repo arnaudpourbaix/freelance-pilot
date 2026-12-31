@@ -1,4 +1,5 @@
-import { Group, Stack, Text, UnstyledButton, useComputedColorScheme } from '@mantine/core'
+import { Button, Group, Stack, Text, UnstyledButton, useComputedColorScheme } from '@mantine/core'
+import { IconArrowLeft, IconChevronRight } from '@tabler/icons-react'
 import { useState } from 'react'
 
 /**
@@ -16,20 +17,78 @@ const MAX = HUES.light.length
 const money = (n: number) => `${Math.ceil(Math.round(n * 100) / 100).toLocaleString('fr-FR')} €`
 const percent = (x: number) => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: x < 0.1 ? 1 : 0 })} %`
 
-export type Slice = { category: string; amount: number }
+/** Une part ; items : son détail, affiché dans un sous-anneau quand on clique dessus. */
+export type Slice = { category: string; amount: number; items?: Slice[] }
+
+/** Parts triées, les plus petites regroupées dans « Autres » (dont le détail est la liste). */
+function arrange(slices: Slice[]): Slice[] {
+  const sorted = slices.filter((s) => s.amount > 0).sort((a, b) => b.amount - a.amount)
+  if (sorted.length <= MAX + 1) return sorted
+  const rest = sorted.slice(MAX)
+  return [...sorted.slice(0, MAX), { category: 'Autres', amount: rest.reduce((t, s) => t + s.amount, 0), items: rest }]
+}
+
+/** Une part a un détail à ouvrir s'il compte plus d'un élément, ou un élément d'un autre nom. */
+const drillable = (s: Slice) =>
+  !!s.items && s.items.filter((i) => i.amount > 0).length > 0 &&
+  !(s.items.length === 1 && s.items[0].category === s.category)
 
 /**
  * Anneau de répartition par catégorie, avec la liste des catégories à côté : nom, montant
  * et part. Survoler une part ou une ligne la met en avant ; le centre affiche son détail.
+ * Cliquer une part qui a un détail affiche le sous-anneau de ses éléments.
  */
-export function CategoryDonut({ slices, total: totalLabel }: { slices: Slice[]; total: string }) {
+export function CategoryDonut({ slices, total: rootLabel }: { slices: Slice[]; total: string }) {
+  const [path, setPath] = useState<string[]>([])
+  // Niveau affiché : on descend le chemin tant qu'il correspond (les données ont pu changer).
+  let level = arrange(slices)
+  const trail: Slice[] = []
+  for (const name of path) {
+    const next = level.find((s) => s.category === name)
+    if (!next || !drillable(next)) break
+    trail.push(next)
+    level = arrange(next.items!)
+  }
+  const parent = trail.at(-1)
+  return (
+    <Stack gap="xs">
+      {parent && (
+        <Group gap="xs">
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            leftSection={<IconArrowLeft size={14} />}
+            onClick={() => setPath(trail.slice(0, -1).map((s) => s.category))}
+          >
+            {trail.length > 1 ? trail.at(-2)!.category : 'Toutes les catégories'}
+          </Button>
+          <Text size="sm" fw={600}>
+            {parent.category}
+          </Text>
+        </Group>
+      )}
+      <Ring
+        key={trail.map((s) => s.category).join('/')}
+        shown={level}
+        totalLabel={parent ? parent.category : rootLabel}
+        onOpen={(s) => setPath([...trail.map((t) => t.category), s.category])}
+      />
+    </Stack>
+  )
+}
+
+function Ring({
+  shown,
+  totalLabel,
+  onOpen,
+}: {
+  shown: Slice[]
+  totalLabel: string
+  onOpen: (s: Slice) => void
+}) {
   const scheme = useComputedColorScheme('light')
   const [active, setActive] = useState<string | null>(null)
-  const sorted = slices.filter((s) => s.amount > 0).sort((a, b) => b.amount - a.amount)
-  const shown =
-    sorted.length > MAX + 1
-      ? [...sorted.slice(0, MAX), { category: 'Autres', amount: sorted.slice(MAX).reduce((t, s) => t + s.amount, 0) }]
-      : sorted
+  const pick = (s: Slice) => (drillable(s) ? onOpen(s) : setActive(active === s.category ? null : s.category))
   const color = (i: number) => (i < MAX ? HUES[scheme][i] : OTHER[scheme])
   const total = shown.reduce((t, s) => t + s.amount, 0)
   if (total <= 0)
@@ -78,7 +137,7 @@ export function CategoryDonut({ slices, total: totalLabel }: { slices: Slice[]; 
               style={{ cursor: 'pointer', transition: 'stroke-width 120ms, opacity 120ms' }}
               onMouseEnter={() => setActive(a.category)}
               onMouseLeave={() => setActive(null)}
-              onClick={() => setActive(active === a.category ? null : a.category)}
+              onClick={() => pick(a)}
             />
           ))}
         </g>
@@ -115,7 +174,8 @@ export function CategoryDonut({ slices, total: totalLabel }: { slices: Slice[]; 
             key={s.category}
             onMouseEnter={() => setActive(s.category)}
             onMouseLeave={() => setActive(null)}
-            onClick={() => setActive(active === s.category ? null : s.category)}
+            onClick={() => pick(s)}
+            aria-label={drillable(s) ? `${s.category} : voir le détail` : undefined}
             px={6}
             py={3}
             style={{
@@ -137,6 +197,9 @@ export function CategoryDonut({ slices, total: totalLabel }: { slices: Slice[]; 
               <Text size="sm" c="dimmed" w={48} ta="right" style={{ whiteSpace: 'nowrap' }}>
                 {percent(s.amount / total)}
               </Text>
+              <span aria-hidden style={{ width: 14, flex: 'none', display: 'flex', color: 'var(--mantine-color-dimmed)' }}>
+                {drillable(s) && <IconChevronRight size={14} />}
+              </span>
             </Group>
           </UnstyledButton>
         ))}

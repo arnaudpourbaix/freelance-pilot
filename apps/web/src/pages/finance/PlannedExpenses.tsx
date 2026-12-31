@@ -454,11 +454,19 @@ function TableView({
 export function CategoryShare({ lines, year, offLiving }: { lines: BudgetLine[]; year: number; offLiving: string[] }) {
   const [period, setPeriod] = useState('year')
   const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
-  const by = new Map<string, number>()
+  // Par catégorie, et dans chacune par dépense (même libellé : additionnées).
+  const by = new Map<string, Map<string, number>>()
   for (const l of lines) {
     const name = offLiving.includes(l.category) ? `${l.category} (${OFF_LIVING})` : l.category
-    by.set(name, (by.get(name) ?? 0) + sum(months.map((m) => l.months[m].planned)))
+    const items = by.get(name) ?? new Map<string, number>()
+    by.set(name, items)
+    items.set(l.label, (items.get(l.label) ?? 0) + sum(months.map((m) => l.months[m].planned)))
   }
+  const slices = [...by].map(([category, items]) => ({
+    category,
+    amount: sum([...items.values()]),
+    items: [...items].map(([label, amount]) => ({ category: label, amount })),
+  }))
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
@@ -474,10 +482,11 @@ export function CategoryShare({ lines, year, offLiving }: { lines: BudgetLine[];
         />
       </Group>
       <CategoryDonut
-        slices={[...by].map(([category, amount]) => ({ category, amount }))}
+        slices={slices}
         total={period === 'year' ? 'Prévu sur l’année' : 'Prévu sur le mois'}
       />
       <Notes mt="sm">
+        <Note term="Détail">clique une catégorie pour voir la répartition de ses dépenses.</Note>
         <Note term="Autres">au-delà de 7 catégories, les plus petites y sont regroupées.</Note>
         {offLiving.length > 0 && (
           <Note term={OFF_LIVING}>payées par l’épargne, hors du revenu nécessaire pour vivre.</Note>

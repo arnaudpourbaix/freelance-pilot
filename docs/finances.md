@@ -566,7 +566,9 @@ dans les libellés : ils masquent des lignes, sans changer les totaux ni le rest
   son solde au 1er janvier, saisi dans Paramètres → Foyer ou repris du 31 décembre projeté, plus
   le reste cumulé ; le chiffre clé devient alors le compte courant fin décembre et son mois le plus
   bas), puis l'anneau de **répartition par
-  catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Les
+  catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Un clic
+  sur une catégorie affiche le sous-anneau de ses dépenses (même libellé : additionnées ; « Autres »
+  s'ouvre sur ses catégories) ; un bouton revient au niveau au-dessus. Les
   explications (nécessaire du foyer et ce qui le reprend, dépenses hors train de
   vie, définitions des colonnes) sont repliées sous « Comprendre ces chiffres ».
 - **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, compte courant
