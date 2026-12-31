@@ -8,6 +8,7 @@ import {
   Group,
   Loader,
   Modal,
+  Select,
   Stack,
   Switch,
   Table,
@@ -23,9 +24,10 @@ import {
   useCategoryMutations,
   useRenameCategory,
   useSetExceptional,
+  useSetParent,
   type CategoryUse,
 } from "../../finance.ts";
-import { SAVINGS } from "./categories.ts";
+import { SAVINGS, byFamily } from "./categories.ts";
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n > 1 ? many : one}`;
@@ -48,8 +50,30 @@ export function CategoriesCard() {
   const { data, isPending, isError, error } = useCategoryList();
   const [renaming, setRenaming] = useState<CategoryUse | null>(null);
   const setExceptional = useSetExceptional();
+  const setParent = useSetParent();
   const { remove } = useCategoryMutations();
   const [creating, setCreating] = useState(false);
+  const onError = (err: Error) =>
+    notifications.show({ color: "red", message: err.message });
+  // Rangées par famille : chaque catégorie suivie de ses sous-catégories.
+  const parents = Object.fromEntries(
+    (data?.categories ?? [])
+      .filter((c) => c.parent)
+      .map((c) => [c.name, c.parent!]),
+  );
+  const rows = data
+    ? byFamily(
+        data.categories.map((c) => c.name),
+        parents,
+      ).map((name) => data.categories.find((c) => c.name === name)!)
+    : [];
+  const hasChildren = (name: string) =>
+    data?.categories.some((c) => c.parent === name) ?? false;
+  // Parents possibles : catégories de premier niveau, ni traitées à part, ni elle-même.
+  const parentChoices = (c: CategoryUse) =>
+    (data?.categories ?? [])
+      .filter((p) => !p.fixed && !p.parent && p.name !== c.name)
+      .map((p) => p.name);
   return (
     <Card withBorder>
       <Group justify="space-between" align="flex-start">
@@ -74,6 +98,12 @@ export function CategoriesCard() {
         pour vivre, mais elles font bien baisser le reste du mois. À ne
         pas confondre avec « Hors budget », qui n’est pas une dépense.
       </Text>
+      <Text size="sm" c="dimmed" mt={4}>
+        <b>Sous-catégorie de</b> : rattachée à une catégorie (Transport →
+        Carburant, Navigo…), elle s’additionne sous elle dans les vues
+        globales, et le détail montre le découpage. Chaque sous-catégorie a sa
+        propre marque « hors train de vie » (Logement → Travaux, par exemple).
+      </Text>
       {isPending ? (
         <Loader size="sm" mt="sm" />
       ) : isError ? (
@@ -91,6 +121,11 @@ export function CategoriesCard() {
             <Table.Tr>
               <Table.Th />
               <Table.Th />
+              <Table.Th>
+                <Text size="xs" fw={600}>
+                  Sous-catégorie de
+                </Text>
+              </Table.Th>
               <Table.Th ta="center">
                 <Text size="xs" fw={600}>
                   Hors train de vie
@@ -101,10 +136,17 @@ export function CategoriesCard() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {data.categories.map((c) => (
+            {rows.map((c) => (
               <Table.Tr key={c.name}>
-                <Table.Td>
-                  <Text size="sm">{c.name}</Text>
+                <Table.Td pl={c.parent ? "lg" : undefined}>
+                  <Text size="sm">
+                    {c.parent && (
+                      <Text span c="dimmed" size="xs">
+                        ↳{" "}
+                      </Text>
+                    )}
+                    {c.name}
+                  </Text>
                 </Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed">
@@ -112,6 +154,28 @@ export function CategoriesCard() {
                       ? `${uses(c)} · traitée à part, ne se renomme pas`
                       : uses(c)}
                   </Text>
+                </Table.Td>
+                <Table.Td w={180}>
+                  {!c.fixed && (
+                    <Select
+                      size="xs"
+                      aria-label={`${c.name} : sous-catégorie de`}
+                      placeholder={
+                        hasChildren(c.name) ? "a des sous-catégories" : "—"
+                      }
+                      data={parentChoices(c)}
+                      value={c.parent}
+                      onChange={(parent) =>
+                        setParent.mutate(
+                          { category: c.name, parent },
+                          { onError },
+                        )
+                      }
+                      disabled={hasChildren(c.name) || setParent.isPending}
+                      clearable
+                      searchable
+                    />
+                  )}
                 </Table.Td>
                 <Table.Td w={110}>
                   {!c.fixed && (

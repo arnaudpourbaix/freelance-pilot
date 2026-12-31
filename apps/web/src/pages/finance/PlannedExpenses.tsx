@@ -1,5 +1,4 @@
 import {
-  Autocomplete,
   Badge,
   Button,
   Card,
@@ -33,10 +32,13 @@ import {
 } from '../../finance.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { CategoryDonut } from './CategoryDonut.tsx'
-import { EMPTY, OFF_LIVING } from './categories.ts'
+import { EMPTY, OFF_LIVING, topOf, type Parents } from './categories.ts'
+
+const NO_PARENTS: Parents = {}
 import { SHORT_MONTHS, amountsSummary, round2, sum, total } from './amounts.ts'
 import { MonthAmounts } from './MonthAmounts.tsx'
-import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
+import { OffLivingBadge } from './OffLiving.tsx'
+import { CategoryPicker } from './CategoryPicker.tsx'
 
 /** Nombre de lundis d'un mois (1 à 12) : une semaine compte dans le mois de son lundi. */
 function mondays(year: number, month: number) {
@@ -166,10 +168,10 @@ function LineEditor({
           required
           data-autofocus={!line || undefined}
         />
-        <Autocomplete
+        <CategoryPicker
           label="Catégorie"
-          data={categories}
-          renderOption={({ option }) => <CategoryOption value={option.value} offLiving={offLiving} />}
+          categories={categories}
+          offLiving={offLiving}
           value={d.category}
           onChange={(v) => set({ category: v })}
           maxLength={40}
@@ -247,19 +249,39 @@ function LineEditor({
 
 // ---------------------------------------------------------------- Liste et tableau
 
-type CategoryGroup = { category: string; lines: BudgetLine[]; months: number[]; year: number }
+type LineSet = { category: string; lines: BudgetLine[]; months: number[]; year: number }
+/** Catégorie de premier niveau et ses lignes ; subs : le découpage s'il y a une sous-catégorie. */
+type CategoryGroup = LineSet & { subs: LineSet[] }
 
-function groupsOf(lines: BudgetLine[]): CategoryGroup[] {
+const byName = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
+
+function setOf(category: string, ls: BudgetLine[]): LineSet {
+  const sorted = [...ls].sort((a, b) => byName(a.label, b.label))
+  const months = Array.from({ length: 12 }, (_, i) => sum(sorted.map((l) => l.months[i].planned)))
+  return { category, lines: sorted, months, year: sum(months) }
+}
+
+function groupsOf(lines: BudgetLine[], parents: Parents): CategoryGroup[] {
   const by = new Map<string, BudgetLine[]>()
-  for (const l of lines) by.set(l.category, [...(by.get(l.category) ?? []), l])
+  for (const l of lines) {
+    const top = topOf(parents, l.category)
+    by.set(top, [...(by.get(top) ?? []), l])
+  }
   return [...by]
-    .sort(([a], [b]) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+    .sort(([a], [b]) => byName(a, b))
     .map(([category, ls]) => {
-      const sorted = [...ls].sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }))
-      const months = Array.from({ length: 12 }, (_, i) => sum(sorted.map((l) => l.months[i].planned)))
-      return { category, lines: sorted, months, year: sum(months) }
+      const names = [...new Set(ls.map((l) => l.category))].sort((a, b) =>
+        // Les lignes de la catégorie elle-même (non détaillées) en dernier.
+        a === category ? 1 : b === category ? -1 : byName(a, b),
+      )
+      const subs = names.map((c) => setOf(c, ls.filter((l) => l.category === c)))
+      const all = setOf(category, ls)
+      return { ...all, lines: subs.flatMap((s) => s.lines), subs: names.some((c) => c !== category) ? subs : [] }
     })
 }
+
+/** Nom d'une part du découpage : la catégorie elle-même est « non détaillée ». */
+const subName = (s: LineSet, g: CategoryGroup) => (s.category === g.category ? `${g.category} (non détaillé)` : s.category)
 
 function LineRow({ l, onOpen }: { l: BudgetLine; onOpen: (() => void) | null }) {
   const content = (
@@ -366,9 +388,28 @@ function ListView({
             </UnstyledButton>
             <Collapse expanded={!shut}>
               <Stack gap={0} pl="md">
-                {g.lines.map((l) => (
-                  <LineRow key={l.id} l={l} onOpen={open && (() => open(l))} />
-                ))}
+                {g.subs.length === 0
+                  ? g.lines.map((l) => <LineRow key={l.id} l={l} onOpen={open && (() => open(l))} />)
+                  : g.subs.map((s) => (
+                      <div key={s.category}>
+                        <Group justify="space-between" wrap="nowrap" gap="xs" pt={6} px="xs">
+                          <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                            <Text size="sm" fw={500} c="dimmed" truncate>
+                              {subName(s, g)}
+                            </Text>
+                            {s.category !== g.category && offLiving.includes(s.category) && <OffLivingBadge />}
+                          </Group>
+                          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                            {total(s.year / 12)}/mois · {total(s.year)}/an
+                          </Text>
+                        </Group>
+                        <Stack gap={0} pl="sm">
+                          {s.lines.map((l) => (
+                            <LineRow key={l.id} l={l} onOpen={open && (() => open(l))} />
+                          ))}
+                        </Stack>
+                      </div>
+                    ))}
               </Stack>
             </Collapse>
           </div>
@@ -420,7 +461,30 @@ function TableView({
                 {total(g.year)}
               </Table.Td>
             </Table.Tr>,
-            ...g.lines.map((l) => (
+            ...(g.subs.length ? g.subs : [null]).flatMap((s) => [
+              ...(s
+                ? [
+                    <Table.Tr key={`sub-${s.category}`} c="dimmed">
+                      <Table.Td pl="md">
+                        <Group gap={6} wrap="nowrap">
+                          <Text size="sm" fw={500} truncate maw={220}>
+                            {subName(s, g)}
+                          </Text>
+                          {s.category !== g.category && offLiving.includes(s.category) && <OffLivingBadge />}
+                        </Group>
+                      </Table.Td>
+                      {s.months.map((v, i) => (
+                        <Table.Td key={i} ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {cell(v)}
+                        </Table.Td>
+                      ))}
+                      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                        {total(s.year)}
+                      </Table.Td>
+                    </Table.Tr>,
+                  ]
+                : []),
+              ...(s ? s.lines : g.lines).map((l) => (
               <Table.Tr
                 key={l.id}
                 onClick={open ? () => open(l) : undefined}
@@ -440,7 +504,8 @@ function TableView({
                   {total(lineTotal(l))}
                 </Table.Td>
               </Table.Tr>
-            )),
+              )),
+            ]),
           ])}
         </Table.Tbody>
       </Table>
@@ -451,22 +516,43 @@ function TableView({
 // ---------------------------------------------------------------- Section
 
 /** Répartition des dépenses prévues par catégorie, sur l'année ou un mois. */
-export function CategoryShare({ lines, year, offLiving }: { lines: BudgetLine[]; year: number; offLiving: string[] }) {
+export function CategoryShare({
+  lines,
+  year,
+  offLiving,
+  parents = NO_PARENTS,
+}: {
+  lines: BudgetLine[]
+  year: number
+  offLiving: string[]
+  parents?: Parents
+}) {
   const [period, setPeriod] = useState('year')
   const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
-  // Par catégorie, et dans chacune par dépense (même libellé : additionnées).
-  const by = new Map<string, Map<string, number>>()
+  // Par catégorie, puis par sous-catégorie s'il y en a, et enfin par dépense (même libellé :
+  // additionnées).
+  const named = (c: string) => (offLiving.includes(c) ? `${c} (${OFF_LIVING})` : c)
+  const by = new Map<string, Map<string, Map<string, number>>>()
   for (const l of lines) {
-    const name = offLiving.includes(l.category) ? `${l.category} (${OFF_LIVING})` : l.category
-    const items = by.get(name) ?? new Map<string, number>()
-    by.set(name, items)
+    const top = topOf(parents, l.category)
+    const subs = by.get(top) ?? new Map<string, Map<string, number>>()
+    by.set(top, subs)
+    const items = subs.get(l.category) ?? new Map<string, number>()
+    subs.set(l.category, items)
     items.set(l.label, (items.get(l.label) ?? 0) + sum(months.map((m) => l.months[m].planned)))
   }
-  const slices = [...by].map(([category, items]) => ({
-    category,
-    amount: sum([...items.values()]),
-    items: [...items].map(([label, amount]) => ({ category: label, amount })),
-  }))
+  const leaf = (items: Map<string, number>) => [...items].map(([label, amount]) => ({ category: label, amount }))
+  const slices = [...by].map(([top, subs]) => {
+    const detailed = [...subs.keys()].some((c) => c !== top)
+    const items = detailed
+      ? [...subs].map(([c, its]) => ({
+          category: c === top ? `${named(top)} (non détaillé)` : named(c),
+          amount: sum([...its.values()]),
+          items: leaf(its),
+        }))
+      : leaf(subs.get(top)!)
+    return { category: named(top), amount: sum(items.map((i) => i.amount)), items }
+  })
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
@@ -518,7 +604,7 @@ export function PlannedExpenses({
   const [editing, setEditing] = useState<BudgetLine | 'new' | null>(null)
   const [from, setFrom] = useState<string | null>(budget.copyYears[0] ? String(budget.copyYears[0]) : null)
   const offLiving = budget.exceptional ?? EMPTY
-  const groups = groupsOf(shown)
+  const groups = groupsOf(shown, budget.parents ?? NO_PARENTS)
   const yearTotal = sum(budget.lines.map(lineTotal))
   const offTotal = sum(budget.lines.filter((l) => offLiving.includes(l.category)).map(lineTotal))
   const open = canWrite ? (l: BudgetLine) => setEditing(l) : null

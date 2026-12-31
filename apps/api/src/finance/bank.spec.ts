@@ -1,5 +1,5 @@
 import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
-import { TO_CLASSIFY, categoryTotals, categoryYear } from './budget.js';
+import { TO_CLASSIFY, categoryTotals, categoryYear, sumCategories } from './budget.js';
 import { SAMPLE_OFX } from '../../test/bank-sample.js';
 
 
@@ -122,5 +122,31 @@ describe('réel du budget par catégorie', () => {
     // Mois à venir après la dernière opération : le prévu.
     const d = categoryYear(lines, tx, 2026, '2026-11-30', OUTSIDE);
     expect(d.find((x) => x.category === 'Courses')!.months[11].estimated).toBe(600);
+  });
+
+  it('sous-catégories : estime le mois en cours sur la catégorie parente, pas sur chacune', () => {
+    const planned = (n: number) => Array.from({ length: 12 }, () => ({ planned: n }));
+    const parentLines = [{ category: 'Transport', months: planned(400) }];
+    const spent = [{ date: '2026-12-03', amount: -180, category: 'Carburant' }];
+    const unitOf = (c: string) => (c === 'Carburant' ? 'Transport' : c);
+    // Chacune à part : 400 prévus au parent + 180 réels en Carburant = 580, compté deux fois.
+    const leaf = categoryYear(parentLines, spent, 2026, '2026-12-10', OUTSIDE);
+    expect(categoryTotals(leaf)[11].estimated).toBe(580);
+    // Ensemble : le plus grand de 400 et 180.
+    const units = categoryYear(
+      parentLines,
+      spent.map((t) => ({ ...t, category: unitOf(t.category) })),
+      2026,
+      '2026-12-10',
+      OUTSIDE,
+    );
+    expect(categoryTotals(units)[11]).toMatchObject({ planned: 400, actual: 180, estimated: 400 });
+    // Additionnées sous le parent : une sous-catégorie estimée à part (marque différente) s'ajoute.
+    const groups = sumCategories(
+      [...units, { category: 'Travaux', months: categoryYear([{ category: 'Travaux', months: planned(100) }], [], 2026, null, OUTSIDE)[0].months }],
+      (c) => (c === 'Travaux' ? 'Transport' : c),
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].months[11]).toMatchObject({ planned: 500, actual: 180, estimated: 500 });
   });
 });

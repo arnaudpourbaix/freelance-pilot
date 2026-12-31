@@ -852,6 +852,10 @@ export type Budget = {
   exceptionalTotals: BudgetMonth[]
   /** Les mêmes, par catégorie ; « À classer » : opérations pas encore classées. */
   byCategory: { category: string; months: BudgetMonth[] }[]
+  /** Par catégorie de premier niveau, sous-catégories additionnées (estimé sur l'ensemble). */
+  byGroup: { category: string; months: BudgetMonth[] }[]
+  /** Sous-catégorie → catégorie parente. */
+  parents: Record<string, string>
   /** Dernière opération importée ; null : aucune. */
   lastDay: Day | null
   /** Opérations à classer, toutes années. */
@@ -1034,6 +1038,8 @@ export type CategoryUse = {
   fixed: boolean
   /** Exceptionnelle : financée par l'épargne, hors du revenu nécessaire pour vivre. */
   exceptional: boolean
+  /** Catégorie parente ; null : premier niveau. */
+  parent: string | null
 }
 /** Catégories du foyer, et renommages (ancien nom → nouveau). */
 export type CategoryList = { categories: CategoryUse[]; renames: Record<string, string> }
@@ -1075,6 +1081,19 @@ export function useCategoryMutations() {
       onSuccess,
     }),
   }
+}
+
+/** Rattache une catégorie du foyer à une catégorie parente, ou la détache (null). */
+export function useSetParent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { category: string; parent: string | null }) =>
+      api.post<{ category: string; parent: string | null }>('/finance/bank/categories/parent', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: BANK })
+      void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
+    },
+  })
 }
 
 /** Marque une catégorie du foyer exceptionnelle (financée par l'épargne), ou la démarque. */

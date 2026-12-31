@@ -25,7 +25,14 @@ type Group = { merchant: string; count: number; total: number; transactions: Tx[
 type ToClassify = { groups: Group[]; otherYears: { year: number; count: number }[] };
 type Rule = { id: number; merchant: string; category: string; count: number };
 type Categories = {
-  categories: { name: string; transactions: number; lines: number; fixed: boolean; exceptional: boolean }[];
+  categories: {
+    name: string;
+    transactions: number;
+    lines: number;
+    fixed: boolean;
+    exceptional: boolean;
+    parent: string | null;
+  }[];
   renames: Record<string, string>;
 };
 type CategoryYear = { category: string; months: { month: number; planned: number; actual: number; estimated: number }[] };
@@ -286,6 +293,41 @@ describe('Opérations du compte (e2e)', () => {
     await remove('Vacances').expect(404);
     expect((await list()).categories.map((c) => c.name)).not.toContain('Vacances');
     expect((await other().get('/finance/bank/categories').expect(200)).body.categories).toEqual([]);
+  });
+
+  it('rattache une sous-catégorie, sur un seul niveau, qui suit les renommages', async () => {
+    const list = async () => (await http().get('/finance/bank/categories').expect(200)).body as Categories;
+    const parentOf = async (name: string) => (await list()).categories.find((c) => c.name === name)?.parent;
+    const attach = (category: string, parent: string | null) =>
+      http().post('/finance/bank/categories/parent').send({ category, parent });
+    type Budget = { parents: Record<string, string>; byGroup: CategoryYear[]; byCategory: CategoryYear[] };
+    const budget = async () => (await http().get('/finance/budget?year=2026').expect(200)).body as Budget;
+    await http().post('/finance/bank/categories').send({ name: 'Épicerie fine' }).expect(201);
+    await http().post('/finance/bank/categories').send({ name: 'Bio' }).expect(201);
+    await attach('Épicerie fine', 'Courses').expect(200);
+    expect(await parentOf('Épicerie fine')).toBe('Courses');
+    const b = await budget();
+    expect(b.parents).toEqual({ 'Épicerie fine': 'Courses' });
+    expect(b.byGroup.find((c) => c.category === 'Courses')!.months[10]).toEqual(
+      b.byCategory.find((c) => c.category === 'Courses')!.months[10],
+    );
+    // Un seul niveau, pas de catégorie traitée à part, un parent connu.
+    await attach('Bio', 'Épicerie fine').expect(400);
+    await attach('Courses', 'Bio').expect(400);
+    await attach('Hors budget', 'Courses').expect(400);
+    await attach('Bio', 'Bio').expect(400);
+    await attach('Bio', 'Absente').expect(404);
+    // Le parent renommé : ses sous-catégories le suivent.
+    await http().post('/finance/bank/categories/rename').send({ from: 'Courses', to: 'Alimentation' }).expect(200);
+    expect(await parentOf('Épicerie fine')).toBe('Alimentation');
+    await http().post('/finance/bank/categories/rename').send({ from: 'Alimentation', to: 'Courses' }).expect(200);
+    expect(await parentOf('Épicerie fine')).toBe('Courses');
+    // Détachée, elle redevient de premier niveau ; un autre utilisateur ne voit rien.
+    await attach('Épicerie fine', null).expect(200);
+    expect(await parentOf('Épicerie fine')).toBeNull();
+    expect(((await other().get('/finance/budget?year=2026').expect(200)).body as Budget).parents).toEqual({});
+    await http().delete('/finance/bank/categories?name=Bio').expect(204);
+    await http().delete(`/finance/bank/categories?name=${encodeURIComponent('Épicerie fine')}`).expect(204);
   });
 
   it('classe selon le montant et le jour, devant la règle du commerce', async () => {

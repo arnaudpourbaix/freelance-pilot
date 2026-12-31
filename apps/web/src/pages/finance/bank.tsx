@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Autocomplete,
   Badge,
   Button,
   Checkbox,
@@ -30,6 +29,7 @@ import { useCanWrite } from '../../sharing.ts'
 import { isExpense, money } from './categories.ts'
 import { PRO_TARGETS, chargeSource, sortTargets, unclassified, type ChargeSource } from './pro.ts'
 import { AddChargeModal } from './proCharge.tsx'
+import { CategoryPicker } from './CategoryPicker.tsx'
 
 /** Montant d'opération : « − 52,30 € » pour une dépense, « + 12,50 € » pour une rentrée. */
 const signed = (n: number) => `${n < 0 ? '−' : '+'} ${money(Math.abs(n))}`
@@ -307,9 +307,9 @@ function ClassifyForm({
             </Button>
           </Stack>
         ) : (
-          <Autocomplete
+          <CategoryPicker
             label="Catégorie"
-            data={categories}
+            categories={categories}
             value={category}
             onChange={setCategory}
             maxLength={40}
@@ -445,9 +445,9 @@ function CashForm({
           data-autofocus
           required
         />
-        <Autocomplete
+        <CategoryPicker
           label="Catégorie"
-          data={categories.filter(isExpense)}
+          categories={categories.filter(isExpense)}
           value={category}
           onChange={setCategory}
           maxLength={40}

@@ -2,7 +2,6 @@ import {
   ActionIcon,
   Alert,
   Anchor,
-  Autocomplete,
   Box,
   Button,
   Card,
@@ -48,13 +47,26 @@ import {
 } from '../../finance.ts'
 import { today } from '../../format.ts'
 import { CashModal, TransactionList } from './bank.tsx'
-import { EMPTY, TO_CLASSIFY, isExpense, useCategories } from './categories.ts'
+import {
+  EMPTY,
+  TO_CLASSIFY,
+  byFamily,
+  chosenIn,
+  familyFilter,
+  isExpense,
+  topOf,
+  useCategories,
+  type Parents,
+} from './categories.ts'
+
+const NO_PARENTS: Parents = {}
 import { householdMonthly, yearOf, type HouseholdMonthly } from './household.ts'
 import { useActing, useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 import { CategoryShare, PlannedExpenses } from './PlannedExpenses.tsx'
 import { openingsOf, overdraftsOf, useCheckingBalances, useSavingsWithPrevious } from './accounts.ts'
-import { CategoryOption, OffLivingBadge } from './OffLiving.tsx'
+import { OffLivingBadge } from './OffLiving.tsx'
+import { CategoryPicker, FamilyOption } from './CategoryPicker.tsx'
 
 const round2 = (x: number) => Math.max(0, Math.round(x * 100) / 100)
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
@@ -198,28 +210,34 @@ const fold = (t: string) =>
     .toLowerCase()
     .trim()
 const filtered = (f: LineFilter) => f.categories.length > 0 || f.search.trim() !== ''
-/** Ligne gardée par le filtre : catégorie choisie, et libellé qui contient le texte cherché. */
-const matches = (f: LineFilter, l: { label: string; category: string }) =>
-  (f.categories.length === 0 || f.categories.includes(l.category)) && fold(l.label).includes(fold(f.search))
+/**
+ * Ligne gardée par le filtre : catégorie choisie (ou sa catégorie parente), et libellé qui
+ * contient le texte cherché.
+ */
+const matches = (f: LineFilter, parents: Parents, l: { label: string; category: string }) =>
+  (f.categories.length === 0 || chosenIn(f.categories, parents, l.category)) && fold(l.label).includes(fold(f.search))
 
 function FilterBar({
   filter,
   onChange,
   used,
   offLiving,
+  parents,
 }: {
   filter: LineFilter
   onChange: (f: LineFilter) => void
   used: string[]
   offLiving: string[]
+  parents: Parents
 }) {
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
       <MultiSelect
         aria-label="Catégories"
         placeholder={filter.categories.length ? undefined : 'Toutes les catégories'}
-        data={used}
-        renderOption={({ option }) => <CategoryOption value={option.value} offLiving={offLiving} />}
+        data={byFamily(used, parents)}
+        filter={familyFilter(parents)}
+        renderOption={({ option }) => <FamilyOption value={option.value} parents={parents} offLiving={offLiving} />}
         value={filter.categories}
         onChange={(categories) => onChange({ ...filter, categories })}
         clearable
@@ -287,8 +305,12 @@ function Gap({
 }
 
 type CategoryGroup = {
+  /** Catégorie de premier niveau. */
   category: string
+  /** Prévu, réel et estimé de la catégorie, sous-catégories comprises. */
   m: BudgetMonth
+  /** Découpage : la catégorie elle-même et ses sous-catégories, s'il y en a. */
+  subs: { category: string; m: BudgetMonth }[]
   lines: BudgetLine[]
   ops: BankTransaction[]
 }
@@ -300,15 +322,16 @@ function CategoryMonthCard({
   entered,
   inProgress,
   categories,
-  exceptional,
+  offLiving,
 }: {
   g: CategoryGroup
   month: number
   entered: boolean
   inProgress: boolean
   categories: string[]
-  exceptional: boolean
+  offLiving: string[]
 }) {
+  const exceptional = offLiving.includes(g.category)
   const [open, setOpen] = useState(false)
   const toClassify = g.category === TO_CLASSIFY
   const canClassify = useCanWrite('operations')
@@ -352,12 +375,31 @@ function CategoryMonthCard({
           />
         )}
       </Group>
+      {g.subs.length > 0 && (
+        <Stack gap={0} mt={6} pl="xs" style={{ borderLeft: '2px solid var(--mantine-color-default-border)' }}>
+          {g.subs.map((s) => (
+            <Group key={s.category} justify="space-between" wrap="nowrap" gap="xs">
+              <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                <Text size="sm" truncate>
+                  {s.category === g.category ? `${g.category} (non détaillé)` : s.category}
+                </Text>
+                {s.category !== g.category && offLiving.includes(s.category) && <OffLivingBadge />}
+              </Group>
+              <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                {entered || s.m.actual > 0 ? `${total(s.m.actual)} / ` : ''}
+                {total(s.m.planned)}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
+      )}
       {g.lines.length > 0 && (
         <Notes mt={6}>
           {g.lines.map((l) => {
             const m = l.months[month - 1]
             return (
               <span key={l.id}>
+                {l.category !== g.category && `${l.category} · `}
                 {l.label} : prévu {money(m.planned)}
                 {l.rhythm === 'WEEK' && ` (${m.periods.length} × ${money(l.amounts[month - 1])})`}
               </span>
@@ -446,9 +488,9 @@ function OneOffModal({
             data-autofocus
             required
           />
-          <Autocomplete
+          <CategoryPicker
             label="Catégorie"
-            data={categories}
+            categories={categories}
             value={category}
             onChange={setCategory}
             maxLength={40}
@@ -519,7 +561,14 @@ function MonthView({
   const ofMonth = budget.lines.filter((l) => l.recurring || l.months[month - 1].planned > 0)
   const txs = (ops.data?.transactions ?? []).filter((t) => isExpense(t.category))
   const search = fold(filter.search)
-  const names = [
+  const parents = budget.parents
+  const top = (c: string) => topOf(parents, c)
+  const zero = { month, planned: 0, actual: 0, estimated: 0 }
+  const monthOf = (rows: Budget['byCategory'], category: string) =>
+    rows.find((c) => c.category === category)?.months[month - 1] ?? zero
+  // Catégories du mois (sous-catégories comprises), puis regroupées sous leur catégorie de
+  // premier niveau.
+  const leaves = [
     ...new Set([
       ...budget.byCategory.filter((c) => c.category === TO_CLASSIFY).map((c) => c.category),
       ...ofMonth.map((l) => l.category),
@@ -527,30 +576,39 @@ function MonthView({
       ...txs.map((t) => t.category ?? TO_CLASSIFY),
     ]),
   ]
-  const all: CategoryGroup[] = names.map((category) => ({
-    category,
-    m: budget.byCategory.find((c) => c.category === category)?.months[month - 1] ?? {
-      month,
-      planned: 0,
-      actual: 0,
-      estimated: 0,
-    },
-    lines: ofMonth.filter((l) => l.category === category),
-    ops: txs.filter((t) => (t.category ?? TO_CLASSIFY) === category),
-  }))
+  const all: CategoryGroup[] = [...new Set(leaves.map(top))].map((category) => {
+    const subs = leaves
+      .filter((c) => top(c) === category)
+      .map((c) => ({ category: c, m: monthOf(budget.byCategory, c) }))
+      .filter((s) => s.m.planned > 0 || s.m.actual > 0)
+      .sort((a, b) => (a.category === category ? 1 : b.category === category ? -1 : b.m.estimated - a.m.estimated))
+    return {
+      category,
+      m: monthOf(budget.byGroup ?? budget.byCategory, category),
+      // Le découpage n'apparaît que s'il y a une sous-catégorie.
+      subs: subs.some((s) => s.category !== category) ? subs : [],
+      lines: ofMonth.filter((l) => top(l.category) === category),
+      ops: txs.filter((t) => top(t.category ?? TO_CLASSIFY) === category),
+    }
+  })
   const ofThisMonth = all.filter((g) => g.m.planned > 0 || g.m.actual > 0 || g.ops.length > 0 || g.lines.length > 0)
+  // Filtre : une catégorie choisie garde ses sous-catégories ; une sous-catégorie choisie ne
+  // garde que ses lignes et opérations dans la carte de sa catégorie.
+  const keep = (c: string) => filter.categories.length === 0 || chosenIn(filter.categories, parents, c)
   const groups = ofThisMonth
-    .filter((g) => filter.categories.length === 0 || filter.categories.includes(g.category))
-    .map((g) =>
-      search
-        ? {
-            ...g,
-            lines: g.lines.filter((l) => fold(l.label).includes(search)),
-            ops: g.ops.filter((t) => fold(`${t.merchant} ${t.label} ${t.memo}`).includes(search)),
-          }
-        : g,
+    .map((g) => ({
+      ...g,
+      lines: g.lines.filter((l) => keep(l.category) && (!search || fold(l.label).includes(search))),
+      ops: g.ops.filter(
+        (t) =>
+          keep(t.category ?? TO_CLASSIFY) && (!search || fold(`${t.merchant} ${t.label} ${t.memo}`).includes(search)),
+      ),
+    }))
+    .filter((g) =>
+      search || filter.categories.length > 0
+        ? g.lines.length > 0 || g.ops.length > 0 || (!search && filter.categories.includes(g.category))
+        : true,
     )
-    .filter((g) => !search || g.lines.length > 0 || g.ops.length > 0)
 
   return (
     <Stack>
@@ -691,7 +749,7 @@ function MonthView({
               entered={entered}
               inProgress={month === lastMonth && lastYear === year}
               categories={categories}
-              exceptional={budget.exceptional.includes(g.category)}
+              offLiving={budget.exceptional}
             />
           ))}
         </SimpleGrid>
@@ -966,7 +1024,12 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
         </Collapse>
       </Card>
       {budget.lines.length > 0 && (
-        <CategoryShare lines={budget.lines} year={budget.year} offLiving={budget.exceptional ?? EMPTY} />
+        <CategoryShare
+          lines={budget.lines}
+          year={budget.year}
+          offLiving={budget.exceptional ?? EMPTY}
+          parents={budget.parents}
+        />
       )}
     </>
   )
@@ -987,8 +1050,13 @@ export function BudgetPage() {
   const categories = useMemo(() => (proposedKey ? proposedKey.split('\u0000') : []), [proposedKey])
   const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
   // Filtre : catégories des lignes de l'année et des opérations.
+  const parents = data?.parents ?? NO_PARENTS
   const used = [
-    ...new Set([...(data?.lines ?? []).map((l) => l.category), ...(data?.byCategory ?? []).map((c) => c.category)]),
+    ...new Set([
+      ...(data?.lines ?? []).map((l) => l.category),
+      ...(data?.byCategory ?? []).map((c) => c.category),
+      ...(data?.byGroup ?? []).map((c) => c.category),
+    ]),
   ].sort((a, b) => a.localeCompare(b, 'fr'))
   return (
     <Stack>
@@ -1023,7 +1091,13 @@ export function BudgetPage() {
           {tab !== 'summary' && used.length > 0 && (
             <Group gap="xs" wrap="nowrap" align="flex-start">
               <div style={{ flex: 1, minWidth: 0 }}>
-                <FilterBar filter={filter} onChange={setFilter} used={used} offLiving={data.exceptional ?? EMPTY} />
+                <FilterBar
+                  filter={filter}
+                  onChange={setFilter}
+                  used={used}
+                  offLiving={data.exceptional ?? EMPTY}
+                  parents={parents}
+                />
               </div>
               {filtered(filter) && (
                 <Button variant="subtle" onClick={() => setFilter(NO_FILTER)}>
@@ -1041,7 +1115,7 @@ export function BudgetPage() {
               key={year}
               budget={data}
               categories={categories}
-              shown={data.lines.filter((l) => matches(filter, l))}
+              shown={data.lines.filter((l) => matches(filter, parents, l))}
             />
           )}
         </>

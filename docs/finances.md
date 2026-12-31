@@ -605,6 +605,31 @@ gardée.
 Les réels saisis à la main par ligne (avant l'import des relevés) restent en base mais ne
 comptent plus.
 
+### Sous-catégories
+
+Une catégorie se rattache à une catégorie parente dans l'onglet **Catégories** des Paramètres,
+colonne « Sous-catégorie de » (Transport → Carburant, Navigo, Entretien voiture). Un seul niveau :
+une sous-catégorie n'a pas de sous-catégorie, et une catégorie qui en a ne se rattache pas.
+Hors budget, Inconnu, À classer et l'épargne n'en ont pas.
+
+- Une sous-catégorie est une catégorie comme une autre : opérations, règles et lignes du budget
+  s'y classent directement. La catégorie parente reste choisissable : ce qui n'est pas détaillé
+  y va, et apparaît « (non détaillé) » dans le découpage.
+- Chaque sous-catégorie a **sa propre** marque hors train de vie, sans hériter de celle du parent
+  (Logement dans le train de vie, Logement → Travaux en dehors).
+- Renommer le parent emmène ses sous-catégories ; le supprimer (sans usage) ou la détacher les
+  remet au premier niveau.
+- **Estimé** : le prévu peut être au parent et le réel dans une sous-catégorie. Pour le mois en
+  cours (le plus grand du réel et du prévu), le calcul porte donc sur le parent et celles de ses
+  sous-catégories qui ont la même marque hors train de vie ; une sous-catégorie marquée autrement
+  est estimée seule. Les autres mois (réel, puis prévu) ne changent pas.
+- **Vues** : le Budget additionne les sous-catégories sous leur parent (une carte par catégorie
+  dans l'onglet Mois, avec le découpage réel / prévu de chacune ; dépenses prévues groupées, avec
+  un sous-total par sous-catégorie, en liste comme en tableau). L'anneau de répartition s'ouvre
+  sur les sous-catégories, puis sur leurs dépenses. Dans les listes de catégories (classement,
+  panneau, filtres, règles), une sous-catégorie suit sa parente, décalée ; chercher le parent
+  montre aussi ses sous-catégories, et filtrer sur le parent garde ses sous-catégories.
+
 ## Opérations du compte
 
 Page **Opérations** (`/finances/operations`) : les opérations du compte commun, importées d'un

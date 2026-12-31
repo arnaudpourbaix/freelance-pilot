@@ -206,6 +206,22 @@ class ExceptionalCategoryBody {
   exceptional!: boolean;
 }
 
+class ParentCategoryBody {
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Catégorie manquante' })
+  @MaxLength(80, CATEGORY)
+  category!: string;
+
+  /** Null : la catégorie redevient de premier niveau. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Catégorie parente vide' })
+  @MaxLength(80, CATEGORY)
+  parent!: string | null;
+}
+
 class RenameCategoryBody {
   @Trim()
   @IsString()
@@ -324,6 +340,12 @@ export class BankController {
   @HttpCode(200)
   setExceptional(@UserId() userId: number, @Body() body: ExceptionalCategoryBody) {
     return this.bank.setExceptional(userId, body.category, body.exceptional);
+  }
+
+  @Post('categories/parent')
+  @HttpCode(200)
+  setParent(@UserId() userId: number, @Body() body: ParentCategoryBody) {
+    return this.bank.setParent(userId, body.category, body.parent ?? null);
   }
 
   @Put('rules/:id')

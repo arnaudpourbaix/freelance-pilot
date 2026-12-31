@@ -801,6 +801,9 @@ model HouseholdCategory {
   /// Exceptionnelle : ses dépenses (vacances, gros achats) sont financées par l'épargne, pas
   /// par le revenu nécessaire pour vivre.
   exceptional Boolean @default(false)
+  /// Catégorie parente (un seul niveau) : ses vues globales l'additionnent sous le parent, le
+  /// détail montre le découpage. Null : catégorie de premier niveau.
+  parent   String?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

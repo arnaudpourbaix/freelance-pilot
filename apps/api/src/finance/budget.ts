@@ -182,6 +182,28 @@ export function categoryYear(
   }));
 }
 
+/**
+ * Additionne des catégories sous une clé (catégorie parente…), mois par mois. Les estimés
+ * s'additionnent tels quels : chaque catégorie a été estimée à part.
+ */
+export function sumCategories(categories: CategoryYear[], keyOf: (category: string) => string): CategoryYear[] {
+  const by = new Map<string, CategoryYear>();
+  for (const c of categories) {
+    const key = keyOf(c.category);
+    const into = by.get(key);
+    if (!into) {
+      by.set(key, { category: key, months: c.months.map((m) => ({ ...m })) });
+      continue;
+    }
+    into.months.forEach((m, i) => {
+      m.planned = cents(m.planned + c.months[i].planned);
+      m.actual = cents(m.actual + c.months[i].actual);
+      m.estimated = cents(m.estimated + c.months[i].estimated);
+    });
+  }
+  return [...by.values()];
+}
+
 /** Totaux de toutes les catégories, mois par mois. */
 export function categoryTotals(categories: CategoryYear[]): MonthTotal[] {
   return Array.from({ length: 12 }, (_, i) => {

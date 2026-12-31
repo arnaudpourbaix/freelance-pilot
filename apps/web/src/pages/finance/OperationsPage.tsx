@@ -61,7 +61,25 @@ import { ConditionRules } from './ConditionRules.tsx'
 import { HiwaySync } from './HiwaySync.tsx'
 import { RecurringPayments } from './RecurringPayments.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
-import { OUTSIDE, SAVINGS, UNKNOWN, isExpense, money, readStatement, searchUrl, useCategories } from './categories.ts'
+import {
+  OUTSIDE,
+  SAVINGS,
+  UNKNOWN,
+  byFamily,
+  chosenIn,
+  familyFilter,
+  isExpense,
+  money,
+  readStatement,
+  searchUrl,
+  topOf,
+  useCategories,
+  useParents,
+  type Parents,
+} from './categories.ts'
+import { FamilyOption } from './CategoryPicker.tsx'
+
+const NO_PARENTS: Parents = {}
 import { filterGroups } from './toClassifyFilter.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
@@ -159,10 +177,16 @@ function MonthOperations({ year, categories, account }: { year: number; categori
   const { data, isPending, isError, error } = useBankMonth(year, month, account)
   const txs = data?.transactions ?? []
   const nameOf = (t: BankTransaction) => t.category ?? unclassified(account)
-  const used = [...new Set(txs.map(nameOf))].sort((a, b) => a.localeCompare(b, 'fr'))
+  // Compte du foyer : une catégorie parente choisie garde ses sous-catégories.
+  const familyParents = useParents()
+  const parents = pro ? NO_PARENTS : familyParents
+  const used = byFamily(
+    [...new Set(txs.flatMap((t) => [nameOf(t), topOf(parents, nameOf(t))]))].sort((a, b) => a.localeCompare(b, 'fr')),
+    parents,
+  )
   const shown = txs.filter(
     (t) =>
-      (chosen.length === 0 || chosen.includes(nameOf(t))) &&
+      (chosen.length === 0 || chosenIn(chosen, parents, nameOf(t))) &&
       fold(`${t.merchant} ${t.label} ${t.memo}`).includes(fold(search)),
   )
   const spent = -txs.filter((t) => isExpense(t.category)).reduce((s, t) => s + t.amount, 0)
@@ -261,6 +285,8 @@ function MonthOperations({ year, categories, account }: { year: number; categori
               aria-label={pro ? 'Postes' : 'Catégories'}
               placeholder={chosen.length ? undefined : pro ? 'Tous les postes' : 'Toutes les catégories'}
               data={used}
+              filter={familyFilter(parents)}
+              renderOption={({ option }) => <FamilyOption value={option.value} parents={parents} />}
               value={chosen}
               onChange={setChosen}
               clearable
@@ -564,6 +590,8 @@ function SavedRules({ categories, account }: { categories: string[]; account: Ac
   const { updateRule, removeRule } = useBankMutations(account)
   const canWrite = useCanWrite('operations')
   const [search, setSearch] = useState('')
+  const familyParents = useParents()
+  const parents = pro ? NO_PARENTS : familyParents
   const onError = (err: Error) => notifications.show({ color: 'red', message: err.message })
   if (isPending)
     return (
@@ -612,7 +640,9 @@ function SavedRules({ categories, account }: { categories: string[]; account: Ac
             <Group gap="xs" wrap="nowrap">
               <Select
                 aria-label={`${pro ? 'Poste' : 'Catégorie'} de ${r.merchant}`}
-                data={pro ? sortTargets([...categories, r.category]) : [...new Set([...categories, r.category])]}
+                data={pro ? sortTargets([...categories, r.category]) : byFamily([...categories, r.category], parents)}
+                filter={pro ? undefined : familyFilter(parents)}
+                renderOption={pro ? undefined : ({ option }) => <FamilyOption value={option.value} parents={parents} />}
                 value={r.category}
                 onChange={(c) => c && c !== r.category && updateRule.mutate({ id: r.id, category: c }, { onError })}
                 searchable

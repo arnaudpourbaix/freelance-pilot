@@ -10,6 +10,7 @@ import {
   categoryTotals,
   categoryYear,
   cents,
+  sumCategories,
   lineYear,
   sameLine,
   type Rhythm,
@@ -51,7 +52,7 @@ export class BudgetService {
   /** Lignes de l'année avec leurs réels, et prévu / réel / estimé mois par mois. */
   async get(userId: number, year: number) {
     checkYear(year);
-    const [rows, categories, years, transactions, last, toClassify, exceptionalRows] = await Promise.all([
+    const [rows, categories, years, transactions, last, toClassify, settings] = await Promise.all([
       this.prisma.budgetLine.findMany({
         where: { userId, year },
         include: { actuals: true },
@@ -80,9 +81,23 @@ export class BudgetService {
       this.prisma.bankTransaction.count({
         where: { userId, account: 'PERSO', category: null, date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
       }),
-      this.prisma.householdCategory.findMany({ where: { userId, exceptional: true }, select: { category: true } }),
+      this.prisma.householdCategory.findMany({
+        where: { userId },
+        select: { category: true, exceptional: true, parent: true },
+      }),
     ]);
-    const exceptional = exceptionalRows.map((r) => r.category);
+    const exceptional = settings.filter((r) => r.exceptional).map((r) => r.category);
+    const flag = (c: string) => exceptional.includes(c);
+    const parents = new Map(settings.filter((r) => r.parent).map((r) => [r.category, r.parent!]));
+    const topOf = (c: string) => parents.get(c) ?? c;
+    // Unité d'estimation : la catégorie parente, avec celles de ses sous-catégories qui ont la
+    // même marque « hors train de vie » ; une sous-catégorie marquée autrement est estimée seule.
+    // Le prévu peut être au parent et le réel dans une sous-catégorie : l'estimé du mois en
+    // cours (le plus grand des deux) se prend alors sur l'ensemble, pas sur chacune.
+    const unitOf = (c: string) => {
+      const p = parents.get(c);
+      return p !== undefined && flag(p) === flag(c) ? p : c;
+    };
     const lines = rows.map(({ actuals, userId: _u, ...l }) => {
       const amounts = l.amounts as number[];
       const map = new Map(actuals.map((a) => [formatDay(a.date), a.amount]));
@@ -95,25 +110,33 @@ export class BudgetService {
       };
     });
     const lastDay = last._max.date ? formatDay(last._max.date) : null;
-    const byCategory = categoryYear(
-      lines,
-      transactions.map((t) => ({ ...t, date: formatDay(t.date) })),
+    const txs = transactions.map((t) => ({ ...t, date: formatDay(t.date) }));
+    const outside = [OUTSIDE, ...SAVINGS_NAMES];
+    const byCategory = categoryYear(lines, txs, year, lastDay, outside);
+    const units = categoryYear(
+      lines.map((l) => ({ ...l, category: unitOf(l.category) })),
+      txs.map((t) => ({ ...t, category: t.category === null ? null : unitOf(t.category) })),
       year,
       lastDay,
-      [OUTSIDE, ...SAVINGS_NAMES],
+      outside,
     );
     return {
       year,
       lines,
       /** Prévu des lignes ; réel des opérations du compte ; estimé selon la dernière importée. */
-      totals: categoryTotals(byCategory),
+      totals: categoryTotals(units),
       /**
        * Catégories exceptionnelles (vacances, gros achats) : financées par l'épargne, hors du
        * revenu nécessaire pour vivre ; et leurs totaux, compris dans totals.
        */
       exceptional,
-      exceptionalTotals: categoryTotals(byCategory.filter((c) => exceptional.includes(c.category))),
+      exceptionalTotals: categoryTotals(units.filter((c) => flag(c.category))),
+      /** Par catégorie (sous-catégories à part), pour le détail. */
       byCategory,
+      /** Par catégorie de premier niveau : ses sous-catégories additionnées, estimé compris. */
+      byGroup: sumCategories(units, topOf),
+      /** Sous-catégorie → catégorie parente. */
+      parents: Object.fromEntries(parents),
       /** Dernière opération importée : les mois suivants sont estimés au prévu. */
       lastDay,
       /** Opérations pas encore classées (toutes années). */

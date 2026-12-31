@@ -304,6 +304,7 @@ export class BankService {
       this.prisma.householdCategory.findMany({ where: { userId } }),
     ]);
     const exceptional = created.filter((c) => c.exceptional).map((c) => c.category);
+    const parents = new Map(created.filter((c) => c.parent).map((c) => [c.category, c.parent!]));
     const use = new Map<string, { transactions: number; rules: number; lines: number }>();
     const of = (name: string) => {
       if (!use.has(name)) use.set(name, { transactions: 0, rules: 0, lines: 0 });
@@ -322,6 +323,7 @@ export class BankService {
           ...u,
           fixed: FIXED_CATEGORIES.includes(name),
           exceptional: exceptional.includes(name),
+          parent: parents.get(name) ?? null,
         }))
         .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })),
       renames: Object.fromEntries(renames),
@@ -338,6 +340,38 @@ export class BankService {
       update: { exceptional },
     });
     return { category, exceptional };
+  }
+
+  /**
+   * Rattache une catégorie du foyer à une catégorie parente (null : la détache). Un seul
+   * niveau : le parent n'a pas lui-même de parent, et une catégorie qui a des sous-catégories
+   * ne se rattache pas.
+   */
+  async setParent(userId: number, category: string, parent: string | null) {
+    const special = [...FIXED_CATEGORIES, TO_CLASSIFY];
+    if (special.includes(category) || (parent !== null && special.includes(parent)))
+      throw new BadRequestException(
+        `« ${special.includes(category) ? category : parent} » est traitée à part : elle n'a ni parent ni sous-catégorie`,
+      );
+    if (parent === category) throw new BadRequestException('Une catégorie ne se rattache pas à elle-même');
+    if (parent !== null) {
+      const [used, rows, children] = await Promise.all([
+        this.uses(userId, parent),
+        this.prisma.householdCategory.findMany({ where: { userId, category: parent } }),
+        this.prisma.householdCategory.count({ where: { userId, parent: category } }),
+      ]);
+      if (rows.length === 0 && used.every((n) => n === 0)) throw new NotFoundException(`« ${parent} » introuvable`);
+      if (rows[0]?.parent)
+        throw new BadRequestException(`« ${parent} » est déjà une sous-catégorie de « ${rows[0].parent} »`);
+      if (children > 0)
+        throw new BadRequestException(`« ${category} » a des sous-catégories : elle ne se rattache pas à une autre`);
+    }
+    await this.prisma.householdCategory.upsert({
+      where: { userId_category: { userId, category } },
+      create: { userId, category, parent },
+      update: { parent },
+    });
+    return { category, parent };
   }
 
   /** Usages d'une catégorie du foyer : opérations, règles, lignes du budget. */
@@ -369,7 +403,11 @@ export class BankService {
     const used = await this.uses(userId, category);
     if (used.some((n) => n > 0))
       throw new ConflictException(`« ${category} » est utilisée : renomme-la vers une autre pour la fusionner`);
-    const { count } = await this.prisma.householdCategory.deleteMany({ where: { userId, category } });
+    const [{ count }] = await this.prisma.$transaction([
+      this.prisma.householdCategory.deleteMany({ where: { userId, category } }),
+      // Ses sous-catégories redeviennent de premier niveau.
+      this.prisma.householdCategory.updateMany({ where: { userId, parent: category }, data: { parent: null } }),
+    ]);
     if (count === 0) throw new NotFoundException('Catégorie introuvable');
   }
 
@@ -405,6 +443,10 @@ export class BankService {
     // « from » n'existe que par un renommage (X → from) : ces renommages mènent maintenant à
     // « to », inutile d'en garder un pour « from » (revenir à X n'en laisse aucun).
     const renamed = (await p.categoryRename.count({ where: { userId, to: from } })) > 0;
+    // Fusion dans une sous-catégorie d'une autre : les sous-catégories de « from » passent sous
+    // son parent (un seul niveau).
+    const toParent = (await p.householdCategory.findFirst({ where: { userId, category: to } }))?.parent ?? null;
+    const childrenParent = toParent !== null && toParent !== from ? toParent : to;
     const [transactions, rules, conditions, lines] = await p.$transaction([
       p.bankTransaction.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
       p.categoryRule.updateMany({ where: { userId, account: 'PERSO', category: from }, data: { category: to } }),
@@ -424,6 +466,10 @@ export class BankService {
       merge
         ? p.householdCategory.deleteMany({ where: { userId, category: from } })
         : p.householdCategory.updateMany({ where: { userId, category: from }, data: { category: to } }),
+      // Ses sous-catégories suivent le nouveau nom ; fusionnée dans une de ses sous-catégories,
+      // celle-ci redevient de premier niveau (elle ne peut pas être son propre parent).
+      p.householdCategory.updateMany({ where: { userId, parent: from }, data: { parent: childrenParent } }),
+      p.householdCategory.updateMany({ where: { userId, category: to, parent: to }, data: { parent: null } }),
     ]);
     return { transactions: transactions.count, rules: rules.count + conditions.count, lines: lines.count };
   }

@@ -1,3 +1,4 @@
+import type { ComboboxItem, OptionsFilter } from '@mantine/core'
 import { useBudget, useCategoryList, useCategoryRules } from '../../finance.ts'
 
 /** Catégories proposées, complétées par celles déjà utilisées. */
@@ -60,6 +61,57 @@ export function useCategories(year: number) {
   const defaults = CATEGORIES.map((c) => renames[c] ?? c)
   return [...new Set([...defaults, ...used].filter(isExpense)), ...SAVINGS, OUTSIDE]
 }
+
+/** Sous-catégorie → catégorie parente, d'après les Paramètres. */
+export type Parents = Record<string, string>
+const NO_PARENTS: Parents = {}
+
+/** Sous-catégories des Paramètres (sous-catégorie → parente) ; vide tant qu'elles chargent. */
+export function useParents(): Parents {
+  const list = useCategoryList().data
+  if (!list) return NO_PARENTS
+  const parents: Parents = {}
+  for (const c of list.categories) if (c.parent) parents[c.name] = c.parent
+  return parents
+}
+
+/** Catégorie de premier niveau : la parente d'une sous-catégorie, sinon elle-même. */
+export const topOf = (parents: Parents, category: string) => parents[category] ?? category
+
+/**
+ * Catégories rangées par famille : chaque catégorie de premier niveau, suivie de ses
+ * sous-catégories (une sous-catégorie dont le parent manque à la liste le suit quand même).
+ * L'ordre de départ des catégories de premier niveau est gardé.
+ */
+export function byFamily(categories: string[], parents: Parents): string[] {
+  const list = [...new Set(categories)]
+  const tops = [...new Set(list.map((c) => topOf(parents, c)))]
+  const out: string[] = []
+  for (const t of tops) {
+    if (list.includes(t)) out.push(t)
+    out.push(
+      ...list
+        .filter((c) => c !== t && parents[c] === t)
+        .sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' })),
+    )
+  }
+  return out
+}
+
+/** Recherche dans une liste de catégories : le nom, ou celui de sa catégorie parente. */
+export function familyFilter(parents: Parents): OptionsFilter {
+  return ({ options, search }) => {
+    const q = search.trim().toLocaleLowerCase('fr')
+    if (!q) return options
+    return (options as ComboboxItem[]).filter((o) =>
+      `${o.value} ${parents[o.value] ?? ''}`.toLocaleLowerCase('fr').includes(q),
+    )
+  }
+}
+
+/** Une catégorie retenue par un filtre : elle-même, ou sa catégorie parente, est choisie. */
+export const chosenIn = (chosen: string[], parents: Parents, category: string) =>
+  chosen.includes(category) || (parents[category] !== undefined && chosen.includes(parents[category]))
 
 /** 1 234 € ou 37,50 € : les centimes seulement s'il y en a. */
 export const money = (n: number) => {
