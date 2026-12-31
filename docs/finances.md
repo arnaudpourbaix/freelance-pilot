@@ -675,7 +675,8 @@ relevé, qui donnent le réel du budget.
   réduit. Le PER et l'assurance vie payés par l'EURL se rattachent, eux, sur le compte pro.
 - **Remboursement** : classé dans la catégorie de la dépense, il la réduit.
 - **Créer une catégorie** : onglet **Catégories** des Paramètres, bouton « Nouvelle catégorie »
-  (hors train de vie ou non). Elle existe sans usage et est proposée partout où l'on choisit une
+  (hors train de vie ou non, et sous-catégorie d'une catégorie de premier niveau si on la
+  choisit : voir [Sous-catégories](#sous-catégories)). Elle existe sans usage et est proposée partout où l'on choisit une
   catégorie. Une catégorie sans opération, règle ni ligne du budget se supprime (corbeille) ;
   utilisée, on la renomme vers une autre pour la fusionner.
 - **Renommer une catégorie** : onglet **Catégories** des Paramètres (toutes

@@ -326,6 +326,13 @@ describe('Opérations du compte (e2e)', () => {
     await attach('Épicerie fine', null).expect(200);
     expect(await parentOf('Épicerie fine')).toBeNull();
     expect(((await other().get('/finance/budget?year=2026').expect(200)).body as Budget).parents).toEqual({});
+    // Créée directement sous un parent ; pas sous une sous-catégorie ni un parent inconnu.
+    await http().post('/finance/bank/categories').send({ name: 'Primeur', parent: 'Courses' }).expect(201);
+    expect(await parentOf('Primeur')).toBe('Courses');
+    await http().post('/finance/bank/categories').send({ name: 'Marché', parent: 'Primeur' }).expect(400);
+    await http().post('/finance/bank/categories').send({ name: 'Marché', parent: 'Absente' }).expect(404);
+    expect((await list()).categories.map((c) => c.name)).not.toContain('Marché');
+    await http().delete('/finance/bank/categories?name=Primeur').expect(204);
     await http().delete('/finance/bank/categories?name=Bio').expect(204);
     await http().delete(`/finance/bank/categories?name=${encodeURIComponent('Épicerie fine')}`).expect(204);
   });

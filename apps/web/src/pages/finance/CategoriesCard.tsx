@@ -254,6 +254,9 @@ export function CategoriesCard() {
         {creating && data && (
           <CreateForm
             existing={data.categories.map((c) => c.name)}
+            parents={data.categories
+              .filter((c) => !c.fixed && !c.parent)
+              .map((c) => c.name)}
             onClose={() => setCreating(false)}
           />
         )}
@@ -285,14 +288,18 @@ export function CategoriesCard() {
 /** Création d'une catégorie : proposée ensuite partout où l'on classe ou budgète. */
 function CreateForm({
   existing,
+  parents,
   onClose,
 }: {
   existing: string[];
+  /** Catégories de premier niveau, parents possibles. */
+  parents: string[];
   onClose: () => void;
 }) {
   const { create } = useCategoryMutations();
   const [name, setName] = useState("");
   const [exceptional, setExceptional] = useState(false);
+  const [parent, setParent] = useState<string | null>(null);
   const value = name.trim().replace(/\s+/g, " ");
   const taken = existing.some(
     (c) => c.localeCompare(value, "fr", { sensitivity: "base" }) === 0,
@@ -305,10 +312,14 @@ function CreateForm({
         e.preventDefault();
         if (!valid) return;
         create.mutate(
-          { name: value, exceptional },
+          { name: value, exceptional, parent },
           {
             onSuccess: () => {
-              notifications.show({ message: `« ${value} » créée.` });
+              notifications.show({
+                message: parent
+                  ? `« ${value} » créée dans « ${parent} ».`
+                  : `« ${value} » créée.`,
+              });
               onClose();
             },
             onError: (err) =>
@@ -332,6 +343,16 @@ function CreateForm({
                 ? `« ${value} » est traitée à part : choisis un autre nom`
                 : undefined
           }
+        />
+        <Select
+          label="Sous-catégorie de"
+          description="Facultatif : elle s’additionne sous cette catégorie dans les vues globales."
+          placeholder="Aucune (catégorie de premier niveau)"
+          data={parents}
+          value={parent}
+          onChange={setParent}
+          clearable
+          searchable
         />
         <Checkbox
           label="Hors train de vie : vacances, gros achats, payés par l’épargne"

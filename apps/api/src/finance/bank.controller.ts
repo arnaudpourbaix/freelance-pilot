@@ -193,6 +193,14 @@ class CreateCategoryBody {
   @IsOptional()
   @IsBoolean()
   exceptional?: boolean;
+
+  /** Catégorie parente ; absente ou null : premier niveau. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @IsNotEmpty({ message: 'Catégorie parente vide' })
+  @MaxLength(80, CATEGORY)
+  parent?: string | null;
 }
 
 class ExceptionalCategoryBody {
@@ -325,7 +333,7 @@ export class BankController {
   @Post('categories')
   @HttpCode(201)
   createCategory(@UserId() userId: number, @Body() body: CreateCategoryBody) {
-    return this.bank.createCategory(userId, body.name.replace(/\s+/g, ' '), body.exceptional ?? false);
+    return this.bank.createCategory(userId, body.name.replace(/\s+/g, ' '), body.exceptional ?? false, body.parent ?? null);
   }
 
   /** Supprime une catégorie inutilisée ; son nom passe en paramètre (il peut contenir « / »). */

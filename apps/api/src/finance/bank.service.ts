@@ -355,14 +355,10 @@ export class BankService {
       );
     if (parent === category) throw new BadRequestException('Une catégorie ne se rattache pas à elle-même');
     if (parent !== null) {
-      const [used, rows, children] = await Promise.all([
-        this.uses(userId, parent),
-        this.prisma.householdCategory.findMany({ where: { userId, category: parent } }),
+      const [children] = await Promise.all([
         this.prisma.householdCategory.count({ where: { userId, parent: category } }),
+        this.checkParent(userId, parent),
       ]);
-      if (rows.length === 0 && used.every((n) => n === 0)) throw new NotFoundException(`« ${parent} » introuvable`);
-      if (rows[0]?.parent)
-        throw new BadRequestException(`« ${parent} » est déjà une sous-catégorie de « ${rows[0].parent} »`);
       if (children > 0)
         throw new BadRequestException(`« ${category} » a des sous-catégories : elle ne se rattache pas à une autre`);
     }
@@ -372,6 +368,19 @@ export class BankService {
       update: { parent },
     });
     return { category, parent };
+  }
+
+  /** Parent possible : une catégorie connue, de premier niveau, pas traitée à part. */
+  private async checkParent(userId: number, parent: string) {
+    if ([...FIXED_CATEGORIES, TO_CLASSIFY].includes(parent))
+      throw new BadRequestException(`« ${parent} » est traitée à part : elle n'a pas de sous-catégorie`);
+    const [used, rows] = await Promise.all([
+      this.uses(userId, parent),
+      this.prisma.householdCategory.findMany({ where: { userId, category: parent } }),
+    ]);
+    if (rows.length === 0 && used.every((n) => n === 0)) throw new NotFoundException(`« ${parent} » introuvable`);
+    if (rows[0]?.parent)
+      throw new BadRequestException(`« ${parent} » est déjà une sous-catégorie de « ${rows[0].parent} »`);
   }
 
   /** Usages d'une catégorie du foyer : opérations, règles, lignes du budget. */
@@ -385,8 +394,11 @@ export class BankService {
     ]);
   }
 
-  /** Crée une catégorie du foyer, sans usage pour l'instant ; exceptionnelle si demandé. */
-  async createCategory(userId: number, category: string, exceptional: boolean) {
+  /**
+   * Crée une catégorie du foyer, sans usage pour l'instant ; exceptionnelle si demandé, et
+   * rattachée à une catégorie parente si elle est donnée.
+   */
+  async createCategory(userId: number, category: string, exceptional: boolean, parent: string | null = null) {
     if (FIXED_CATEGORIES.includes(category) || category === TO_CLASSIFY)
       throw new BadRequestException(`« ${category} » est traitée à part : choisis un autre nom`);
     const [used, existing] = await Promise.all([
@@ -394,8 +406,9 @@ export class BankService {
       this.prisma.householdCategory.count({ where: { userId, category } }),
     ]);
     if (existing > 0 || used.some((n) => n > 0)) throw new ConflictException(`« ${category} » existe déjà`);
-    await this.prisma.householdCategory.create({ data: { userId, category, exceptional } });
-    return { category, exceptional };
+    if (parent !== null) await this.checkParent(userId, parent);
+    await this.prisma.householdCategory.create({ data: { userId, category, exceptional, parent } });
+    return { category, exceptional, parent };
   }
 
   /** Supprime une catégorie du foyer inutilisée (créée ou marquée, sans opération, règle ni ligne). */

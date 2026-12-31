@@ -1072,8 +1072,8 @@ export function useCategoryMutations() {
   }
   return {
     create: useMutation({
-      mutationFn: (body: { name: string; exceptional: boolean }) =>
-        api.post<{ category: string; exceptional: boolean }>('/finance/bank/categories', body),
+      mutationFn: (body: { name: string; exceptional: boolean; parent: string | null }) =>
+        api.post<{ category: string; exceptional: boolean; parent: string | null }>('/finance/bank/categories', body),
       onSuccess,
     }),
     remove: useMutation({
