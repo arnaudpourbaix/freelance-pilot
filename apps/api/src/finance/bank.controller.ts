@@ -274,6 +274,12 @@ export class BankController {
     return this.bank.addCash(userId, body);
   }
 
+  /** Paiements mensuels du compte du foyer : coût, hausses, doublons possibles. */
+  @Get('recurring')
+  recurring(@UserId() userId: number) {
+    return this.bank.recurring(userId);
+  }
+
   @Shared('budget', 'operations')
   @Get('rules')
   rules(@UserId() userId: number, @Query() q: AccountQuery) {

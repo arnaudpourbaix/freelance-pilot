@@ -31,8 +31,6 @@ tient compte du foyer), solde bancaire, devis et clients, notes de frais et inde
 1. **Virements d'épargne** : rattacher les « VIR PERM » vers les comptes d'épargne à la répartition de
    l'épargne, pour qu'elle suive les montants réellement versés et non plus les montants prévus.
    Prérequis : lister quels libellés de virement sont de l'épargne, et vers quel support.
-2. **Paiements récurrents** : détecter les prélèvements qui reviennent chaque mois (forfaits mobiles,
-   alarme, streaming…), signaler les hausses de prix et les abonnements oubliés ou en double.
 
 ## Plus tard, peut-être
 

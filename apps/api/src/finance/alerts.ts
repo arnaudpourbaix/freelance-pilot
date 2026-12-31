@@ -21,6 +21,9 @@ export const OVERRUN_MIN = 1;
 /** Jours sans import au-delà desquels un relevé est réclamé. */
 export const IMPORT_DAYS = 30;
 
+/** Jours pendant lesquels la hausse d'un paiement récurrent est signalée. */
+export const INCREASE_DAYS = 60;
+
 /**
  * Catégories au-dessus de leur budget d'un mois (1 à 12), le plus gros dépassement d'abord. Sans
  * montant prévu ce mois-là, une catégorie n'a pas de budget à dépasser.

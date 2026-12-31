@@ -654,10 +654,24 @@ relevé, qui donnent le réel du budget.
 - **Dépense en espèces** : seule opération saisie à la main ; elle se supprime, pas une opération
   importée (on change sa catégorie).
 
-Trois vues : **Mois** (dépenses du budget, hors budget, opérations filtrables par catégorie et
+Quatre vues : **Mois** (dépenses du budget, hors budget, opérations filtrables par catégorie et
 recherche), **À classer** (celles de l'année choisie, regroupées par commerce, les plus fréquents
 d'abord ; un lien mène aux autres années où il en reste, sans les
-années passées pour le compte du foyer), **Règles**.
+années passées pour le compte du foyer), **Récurrents** (compte du foyer), **Règles**.
+
+**Récurrents** : ce qui est payé chaque mois (abonnements, assurances, crédits, dons), sur les douze
+mois avant le dernier relevé, avec le coût mensuel et annuel.
+
+- **Reconnaissance** : des paiements d'un même fournisseur espacés d'environ un mois. Un prélèvement
+  compte dès trois mois, une marque de téléphone ou de vidéo dès deux. Par carte, il faut en plus un
+  montant stable et peu de paiements : des courses régulières n'en font pas partie. Les virements,
+  retraits et chèques non plus. Plusieurs abonnements d'un même fournisseur sont séparés.
+- **Montant** : le médian des trois derniers, ou le dernier après une hausse.
+- **En hausse** : le dernier montant dépasse d'au moins 2 % et 0,50 € le dernier montant prélevé deux
+  fois de suite. Une facture qui change chaque mois n'est donc pas signalée.
+- **À comparer** : plusieurs abonnements de téléphone et internet, de vidéo et musique, ou deux
+  identiques chez un même fournisseur. À vérifier : ce peut être normal.
+- **Plus prélevés** : aucun paiement dans les 41 jours avant le dernier relevé.
 
 Sur chaque commerce à classer, **Rechercher** cherche son nom sur le web pour l'identifier
 (pas pour les virements, retraits, chèques et frais bancaires), et **Je ne sais pas** classe ses
@@ -1006,7 +1020,8 @@ Une fois les finances utilisées, la cloche signale :
   sans montant prévu ce mois-là n'est pas signalée ;
 - **Relevé à importer** : plus de 30 jours sans nouvelle opération importée, pour chaque compte déjà
   importé une fois. Une synchronisation Hiway vaut un import du compte pro. Lue, elle revient le
-  mois suivant.
+  mois suivant ;
+- **Prélèvement en hausse** : un paiement récurrent du foyer a augmenté dans les 60 derniers jours.
 
 Le contrôle est refait chaque matin et à chaque ouverture de la cloche : un changement du
 calendrier, des missions, des charges, des paramètres ou du foyer est donc vu sans rien

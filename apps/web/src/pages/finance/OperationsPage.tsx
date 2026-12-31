@@ -59,6 +59,7 @@ import {
 } from './pro.ts'
 import { ConditionRules } from './ConditionRules.tsx'
 import { HiwaySync } from './HiwaySync.tsx'
+import { RecurringPayments } from './RecurringPayments.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, UNKNOWN, money, readStatement, searchUrl, useCategories } from './categories.ts'
 import { useCanWrite } from '../../sharing.ts'
@@ -875,6 +876,7 @@ function Operations({ open }: { open: OperationsState | null }) {
           ...(pro ? [{ value: 'check', label: 'Rapprochement' }] : []),
           { value: 'month', label: 'Mois' },
           { value: 'to-classify', label: count ? `${pending} (${count})` : pending },
+          ...(pro ? [] : [{ value: 'recurring', label: 'Récurrents' }]),
           { value: 'rules', label: 'Règles' },
         ]}
         style={{ alignSelf: 'flex-start' }}
@@ -885,6 +887,8 @@ function Operations({ open }: { open: OperationsState | null }) {
         <MonthOperations key={`${account}-${year}`} year={year} categories={categories} account={account} />
       ) : view === 'to-classify' ? (
         <ToClassify year={year} categories={categories} account={account} />
+      ) : view === 'recurring' && !pro ? (
+        <RecurringPayments />
       ) : (
         <Rules categories={categories} account={account} />
       )}

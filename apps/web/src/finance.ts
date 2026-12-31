@@ -978,6 +978,34 @@ export const useDefaultRules = () =>
     queryFn: () => api.get<DefaultRule[]>('/finance/bank/default-rules'),
   })
 
+/** Abonnement, assurance, crédit : un paiement qui revient chaque mois. */
+export type RecurringPayment = {
+  supplier: string
+  category: string | null
+  family: string | null
+  monthly: number
+  first: Day
+  last: Day
+  /** Encore prélevé d'après le dernier relevé. */
+  active: boolean
+  increase: { from: number; to: number; since: Day } | null
+  payments: { date: Day; amount: number }[]
+}
+export type RecurringYear = {
+  lastDay: Day | null
+  /** Coût mensuel des paiements en cours. */
+  monthly: number
+  items: RecurringPayment[]
+  /** Abonnements de même famille, ou identiques chez un même fournisseur. */
+  overlaps: { label: string; suppliers: string[]; count: number; monthly: number }[]
+}
+
+export const useRecurring = () =>
+  useQuery({
+    queryKey: [...BANK, 'recurring'],
+    queryFn: () => api.get<RecurringYear>('/finance/bank/recurring'),
+  })
+
 /** Règles du compte du foyer selon le montant ou le jour, dans l'ordre où elles s'appliquent. */
 export const useConditionRules = () =>
   useQuery({

@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { formatDay, frenchDay, parseDay, today } from '../common/dates.js';
+import { addDays, formatDay, frenchDay, parseDay, today } from '../common/dates.js';
 import { NotificationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { importDue, type FinanceAlert } from './alerts.js';
+import { INCREASE_DAYS, euros, importDue, type FinanceAlert } from './alerts.js';
 import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
+import { monthlyTotal, overlaps, recurringPayments } from './recurring.js';
 import { conditionFor, type Condition } from './conditions.js';
 import { matchOperations, type ExternalOperation } from './external.js';
 import { FinanceService } from './finance.service.js';
@@ -461,11 +462,55 @@ export class BankService {
   }
 
   /**
+   * Paiements mensuels du compte du foyer, sur les douze mois avant la dernière opération
+   * importée : leur coût, leurs hausses, et ceux qui font peut-être double emploi.
+   */
+  async recurring(userId: number) {
+    const { lastDay } = await this.bounds(userId);
+    if (!lastDay) return { lastDay, monthly: 0, items: [], overlaps: [] };
+    const rows = await this.prisma.bankTransaction.findMany({
+      where: {
+        userId,
+        account: 'PERSO',
+        fitid: { not: null },
+        amount: { lt: 0 },
+        date: { gte: addDays(parseDay(lastDay), -366) },
+      },
+      select: { merchant: true, date: true, amount: true, category: true },
+    });
+    const items = recurringPayments(
+      rows.map((r) => ({ ...r, date: formatDay(r.date), amount: -r.amount })),
+      lastDay,
+    );
+    return { lastDay, monthly: monthlyTotal(items), items, overlaps: overlaps(items) };
+  }
+
+  /** Hausses récentes des paiements récurrents en cours. */
+  private async increaseAlerts(userId: number, day: Date): Promise<FinanceAlert[]> {
+    const since = formatDay(addDays(day, -INCREASE_DAYS));
+    const { items } = await this.recurring(userId);
+    return items.flatMap(({ supplier, active, increase }) =>
+      active && increase && increase.since >= since
+        ? {
+            type: NotificationType.RECURRING_INCREASE,
+            message: `${supplier} : ${euros(increase.to)} prélevés le ${frenchDay(parseDay(increase.since))} au lieu de ${euros(increase.from)}`,
+            dedupeKey: `RECURRING_INCREASE:${userId}:${supplier}:${increase.since}:${increase.to}`,
+          }
+        : [],
+    );
+  }
+
+  /** Alertes du compte : relevés à importer, paiements récurrents en hausse. */
+  async alerts(userId: number, now = new Date()): Promise<FinanceAlert[]> {
+    const day = today(now);
+    return [...(await this.importAlerts(userId, day)), ...(await this.increaseAlerts(userId, day))];
+  }
+
+  /**
    * Comptes sans relevé importé depuis plus de 30 jours. Compte pro : une synchronisation d'un
    * connecteur vaut un import. La clé suit le mois : l'alerte lue revient le mois suivant.
    */
-  async alerts(userId: number, now = new Date()): Promise<FinanceAlert[]> {
-    const day = today(now);
+  private async importAlerts(userId: number, day: Date): Promise<FinanceAlert[]> {
     const [imports, connection] = await Promise.all([
       this.prisma.bankTransaction.groupBy({
         by: ['account'],

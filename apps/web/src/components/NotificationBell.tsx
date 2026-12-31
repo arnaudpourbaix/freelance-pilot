@@ -32,6 +32,7 @@ import {
   IconMailOpened,
   IconPigMoney,
   IconScale,
+  IconTrendingUp,
   IconWallet,
   type Icon,
 } from '@tabler/icons-react'
@@ -59,6 +60,7 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   INVOICE_GAP: { icon: IconFileInvoice, color: 'orange', label: 'Facture à vérifier' },
   BUDGET_EXCEEDED: { icon: IconWallet, color: 'orange', label: 'Budget dépassé' },
   IMPORT_REMINDER: { icon: IconFileImport, color: 'blue', label: 'Relevé à importer' },
+  RECURRING_INCREASE: { icon: IconTrendingUp, color: 'orange', label: 'Prélèvement en hausse' },
 }
 
 /** Page ouverte par une notification : la piste, ou les finances. */
@@ -67,7 +69,7 @@ function target(n: AppNotification) {
   if (n.type === 'FINANCE_PARAMETER_MISSING') return '/finances/parametres'
   if (n.type.startsWith('INVOICE_')) return '/finances/factures'
   if (n.type === 'BUDGET_EXCEEDED') return '/finances/budget'
-  if (n.type === 'IMPORT_REMINDER') return '/finances/operations'
+  if (n.type === 'IMPORT_REMINDER' || n.type === 'RECURRING_INCREASE') return '/finances/operations'
   if (n.type === 'OPTIMIZATION_OUTDATED') return '/finances/optimisation'
   return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }

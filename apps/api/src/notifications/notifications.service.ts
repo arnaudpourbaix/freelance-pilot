@@ -279,13 +279,14 @@ export class NotificationsService {
       ACTION_DUE_TODAY: 4,
       INVOICE_GAP: 5,
       BUDGET_EXCEEDED: 6,
-      STALE_OPPORTUNITY: 7,
-      NO_RESPONSE: 8,
-      CAF_CEILING_NEAR: 9,
-      IMPORT_REMINDER: 10,
-      OPTIMIZATION_OUTDATED: 11,
-      ACTION_UPCOMING: 12,
-      FINANCE_PARAMETER_MISSING: 13,
+      RECURRING_INCREASE: 7,
+      STALE_OPPORTUNITY: 8,
+      NO_RESPONSE: 9,
+      CAF_CEILING_NEAR: 10,
+      IMPORT_REMINDER: 11,
+      OPTIMIZATION_OUTDATED: 12,
+      ACTION_UPCOMING: 13,
+      FINANCE_PARAMETER_MISSING: 14,
     };
     const due = (n: (typeof items)[number]) =>
       n.action?.dueDate?.getTime() ?? 0;

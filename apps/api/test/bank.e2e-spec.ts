@@ -375,6 +375,26 @@ describe('Opérations du compte (e2e)', () => {
     await as.get('/notifications').expect(200);
   });
 
+  it('reconnaît les paiements récurrents et signale une hausse', async () => {
+    const { user, cookie } = await createUser(app, 'bank-recurring');
+    const as = client(app, cookie);
+    const empty = await as.get('/finance/bank/recurring').expect(200);
+    expect(empty.body).toEqual({ lastDay: null, monthly: 0, items: [], overlaps: [] });
+    const line = (month: string, amount: string) =>
+      `<STMTTRN><DTPOSTED>2026${month}05\n<TRNAMT>-${amount}\n<FITID>r${month}\n<NAME>PRELEVEMENT\n<MEMO>PRELEVEMENT EUROPEEN DE: SALLE DE SPORT ID: X1\n</STMTTRN>`;
+    const content = `<OFX>${line('09', '30.00')}${line('10', '30.00')}${line('11', '30.00')}${line('12', '35.00')}</OFX>`;
+    await as.post('/finance/bank/import').send({ content }).expect(200);
+    expect((await as.get('/finance/bank/recurring').expect(200)).body).toMatchObject({
+      lastDay: '2026-12-05',
+      monthly: 35,
+      items: [{ supplier: 'SALLE DE SPORT', active: true, increase: { from: 30, to: 35, since: '2026-12-05' } }],
+    });
+    const alerts = async (day: string) => (await app.get(BankService).alerts(user.id, new Date(`${day}T12:00:00`))).filter((a) => a.type === 'RECURRING_INCREASE');
+    expect((await alerts('2026-12-31')).map((a) => a.message)).toEqual(['SALLE DE SPORT : 35 € prélevés le 05/12/2026 au lieu de 30 €']);
+    expect(await alerts('2027-03-01')).toEqual([]);
+    await as.get('/notifications').expect(200);
+  });
+
   it('isole les opérations de chaque utilisateur', async () => {
     const [mine] = await december();
     expect((await month(2026, 12, other)).transactions).toEqual([]);
