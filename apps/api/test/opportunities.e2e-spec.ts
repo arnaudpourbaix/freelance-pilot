@@ -296,6 +296,9 @@ describe('Opportunities (e2e)', () => {
     const byQ = (await http().get('/opportunities?q=globex').expect(200))
       .body as Opportunity[];
     expect(byQ).toHaveLength(2);
+    const accented = (await http().get('/opportunities?q=' + encodeURIComponent('glôbéx')).expect(200))
+      .body as { id: number }[];
+    expect(accented).toHaveLength(byQ.length);
     const byRef = (await http().get('/opportunities?q=REF-42').expect(200))
       .body as Opportunity[];
     expect(byRef.map((o) => o.id)).toEqual([id]);

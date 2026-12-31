@@ -38,6 +38,7 @@ import {
   validDates,
 } from '../common/follow-up.js';
 import type { StageKind } from '../generated/prisma/enums.js';
+import { searchIn } from '../common/search.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   destinationOf,
@@ -231,21 +232,8 @@ export class OpportunitiesService {
       stageFilters.push({ stageId: { in: query.stageIds } });
     if (query.active) stageFilters.push(openStageFilter);
     if (stageFilters.length) where.AND = stageFilters;
-    if (query.q) {
-      // Recherche insensible à la casse (Postgres est sensible par défaut).
-      const contains = { contains: query.q, mode: 'insensitive' as const };
-      where.OR = [
-        { reference: contains },
-        { title: contains },
-        { location: contains },
-        { company: { name: contains } },
-        { intermediary: { name: contains } },
-        { contacts: { some: { contact: { name: contains } } } },
-        { tags: { some: { name: contains } } },
-      ];
-    }
 
-    const [rows, companyCounts, settings] = await Promise.all([
+    const [all, companyCounts, settings] = await Promise.all([
       this.prisma.opportunity.findMany({
         where,
         include: listInclude,
@@ -259,6 +247,21 @@ export class OpportunitiesService {
       }),
       this.settings(userId),
     ]);
+    // Recherche sans accents ni casse : faite ici, Postgres distingue les accents.
+    const { q } = query;
+    const rows = !q
+      ? all
+      : all.filter((o) =>
+          searchIn(q, [
+            o.reference,
+            o.title,
+            o.location,
+            o.company?.name,
+            o.intermediary?.name,
+            ...o.contacts.map((c) => c.contact.name),
+            ...o.tags.map((t) => t.name),
+          ]),
+        );
     const transitOf = await this.transitOf(userId, rows);
     const duplicated = new Set(
       companyCounts
