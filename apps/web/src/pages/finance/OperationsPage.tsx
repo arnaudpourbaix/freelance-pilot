@@ -62,6 +62,7 @@ import { HiwaySync } from './HiwaySync.tsx'
 import { RecurringPayments } from './RecurringPayments.tsx'
 import { AddChargeModal, RetainActualModal, type ActualSource } from './proCharge.tsx'
 import { OUTSIDE, SAVINGS, UNKNOWN, isExpense, money, readStatement, searchUrl, useCategories } from './categories.ts'
+import { filterGroups } from './toClassifyFilter.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { useYear } from './useYear.ts'
 
@@ -314,19 +315,26 @@ function MonthOperations({ year, categories, account }: { year: number; categori
 
 function MerchantCard({
   group,
+  of,
   onClassify,
   onAddCharge,
   categories,
   account,
 }: {
   group: MerchantGroup
+  /** Opérations du commerce avant le filtre : plus que celles du groupe s'il en cache. */
+  of: number
   onClassify: () => void
   onAddCharge: () => void
   categories: string[]
   account: Account
 }) {
-  const [open, setOpen] = useState(false)
-  const canWrite = useCanWrite('operations')
+  const [toggled, setOpen] = useState(false)
+  // Filtre qui cache une partie du commerce : ses opérations se classent une à une, car classer
+  // le commerce toucherait aussi celles qu'on ne voit pas.
+  const partial = group.count < of
+  const open = toggled || partial
+  const canWrite = useCanWrite('operations') && !partial
   const pro = account === 'PRO'
   const { classifyMerchant } = useBankMutations(account)
   const search = searchUrl(group.merchant)
@@ -348,10 +356,17 @@ function MerchantCard({
           <Text fw={500} style={{ overflowWrap: 'anywhere' }}>
             {group.merchant}
           </Text>
-          <Anchor component="button" type="button" size="sm" onClick={() => setOpen(!open)}>
-            {group.count} opération{group.count > 1 ? 's' : ''} · {group.total < 0 ? '−' : '+'}{' '}
-            {money(Math.abs(group.total))}
-          </Anchor>
+          {partial ? (
+            <Text size="sm" c="dimmed">
+              {group.count} opération{group.count > 1 ? 's' : ''} sur {of} · {group.total < 0 ? '−' : '+'}{' '}
+              {money(Math.abs(group.total))}, à {pro ? 'rattacher' : 'classer'} une à une
+            </Text>
+          ) : (
+            <Anchor component="button" type="button" size="sm" onClick={() => setOpen(!open)}>
+              {group.count} opération{group.count > 1 ? 's' : ''} · {group.total < 0 ? '−' : '+'}{' '}
+              {money(Math.abs(group.total))}
+            </Anchor>
+          )}
         </div>
         {canWrite && (
           <Button size="xs" onClick={onClassify} style={{ flexShrink: 0 }}>
@@ -404,6 +419,7 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
   const [, setYear] = useYear()
   const [group, setGroup] = useState<MerchantGroup | null>(null)
   const [charge, setCharge] = useState<ChargeSource | null>(null)
+  const [search, setSearch] = useState('')
   const pro = account === 'PRO'
   if (isPending)
     return (
@@ -413,6 +429,8 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
     )
   if (isError) return <Alert color="red">{error.message}</Alert>
   const { groups } = data
+  const shown = filterGroups(groups, search)
+  const found = shown.reduce((n, s) => n + s.group.count, 0)
   // Reste à classer d'autres années : un lien pour y passer. Compte du foyer : les années passées
   // ne sont plus signalées, leur budget est terminé.
   const thisYear = Number(today().slice(0, 4))
@@ -450,11 +468,26 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
           ? `${groups.length} fournisseur${groups.length > 1 ? 's' : ''} sans correspondance en ${year}, les plus fréquents d’abord. Rattache chacun à un poste prévu, ou ajoute-le aux charges s’il n’était pas prévu.`
           : `${groups.length} commerce${groups.length > 1 ? 's' : ''} inconnu${groups.length > 1 ? 's' : ''} en ${year}, les plus fréquents d’abord. Classe un commerce d’un coup, ou ouvre ses opérations pour les classer une à une.`}
       </Text>
+      <TextInput
+        aria-label="Filtrer les opérations à classer"
+        placeholder="Libellé ou montant (250 ou 12,50)"
+        leftSection={<IconSearch size={16} />}
+        rightSection={search && <CloseButton size="sm" aria-label="Effacer le filtre" onClick={() => setSearch('')} />}
+        value={search}
+        onChange={(e) => setSearch(e.currentTarget.value)}
+        maw={420}
+      />
+      {search.trim() && (
+        <Text size="sm" c="dimmed" role="status">
+          {found ? `${found} opération${found > 1 ? 's' : ''} trouvée${found > 1 ? 's' : ''}.` : 'Aucune opération ne correspond.'}
+        </Text>
+      )}
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xs">
-        {groups.map((g) => (
+        {shown.map(({ group: g, of }) => (
           <MerchantCard
             key={g.merchant}
             group={g}
+            of={of}
             onClassify={() => setGroup(g)}
             onAddCharge={() => setCharge(chargeSource({ group: g }))}
             categories={categories}

@@ -682,6 +682,10 @@ mois avant le dernier relevé, avec le coût mensuel et annuel.
   identiques chez un même fournisseur. À vérifier : ce peut être normal.
 - **Plus prélevés** : aucun paiement dans les 41 jours avant le dernier relevé.
 
+Le filtre d'**À classer** cherche un libellé ou un montant : « 250 » trouve de 250,00 à 250,99 €,
+« 12,50 » ce montant exact. Un commerce dont le filtre cache des opérations se classe opération par
+opération : le classer d'un coup toucherait aussi celles qu'on ne voit pas.
+
 Sur chaque commerce à classer, **Rechercher** cherche son nom sur le web pour l'identifier
 (pas pour les virements, retraits, chèques et frais bancaires), et **Je ne sais pas** classe ses
 opérations de l'année en « Inconnu » : elles comptent comme une dépense, sans règle.
