@@ -11,6 +11,7 @@ import {
   Stack,
   Text,
   TextInput,
+  Tooltip,
   UnstyledButton,
 } from '@mantine/core'
 import { modals } from '@mantine/modals'
@@ -95,7 +96,24 @@ function TransactionRow({
           <Text size="sm" fw={500} c={t.amount > 0 ? 'teal' : undefined} style={{ whiteSpace: 'nowrap' }}>
             {signed(t.amount)}
           </Text>
-          <CategoryBadge category={t.category} account={account} />
+          <Group gap={4} wrap="nowrap">
+            {t.classifiedBy === 'DEFAULT' && (
+              <Tooltip
+                label={
+                  account === 'PRO'
+                    ? 'Rattachement automatique, sans règle mémorisée'
+                    : 'Classement automatique par mot-clé, sans règle mémorisée (voir l’onglet Règles)'
+                }
+                multiline
+                w={240}
+              >
+                <Text span size="xs" c="dimmed" fs="italic">
+                  auto
+                </Text>
+              </Tooltip>
+            )}
+            <CategoryBadge category={t.category} account={account} />
+          </Group>
         </Stack>
       </Group>
     </UnstyledButton>

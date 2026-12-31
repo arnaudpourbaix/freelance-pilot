@@ -115,29 +115,58 @@ export function merchantOf(name: string, memo: string): string {
   return words(n, 3) || words(m, 3) || 'OPERATION';
 }
 
+/** Mot-clé de départ : expression du commerce, catégorie, et sa description à l'écran. */
+type Keyword = { re: RegExp; category: string; match: string };
+
+/** Un des mots, entier, dans le commerce ; affichés sans leur syntaxe (FROMAG… , EAU(X)). */
+const anyOf = (category: string, words: string[]): Keyword => ({
+  re: new RegExp(`\\b(${words.join('|')})\\b`),
+  category,
+  match: words.map((w) => w.replace(/\\w\*/g, '…').replace(/\\\./g, '.').replace(/(\w)\?/g, '($1)')).join(', '),
+});
+
 /** Mots-clés de départ, par catégorie : appliqués quand aucune règle mémorisée ne s'applique. */
-const KEYWORDS: [RegExp, string][] = [
-  [/^VIR ← (CPAM|AXA|MUTUELLE|HARMONIE|MGEN|MALAKOFF|ALAN)\b/, 'Santé'],
-  [/^PRLV D\.?G\.?F\.?I\.?P\.? IMPOT PAS\b/, OUTSIDE],
-  [/^ECHEANCE PRET$/, 'Logement'],
-  [/^BANQUE$/, 'Banque'],
-  [
-    /\b(CARREFOUR|LECLERC|AUCHAN|INTERMARCHE|LIDL|ALDI|MONOPRIX|FRANPRIX|CASINO|PICARD|BIOCOOP|NATURALIA|SO\.BIO|GRAND FRAIS|BOUCHERIE|BOULANGERIE|PATISSERIE|PRIMEUR|FROMAG\w*|PAIN)\b/,
-    'Courses',
-  ],
-  [/\b(TOTAL|ESSO|SHELL|AVIA|STATION|SNCF|RATP|NAVIGO|SANEF|APRR|VINCI|PEAGE|UBER)\b/, 'Transport'],
-  [/\b(EDF|ENGIE|VEOLIA|SUEZ|TOTALENERGIES|EAUX?)\b/, 'Énergie et eau'],
-  [/\b(PHARMACIE|PHIE|DOCTOLIB|MEDECIN|DENTISTE|OPTIC\w*|LABORATOIRE|DR)\b/, 'Santé'],
-  [/\b(NETFLIX|SPOTIFY|DISNEY|DEEZER|CANAL|AMAZON PRIME|FREE MOBILE|FREE TELECOM|ORANGE|SFR|BOUYGUES|LEBARA|SOSH)\b/, 'Abonnements'],
-  [/\b(DECATHLON|CINEMA|PATHE|UGC|FNAC|CULTURA)\b/, 'Loisirs'],
+const KEYWORDS: Keyword[] = [
+  {
+    re: /^VIR ← (CPAM|AXA|MUTUELLE|HARMONIE|MGEN|MALAKOFF|ALAN)\b/,
+    category: 'Santé',
+    match: 'Virement reçu de CPAM, AXA, MUTUELLE, HARMONIE, MGEN, MALAKOFF, ALAN',
+  },
+  { re: /^PRLV D\.?G\.?F\.?I\.?P\.? IMPOT PAS\b/, category: OUTSIDE, match: 'Prélèvement à la source (DGFIP IMPOT PAS)' },
+  { re: /^ECHEANCE PRET$/, category: 'Logement', match: 'Échéance de prêt' },
+  { re: /^BANQUE$/, category: 'Banque', match: 'Frais et cotisations de la banque' },
+  anyOf('Courses', [
+    'CARREFOUR', 'LECLERC', 'AUCHAN', 'INTERMARCHE', 'LIDL', 'ALDI', 'MONOPRIX', 'FRANPRIX', 'CASINO', 'PICARD',
+    'BIOCOOP', 'NATURALIA', 'SO\\.BIO', 'GRAND FRAIS', 'BOUCHERIE', 'BOULANGERIE', 'PATISSERIE', 'PRIMEUR',
+    'FROMAG\\w*', 'PAIN',
+  ]),
+  anyOf('Transport', ['TOTAL', 'ESSO', 'SHELL', 'AVIA', 'STATION', 'SNCF', 'RATP', 'NAVIGO', 'SANEF', 'APRR', 'VINCI', 'PEAGE', 'UBER']),
+  anyOf('Énergie et eau', ['EDF', 'ENGIE', 'VEOLIA', 'SUEZ', 'TOTALENERGIES', 'EAUX?']),
+  anyOf('Santé', ['PHARMACIE', 'PHIE', 'DOCTOLIB', 'MEDECIN', 'DENTISTE', 'OPTIC\\w*', 'LABORATOIRE', 'DR']),
+  anyOf('Abonnements', [
+    'NETFLIX', 'SPOTIFY', 'DISNEY', 'DEEZER', 'CANAL', 'AMAZON PRIME', 'FREE MOBILE', 'FREE TELECOM', 'ORANGE', 'SFR',
+    'BOUYGUES', 'LEBARA', 'SOSH',
+  ]),
+  anyOf('Loisirs', ['DECATHLON', 'CINEMA', 'PATHE', 'UGC', 'FNAC', 'CULTURA']),
 ];
+
+/**
+ * Classement automatique du compte du foyer, dans l'ordre où il s'applique (le premier qui
+ * correspond gagne), pour l'afficher : description et catégorie de départ.
+ */
+export function defaultRules(): { match: string; category: string }[] {
+  return [
+    ...KEYWORDS.map(({ match, category }) => ({ match, category })),
+    { match: 'Autre virement reçu (revenus, déjà dans les rentrées)', category: OUTSIDE },
+  ];
+}
 
 /**
  * Catégorie de départ d'une opération sans règle mémorisée, ou null (à classer). Une rentrée
  * qui n'est pas un remboursement reconnu est hors budget : revenus, déjà dans les rentrées.
  */
 export function defaultCategory(merchant: string, amount: number): string | null {
-  for (const [re, category] of KEYWORDS) if (re.test(merchant)) return category;
+  for (const { re, category } of KEYWORDS) if (re.test(merchant)) return category;
   if (amount > 0 && merchant.startsWith('VIR ←')) return OUTSIDE;
   return null;
 }

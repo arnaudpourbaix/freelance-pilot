@@ -33,6 +33,7 @@ import {
   useBankMutations,
   useBankYear,
   useCategoryRules,
+  useDefaultRules,
   useToClassify,
   type Account,
   type BankTransaction,
@@ -467,6 +468,55 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
 // ---------------------------------------------------------------- Règles
 
 function Rules({ categories, account }: { categories: string[]; account: Account }) {
+  return (
+    <Stack gap="lg">
+      <SavedRules categories={categories} account={account} />
+      {account === 'PERSO' && <DefaultRules />}
+    </Stack>
+  )
+}
+
+/**
+ * Classement automatique du compte du foyer : les mots-clés appliqués aux opérations dont le
+ * commerce n'a pas de règle mémorisée, dans l'ordre (le premier qui correspond gagne).
+ */
+function DefaultRules() {
+  const { data } = useDefaultRules()
+  if (!data) return null
+  return (
+    <Stack gap="xs">
+      <div>
+        <Title order={5}>Classement automatique</Title>
+        <Text size="sm" c="dimmed">
+          Sans règle mémorisée pour son commerce, une opération prend la catégorie du premier mot-clé
+          trouvé dans son libellé : elle est marquée « auto ». Une règle mémorisée passe toujours devant.
+        </Text>
+      </div>
+      <Card withBorder py={0}>
+        {data.map((r, i) => (
+          <Group
+            key={i}
+            justify="space-between"
+            wrap="nowrap"
+            align="flex-start"
+            gap="md"
+            py={8}
+            style={{ borderTop: i ? '1px solid var(--mantine-color-default-border)' : undefined }}
+          >
+            <Text size="sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+              {r.match}
+            </Text>
+            <Badge color="gray" variant="light" style={{ flexShrink: 0, textTransform: 'none' }}>
+              {r.category}
+            </Badge>
+          </Group>
+        ))}
+      </Card>
+    </Stack>
+  )
+}
+
+function SavedRules({ categories, account }: { categories: string[]; account: Account }) {
   const pro = account === 'PRO'
   const { data, isPending, isError, error } = useCategoryRules(true, account)
   const { updateRule, removeRule } = useBankMutations(account)

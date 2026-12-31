@@ -239,6 +239,13 @@ export class BankController {
     return this.bank.rules(userId, q.account);
   }
 
+  /** Classement automatique du compte du foyer, appliqué sans règle mémorisée. */
+  @Shared('budget', 'operations')
+  @Get('default-rules')
+  defaultRules(@UserId() userId: number) {
+    return this.bank.defaultRules(userId);
+  }
+
   /** Catégories du foyer et leurs renommages : le budget et les opérations s'en servent. */
   @Shared('budget', 'operations')
   @Get('categories')

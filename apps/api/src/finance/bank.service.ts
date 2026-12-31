@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay } from '../common/dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { OUTSIDE, defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
+import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
 import { FinanceService } from './finance.service.js';
@@ -466,6 +466,15 @@ export class BankService {
     if (t.fitid !== null)
       throw new BadRequestException('Une opération importée du relevé ne se supprime pas : change sa catégorie');
     await this.prisma.bankTransaction.delete({ where: { id } });
+  }
+
+  /**
+   * Classement automatique du compte du foyer (sans règle mémorisée), catégories sous leur
+   * nouveau nom si elles ont été renommées.
+   */
+  async defaultRules(userId: number) {
+    const renames = await this.renames(userId);
+    return defaultRules().map((r) => ({ ...r, category: renames.get(r.category) ?? r.category }));
   }
 
   /** Règles de classement, avec le nombre d'opérations qu'elles classent. */

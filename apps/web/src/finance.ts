@@ -956,6 +956,15 @@ export const useToClassify = (year: number, account: Account = 'PERSO') =>
     queryFn: () => api.get<ToClassify>(`/finance/bank/to-classify?year=${year}${acc(account, '&')}`),
   })
 
+/** Classement automatique du compte du foyer : description du commerce et catégorie. */
+export type DefaultRule = { match: string; category: string }
+
+export const useDefaultRules = () =>
+  useQuery({
+    queryKey: [...BANK, 'default-rules'],
+    queryFn: () => api.get<DefaultRule[]>('/finance/bank/default-rules'),
+  })
+
 export const useCategoryRules = (enabled = true, account: Account = 'PERSO') =>
   useQuery({
     queryKey: [...BANK, account, 'rules'],

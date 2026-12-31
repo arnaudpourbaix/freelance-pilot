@@ -618,7 +618,10 @@ relevé, qui donnent le réel du budget.
   libellé court.
 - **Classement** : dans l'ordre, la règle du commerce, sinon un classement automatique (grandes
   enseignes en Courses, carburant en Transport, remboursements CPAM et mutuelles en Santé, impôt
-  à la source et rentrées en Hors budget, prêt en Logement…), sinon **À classer**.
+  à la source et rentrées en Hors budget, prêt en Logement…), sinon **À classer**. Une opération
+  classée automatiquement est marquée « auto » dans la liste (infobulle) ; ce classement n'est
+  pas une règle : la liste de ses mots-clés, dans l'ordre où ils s'appliquent, est sous les
+  règles de l'onglet **Règles** (compte du foyer).
 - **Classer** une opération ou tout un commerce : « Mémoriser pour les prochaines » (coché par
   défaut) crée la règle du commerce, qui reclasse aussi ses autres opérations. Décoché, seule
   l'opération change, et elle est **classée à la main** : aucune règle ne la changera. Une

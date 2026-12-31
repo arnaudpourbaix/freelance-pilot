@@ -1,4 +1,4 @@
-import { OUTSIDE, defaultCategory, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
+import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { TO_CLASSIFY, categoryTotals, categoryYear } from './budget.js';
 import { SAMPLE_OFX } from '../../test/bank-sample.js';
 
@@ -24,6 +24,19 @@ describe('relevé OFX', () => {
     expect(parseOfx(xml)).toEqual([{ fitid: 'A1', posted: '2026-01-05', amount: -4.2, name: 'BOULANGERIE & CO', memo: '' }]);
     expect(() => parseOfx('date;montant\n2026-01-01;-3')).toThrow(/pas un relevé OFX/);
     expect(() => parseOfx('<OFX><STMTTRN><TRNAMT>-3</STMTTRN></OFX>')).toThrow(/n° 1 illisible/);
+  });
+});
+
+describe('classement automatique affiché', () => {
+  it('décrit les mots-clés sans leur syntaxe, dans l’ordre où ils s’appliquent', () => {
+    const rules = defaultRules();
+    const courses = rules.find((r) => r.category === 'Courses')!;
+    expect(courses.match).toContain('CARREFOUR');
+    expect(courses.match).toContain('SO.BIO');
+    expect(courses.match).toContain('FROMAG…');
+    expect(rules.find((r) => r.category === 'Énergie et eau')!.match).toContain('EAU(X)');
+    expect(rules.at(-1)!.category).toBe(OUTSIDE);
+    expect(defaultCategory('SO.BIO MELUN', -10)).toBe('Courses');
   });
 });
 
