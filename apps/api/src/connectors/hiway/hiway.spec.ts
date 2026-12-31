@@ -32,6 +32,7 @@ describe('opération Hiway', () => {
     ['CREDIT', 'SOFTWARE_SUBSCRIPTION', undefined, 'Opération'],
     ['CREDIT', null, undefined, 'Virement reçu'],
     ['DEBIT', 'MANAGERS_INCOME_N', 'Rémunération', 'Virement émis'],
+    ['DEBIT', 'BNC_N', 'Rémunération', 'Virement émis'],
     ['DEBIT', 'VAT_PAYMENT', 'TVA', 'Prélèvement'],
     ['DEBIT', 'CORPORATE_TAX', 'Impôt sur les sociétés', 'Prélèvement'],
     ['DEBIT', 'TRAVEL', undefined, 'Opération'],

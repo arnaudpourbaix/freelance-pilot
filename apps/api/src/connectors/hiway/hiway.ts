@@ -46,7 +46,8 @@ function kind(t: HiwayTransaction): { label: string; target?: string } {
     if (c === 'INVOICE' || /^CLIENTS(_|$)/.test(c)) return { label: SWAN_TYPES.TRANSFER_IN, target: PRO_TARGETS.RECEIPTS };
     return { label: c ? other : SWAN_TYPES.TRANSFER_IN };
   }
-  if (/^MANAGERS_INCOME(_|$)/.test(c)) return { label: SWAN_TYPES.TRANSFER_OUT, target: PRO_TARGETS.PAY };
+  // BNC_N : la même rémunération, selon la façon dont Hiway a classé le virement.
+  if (/^(MANAGERS_INCOME|BNC)(_|$)/.test(c)) return { label: SWAN_TYPES.TRANSFER_OUT, target: PRO_TARGETS.PAY };
   if (/^URSSAF(_|$)/.test(c)) return { label: SWAN_TYPES.DIRECT_DEBIT, target: PRO_TARGETS.CONTRIBUTIONS };
   if (c === 'VAT_PAYMENT') return { label: SWAN_TYPES.DIRECT_DEBIT, target: PRO_TARGETS.VAT };
   if (c === 'CORPORATE_TAX') return { label: SWAN_TYPES.DIRECT_DEBIT, target: PRO_TARGETS.CORPORATE_TAX };
