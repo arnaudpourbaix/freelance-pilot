@@ -871,6 +871,17 @@ describe('trésorerie mois par mois', () => {
     expect(c.payDeferred).toBe(1_000);
   });
 
+  it('ne verse rien avant l’ouverture du compte, même un rattrapage', () => {
+    // Tous les mois ouverts saisis, sous le total de l'année : le reste est à rattraper.
+    const payments = [null, null, null, null, null, 0, 0, 1_000, 1_000, 1_000, 1_000, 1_000];
+    // Travail de juin encaissé en août : les mois suivants sont couverts, l'apport paraît libre.
+    const invoices = [{ year: 2027, month: 6, amount: 10_000, paymentDays: 30 }];
+    const c = cashFlow({ ...base, openingCash: 500, pay: 12_000, floor: 0, startMonth: 6, payments, invoices });
+    expect(c.months.slice(0, 5).map((m) => m.pay)).toEqual([0, 0, 0, 0, 0]);
+    expect(c.payDeferred).toBe(7_000);
+    expect(c.closing).toBe(5_500);
+  });
+
   it('trouve le mois où le compte est au plus bas', () => {
     const c = cashFlow({
       ...base,

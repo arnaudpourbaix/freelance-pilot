@@ -486,7 +486,9 @@ export function cashFlow(o: {
     const paid = fixedPay[i];
     const entered = o.payments?.[i] != null;
     let pay: number;
-    if (paid !== null && m.active) pay = paid;
+    // Compte pas encore ouvert : rien ne sort, le dû est reporté.
+    if (!m.active) pay = 0;
+    else if (paid !== null) pay = paid;
     else if (floor === null) pay = Math.max(0, due);
     else {
       // Le mois d'abord, sans passer sous le seuil ; au moins minPay en puisant dans la
