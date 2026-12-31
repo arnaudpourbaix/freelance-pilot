@@ -13,7 +13,7 @@ export const FEATURES: { key: Feature; label: string; paths: string[]; readOnly?
   },
   { key: 'treasury', label: 'Trésorerie', paths: ['/finances/tresorerie'], readOnly: true },
   { key: 'budget', label: 'Budget', paths: ['/finances/budget'] },
-  { key: 'operations', label: 'Opérations', paths: ['/finances/operations'] },
+  { key: 'operations', label: 'Opérations et factures', paths: ['/finances/operations', '/finances/factures'] },
   { key: 'caf', label: 'Plafond CAF', paths: ['/finances/caf'], readOnly: true },
 ]
 

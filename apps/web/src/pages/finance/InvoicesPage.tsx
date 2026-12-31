@@ -1,9 +1,10 @@
-import { Alert, Badge, Card, Center, Loader, Select, Stack, Table, Text } from '@mantine/core'
+import { Alert, Badge, Card, Center, Loader, Select, Stack, Table, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { Fragment } from 'react'
 import { MONTHS, useInvoices, useSetWorkMonth, type InvoiceState, type InvoiceView } from '../../finance.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { money } from './categories.ts'
+import { useYear } from './useYear.ts'
 
 const STATES: Record<InvoiceState, { label: string; color: string }> = {
   PAID: { label: 'Encaissé', color: 'teal' },
@@ -33,8 +34,19 @@ function workMonths(i: InvoiceView) {
     .map((m) => ({ value: `${Math.floor(m / 12)}-${(m % 12) + 1}`, label: `${MONTHS[m % 12]} ${Math.floor(m / 12)}` }))
 }
 
+/** Page Factures : dans le menu seulement si un connecteur en a donné. */
+export function InvoicesPage() {
+  const [year] = useYear()
+  return (
+    <Stack>
+      <Title order={2}>Factures {year}</Title>
+      <Invoices year={year} />
+    </Stack>
+  )
+}
+
 /** Factures émises, face au travail du calendrier, mois travaillé par mois travaillé. */
-export function Invoices({ year }: { year: number }) {
+function Invoices({ year }: { year: number }) {
   const { data, isPending, isError, error } = useInvoices(year, true)
   const setWorkMonth = useSetWorkMonth()
   const canWrite = useCanWrite('operations')
@@ -48,7 +60,9 @@ export function Invoices({ year }: { year: number }) {
   if (!data.months.length)
     return (
       <Text c="dimmed" size="sm">
-        Aucune facture connue pour le travail de {year}.
+        {data.tracked
+          ? `Aucune facture connue pour le travail de ${year}.`
+          : 'Aucune facture connue : elles viennent d’un connecteur, à relier sur le compte pro de la page Opérations.'}
       </Text>
     )
   const move = (i: InvoiceView, value: string | null) => {
@@ -126,7 +140,7 @@ export function Invoices({ year }: { year: number }) {
       </Card>
       <Text size="xs" c="dimmed">
         Travail HT : jours du calendrier × TJM. Le mois travaillé est déduit de la date de la facture ; s’il est faux,
-        change-le ici. {data.seenAt && `Factures lues le ${new Date(data.seenAt).toLocaleDateString('fr-FR')}.`}
+        change-le ici. {data.seenAt && `Factures lues le ${new Date(data.seenAt).toLocaleDateString('fr-FR')}, à la synchronisation du compte pro.`}
       </Text>
     </Stack>
   )

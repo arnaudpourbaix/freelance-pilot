@@ -35,7 +35,6 @@ import {
 } from '@tabler/icons-react'
 import { useNavigate } from 'react-router'
 import { formatDay, opportunityName, opportunitySubtitle } from '../format.ts'
-import type { OperationsState } from '../pages/finance/OperationsPage.tsx'
 import {
   useNotificationMutations,
   useNotifications,
@@ -62,6 +61,7 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
 function target(n: AppNotification) {
   if (n.opportunity) return `/pistes/${n.opportunity.id}`
   if (n.type === 'FINANCE_PARAMETER_MISSING') return '/finances/parametres'
+  if (n.type.startsWith('INVOICE_')) return '/finances/factures'
   if (n.type === 'OPTIMIZATION_OUTDATED') return '/finances/optimisation'
   return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }
@@ -144,9 +144,7 @@ export function NotificationBell() {
   const open = (n: AppNotification) => {
     if (!n.read) markRead.mutate({ id: n.id, read: true })
     close()
-    if (n.type.startsWith('INVOICE_'))
-      void navigate('/finances/operations', { state: { account: 'PRO', view: 'invoices' } satisfies OperationsState })
-    else void navigate(target(n))
+    void navigate(target(n))
   }
 
   return (

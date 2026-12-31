@@ -757,10 +757,11 @@ passe par l'import CSV, qui reste disponible à côté. Le code est à part
 - **Technique** : Hiway n'a pas d'API publique classique ; l'appli utilise son serveur MCP
   (`https://mcp.hiway.fr/users`, OAuth), que Hiway peut modifier. En cas d'échec : l'import CSV.
 
-### Factures
+## Factures
 
-Vue **Factures** du compte pro, visible seulement si un connecteur (Hiway) a donné des factures.
-Sans elles, la Trésorerie garde ses estimations. Les factures sont relues à chaque synchronisation.
+Page **Factures** (`/finances/factures`), dans le menu seulement si un connecteur (Hiway) a donné des
+factures. Sans elles, la Trésorerie garde ses estimations. Les factures sont relues à chaque
+synchronisation du compte pro (page Opérations). La page est partagée avec les Opérations.
 
 - **Mois travaillé** : le connecteur ne le donne pas. Il est déduit de la date de la facture : le mois
   précédent, ou le même mois à partir du 25. Il se corrige sur la ligne, et la correction est gardée.

@@ -19,6 +19,7 @@ import {
   IconBuildingSkyscraper,
   IconCalendarMonth,
   IconCoin,
+  IconFileInvoice,
   IconFileText,
   IconReceipt,
   IconFlag,
@@ -36,6 +37,7 @@ import {
 } from '@tabler/icons-react'
 import { Link, Navigate, NavLink as RouterNavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { setActingAs } from '../api.ts'
+import { useInvoices } from '../finance.ts'
 import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
@@ -48,6 +50,10 @@ import { useYear } from '../pages/finance/useYear.ts'
 import { allowedPaths, useActing } from '../sharing.ts'
 
 type DomainLink = { to: string; label: string; icon: Icon }
+
+/** Page montrée dans le menu seulement si des factures sont connues (connecteur facultatif). */
+const INVOICES = '/finances/factures'
+const THIS_YEAR = new Date().getFullYear()
 
 /** Domaines de l'application : choisis dans l'en-tête, leurs pages dans le menu de gauche. */
 const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: DomainLink[] }[] = [
@@ -78,6 +84,7 @@ const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: Do
       { to: '/finances/tresorerie', label: 'Trésorerie', icon: IconBuildingBank },
       { to: '/finances/budget', label: 'Budget', icon: IconReceipt2 },
       { to: '/finances/operations', label: 'Opérations', icon: IconArrowsExchange },
+      { to: INVOICES, label: 'Factures', icon: IconFileInvoice },
       { to: '/finances/caf', label: 'Plafond CAF', icon: IconScale },
       { to: '/finances/calendrier', label: 'Calendrier', icon: IconCalendarMonth },
       { to: '/finances/missions', label: 'Missions', icon: IconFileText },
@@ -112,6 +119,9 @@ export function AppLayout() {
   const domain = allowed
     ? { ...DOMAINS[1], home: allowed[0], links: DOMAINS[1].links.filter((l) => allowed.includes(l.to)) }
     : domainOf(pathname)
+  // Année fixe : « des factures sont connues » n'en dépend pas, et le lien reste en place.
+  const invoices = useInvoices(THIS_YEAR, domain.links.some((l) => l.to === INVOICES))
+  const links = domain.links.filter((l) => l.to !== INVOICES || invoices.data?.tracked || pathname === INVOICES)
   if (allowed && allowed.length && !allowed.includes(pathname)) return <Navigate to={allowed[0]} replace />
 
   return (
@@ -211,7 +221,7 @@ export function AppLayout() {
         )}
         {/* Liste défilante : en paysage, l'écran est trop bas pour tous les liens. */}
         <AppShell.Section grow component={ScrollArea}>
-          {domain.links.map(({ to, label, icon: LinkIcon }) => (
+          {links.map(({ to, label, icon: LinkIcon }) => (
             <NavLink
               key={to}
               component={RouterNavLink}
