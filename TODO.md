@@ -33,9 +33,6 @@ tient compte du foyer), solde bancaire, devis et clients, notes de frais et inde
    Prérequis : lister quels libellés de virement sont de l'épargne, et vers quel support.
 2. **Paiements récurrents** : détecter les prélèvements qui reviennent chaque mois (forfaits mobiles,
    alarme, streaming…), signaler les hausses de prix et les abonnements oubliés ou en double.
-3. **Alerte de dépassement** : notification quand une catégorie dépasse son budget du mois (la cloche de
-   notifications existe déjà).
-4. **Rappel d'import** : rappel en début de mois si aucun relevé n'a été importé depuis plus de 30 jours.
 
 ## Plus tard, peut-être
 

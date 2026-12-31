@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { formatDay, parseDay } from '../common/dates.js';
+import { formatDay, parseDay, today } from '../common/dates.js';
+import { NotificationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MONTHS, euros, overruns, type FinanceAlert } from './alerts.js';
 import { OUTSIDE } from './bank.js';
 import {
   actualDateError,
@@ -119,6 +121,27 @@ export class BudgetService {
       /** Autres années qui ont des dépenses récurrentes à reprendre. */
       copyYears: years.map((y) => y.year),
     };
+  }
+
+  /**
+   * Catégories au-dessus de leur budget, ce mois-ci et le mois dernier : un relevé s'importe
+   * souvent une fois le mois fini.
+   */
+  async alerts(userId: number, now = new Date()): Promise<FinanceAlert[]> {
+    const day = today(now);
+    const [year, month] = [day.getUTCFullYear(), day.getUTCMonth() + 1];
+    const months = [{ year, month }, month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 }];
+    // Sans prévu, rien à dépasser : inutile de lire les opérations.
+    const years = [...new Set(months.map((m) => m.year))];
+    if (!(await this.prisma.budgetLine.count({ where: { userId, year: { in: years } } }))) return [];
+    const budgets = new Map(await Promise.all(years.map(async (y) => [y, await this.get(userId, y)] as const)));
+    return months.flatMap((m) =>
+      overruns(budgets.get(m.year)!.byCategory, m.month).map((o) => ({
+        type: NotificationType.BUDGET_EXCEEDED,
+        message: `${o.category} : ${euros(o.actual)} dépensés en ${MONTHS[m.month - 1]} pour ${euros(o.planned)} prévus (+${euros(o.over)})`,
+        dedupeKey: `BUDGET_EXCEEDED:${userId}:${m.year}-${m.month}:${o.category}`,
+      })),
+    );
   }
 
   /**

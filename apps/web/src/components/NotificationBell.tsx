@@ -25,12 +25,14 @@ import {
   IconCalendarEvent,
   IconCheck,
   IconClockPause,
+  IconFileImport,
   IconFileInvoice,
   IconHourglassOff,
   IconMail,
   IconMailOpened,
   IconPigMoney,
   IconScale,
+  IconWallet,
   type Icon,
 } from '@tabler/icons-react'
 import { useNavigate } from 'react-router'
@@ -55,6 +57,8 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   INVOICE_OVERDUE: { icon: IconFileInvoice, color: 'red', label: 'Facture en retard' },
   INVOICE_MISSING: { icon: IconFileInvoice, color: 'orange', label: 'Facture manquante' },
   INVOICE_GAP: { icon: IconFileInvoice, color: 'orange', label: 'Facture à vérifier' },
+  BUDGET_EXCEEDED: { icon: IconWallet, color: 'orange', label: 'Budget dépassé' },
+  IMPORT_REMINDER: { icon: IconFileImport, color: 'blue', label: 'Relevé à importer' },
 }
 
 /** Page ouverte par une notification : la piste, ou les finances. */
@@ -62,6 +66,8 @@ function target(n: AppNotification) {
   if (n.opportunity) return `/pistes/${n.opportunity.id}`
   if (n.type === 'FINANCE_PARAMETER_MISSING') return '/finances/parametres'
   if (n.type.startsWith('INVOICE_')) return '/finances/factures'
+  if (n.type === 'BUDGET_EXCEEDED') return '/finances/budget'
+  if (n.type === 'IMPORT_REMINDER') return '/finances/operations'
   if (n.type === 'OPTIMIZATION_OUTDATED') return '/finances/optimisation'
   return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }

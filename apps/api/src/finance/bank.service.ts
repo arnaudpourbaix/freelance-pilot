@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { formatDay, parseDay } from '../common/dates.js';
+import { formatDay, frenchDay, parseDay, today } from '../common/dates.js';
+import { NotificationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { importDue, type FinanceAlert } from './alerts.js';
 import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx, purchaseDay } from './bank.js';
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
@@ -456,6 +458,34 @@ export class BankService {
       firstDay: b._min.date ? formatDay(b._min.date) : null,
       lastDay: b._max.date ? formatDay(b._max.date) : null,
     };
+  }
+
+  /**
+   * Comptes sans relevé importé depuis plus de 30 jours. Compte pro : une synchronisation d'un
+   * connecteur vaut un import. La clé suit le mois : l'alerte lue revient le mois suivant.
+   */
+  async alerts(userId: number, now = new Date()): Promise<FinanceAlert[]> {
+    const day = today(now);
+    const [imports, connection] = await Promise.all([
+      this.prisma.bankTransaction.groupBy({
+        by: ['account'],
+        where: { userId, fitid: { not: null } },
+        _max: { createdAt: true },
+      }),
+      this.prisma.connection.findFirst({ where: { userId }, select: { lastSyncAt: true } }),
+    ]);
+    return imports.flatMap(({ account, _max }) => {
+      const pro = account === 'PRO';
+      const dates = [_max.createdAt, pro ? connection?.lastSyncAt : null].filter((d) => d != null);
+      const last = dates.length ? today(new Date(Math.max(...dates.map((d) => d.getTime())))) : null;
+      if (!importDue(last, day)) return [];
+      const what = pro && connection ? 'synchronise Hiway ou importe un relevé' : 'importe un relevé';
+      return {
+        type: NotificationType.IMPORT_REMINDER,
+        message: `${pro ? 'Compte pro' : 'Compte du foyer'} pas à jour depuis le ${frenchDay(last!)} : ${what}`,
+        dedupeKey: `IMPORT_REMINDER:${userId}:${account}:${day.getUTCFullYear()}-${day.getUTCMonth() + 1}`,
+      };
+    });
   }
 
   /**

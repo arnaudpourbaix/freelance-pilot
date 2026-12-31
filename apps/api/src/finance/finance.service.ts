@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { formatDay, parseDay, today } from '../common/dates.js';
 import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { FinanceAlert } from './alerts.js';
 import { BudgetService } from './budget.service.js';
 import { withActualMonths } from './pro.js';
 import { withInvoices, type Invoice } from './invoices.js';
@@ -190,12 +191,6 @@ function householdPerCeiling(h: { perCeiling: number | null; perCeilingPartner: 
 }
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */
-export type FinanceAlert = {
-  type: NotificationType;
-  message: string;
-  dedupeKey: string;
-};
-
 type MissionRow = {
   id: number;
   tjm: number;

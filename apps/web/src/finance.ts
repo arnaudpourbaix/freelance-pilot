@@ -876,6 +876,7 @@ export function useBudgetMutations(year: number) {
     void qc.invalidateQueries({ queryKey: [...KEY, 'cashflow'] })
     void qc.invalidateQueries({ queryKey: [...KEY, 'optimization'] })
     void qc.invalidateQueries({ queryKey: [...KEY, 'simulation-base'] })
+    void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
   return {
     save: useMutation({
@@ -1106,6 +1107,8 @@ export function useBankMutations(account: Account = 'PERSO') {
     // Compte pro : l'API remet aussi les charges au réel à jour (trésorerie, synthèse…).
     if (account === 'PRO') void qc.invalidateQueries({ queryKey: KEY })
     void qc.invalidateQueries({ queryKey: BANK })
+    // Budget dépassé, relevé à importer.
+    void qc.invalidateQueries({ queryKey: ['notifications'] })
     void qc.invalidateQueries({ queryKey: [...KEY, 'budget'] })
   }
   return {

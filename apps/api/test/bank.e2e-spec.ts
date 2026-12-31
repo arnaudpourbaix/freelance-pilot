@@ -4,7 +4,9 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
-import { type Http, signIn } from './auth.js';
+import { BankService } from '../src/finance/bank.service.js';
+import { BudgetService } from '../src/finance/budget.service.js';
+import { type Http, createUser, client, signIn } from './auth.js';
 import { SAMPLE_OFX } from './bank-sample.js';
 
 type Tx = {
@@ -342,6 +344,35 @@ describe('Opérations du compte (e2e)', () => {
     expect((await state())['-1.2']).toEqual(['Repas au travail', 'CONDITION']);
     for (const c of await list()) await user().delete(`/finance/bank/conditions/${c.id}`).expect(200);
     expect(Object.values(await state())).toEqual(Array(5).fill(['Loisirs', 'RULE']));
+  });
+
+  it('alerte sur un budget dépassé et un relevé à importer', async () => {
+    const { user, cookie } = await createUser(app, 'bank-alerts');
+    const as = client(app, cookie);
+    const [bank, budget] = [app.get(BankService), app.get(BudgetService)];
+    expect(await bank.alerts(user.id)).toEqual([]);
+    expect(await budget.alerts(user.id)).toEqual([]);
+
+    await as.post('/finance/bank/import').send({ content: SAMPLE_OFX }).expect(200);
+    await as.put('/finance/budget/2026').send({
+      lines: [{ label: 'Courses', category: 'Courses', rhythm: 'MONTH', recurring: true, amounts: Array(12).fill(40) }],
+      removedIds: [],
+    }).expect(200);
+    // 52,30 € de courses en novembre : signalés en novembre et en décembre, plus en janvier.
+    const at = async (day: string) => (await budget.alerts(user.id, new Date(`${day}T12:00:00`))).map((a) => a.message);
+    const alert = 'Courses : 52,30 € dépensés en novembre pour 40 € prévus (+12,30 €)';
+    expect(await at('2026-11-30')).toEqual([alert]);
+    expect(await at('2026-12-31')).toEqual([alert]);
+    expect(await at('2027-01-05')).toEqual([]);
+
+    // Import du jour : rien avant plus de 30 jours, puis un rappel par mois.
+    const later = (days: number) => bank.alerts(user.id, new Date(Date.now() + days * 86_400_000));
+    expect(await later(29)).toEqual([]);
+    const [first] = await later(35);
+    expect(first).toMatchObject({ type: 'IMPORT_REMINDER', message: expect.stringMatching(/^Compte du foyer pas à jour depuis/) });
+    expect((await later(70))[0].dedupeKey).not.toBe(first.dedupeKey);
+    // La cloche les accepte (type connu de la base).
+    await as.get('/notifications').expect(200);
   });
 
   it('isole les opérations de chaque utilisateur', async () => {

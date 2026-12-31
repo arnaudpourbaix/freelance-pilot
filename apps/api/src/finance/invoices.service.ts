@@ -2,7 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { formatDay, frenchDay, parseDay, today } from '../common/dates.js';
 import { NotificationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { FinanceService, type FinanceAlert } from './finance.service.js';
+import { MONTHS, euros, type FinanceAlert } from './alerts.js';
+import { FinanceService } from './finance.service.js';
 import {
   guessWorkMonth,
   isOverdue,
@@ -13,13 +14,6 @@ import {
   type WorkMonth,
 } from './invoices.js';
 import { loadInvoices } from './invoices.load.js';
-
-const MONTHS = [
-  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
-  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
-];
-const euros = (n: number) =>
-  `${n.toLocaleString('fr-FR', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} €`;
 
 /** Factures émises, face au travail du calendrier. */
 @Injectable()

@@ -15,6 +15,8 @@ export type NotificationType =
   | 'INVOICE_OVERDUE'
   | 'INVOICE_MISSING'
   | 'INVOICE_GAP'
+  | 'BUDGET_EXCEEDED'
+  | 'IMPORT_REMINDER'
 
 export type AppNotification = {
   id: number

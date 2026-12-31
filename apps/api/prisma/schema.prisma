@@ -153,6 +153,8 @@ enum NotificationType {
   INVOICE_OVERDUE // Facture émise, échue et pas encaissée
   INVOICE_MISSING // Mois travaillé sans facture
   INVOICE_GAP // Montant facturé différent du travail du calendrier
+  BUDGET_EXCEEDED // Catégorie du foyer au-dessus de son budget du mois
+  IMPORT_REMINDER // Aucun relevé importé depuis plus de 30 jours
 }
 
 /// Société : entreprise où l'on travaille, ou intermédiaire (apporteur d'affaires,

@@ -1000,7 +1000,13 @@ Une fois les finances utilisées, la cloche signale :
   500 € de plus en valeur finale que le plan du foyer (PER et bénéfice laissé saisis), ou le
   plan du foyer ne garde plus le revenu nécessaire ou la réserve alors qu'une stratégie le
   peut. Le message donne le gain et les montants proposés ; elle ouvre la page Optimisation,
-  où « Optimiser » puis « Appliquer au foyer » remet le plan à jour.
+  où « Optimiser » puis « Appliquer au foyer » remet le plan à jour ;
+- **Budget dépassé** : une catégorie dont les opérations dépassent d'au moins 1 € le montant prévu,
+  ce mois-ci ou le mois dernier (un relevé s'importe souvent une fois le mois fini). Une catégorie
+  sans montant prévu ce mois-là n'est pas signalée ;
+- **Relevé à importer** : plus de 30 jours sans nouvelle opération importée, pour chaque compte déjà
+  importé une fois. Une synchronisation Hiway vaut un import du compte pro. Lue, elle revient le
+  mois suivant.
 
 Le contrôle est refait chaque matin et à chaque ouverture de la cloche : un changement du
 calendrier, des missions, des charges, des paramètres ou du foyer est donc vu sans rien
