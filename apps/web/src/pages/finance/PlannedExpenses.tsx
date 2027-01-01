@@ -21,9 +21,7 @@ import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { IconChevronDown, IconChevronRight, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
-import { Note, Notes } from '../../components/Notes.tsx'
 import {
-  MONTHS,
   useBudgetMutations,
   type Budget,
   type BudgetLine,
@@ -31,7 +29,6 @@ import {
   type BudgetRhythm,
 } from '../../finance.ts'
 import { useCanWrite } from '../../sharing.ts'
-import { CategoryDonut } from './CategoryDonut.tsx'
 import { EMPTY, OFF_LIVING, topOf, type Parents } from './categories.ts'
 
 const NO_PARENTS: Parents = {}
@@ -514,73 +511,6 @@ function TableView({
 }
 
 // ---------------------------------------------------------------- Section
-
-/** Répartition des dépenses prévues par catégorie, sur l'année ou un mois. */
-export function CategoryShare({
-  lines,
-  year,
-  offLiving,
-  parents = NO_PARENTS,
-}: {
-  lines: BudgetLine[]
-  year: number
-  offLiving: string[]
-  parents?: Parents
-}) {
-  const [period, setPeriod] = useState('year')
-  const months = period === 'year' ? MONTHS.map((_, m) => m) : [Number(period)]
-  // Par catégorie, puis par sous-catégorie s'il y en a, et enfin par dépense (même libellé :
-  // additionnées).
-  const named = (c: string) => (offLiving.includes(c) ? `${c} (${OFF_LIVING})` : c)
-  const by = new Map<string, Map<string, Map<string, number>>>()
-  for (const l of lines) {
-    const top = topOf(parents, l.category)
-    const subs = by.get(top) ?? new Map<string, Map<string, number>>()
-    by.set(top, subs)
-    const items = subs.get(l.category) ?? new Map<string, number>()
-    subs.set(l.category, items)
-    items.set(l.label, (items.get(l.label) ?? 0) + sum(months.map((m) => l.months[m].planned)))
-  }
-  const leaf = (items: Map<string, number>) => [...items].map(([label, amount]) => ({ category: label, amount }))
-  const slices = [...by].map(([top, subs]) => {
-    const detailed = [...subs.keys()].some((c) => c !== top)
-    const items = detailed
-      ? [...subs].map(([c, its]) => ({
-          category: c === top ? `${named(top)} (non détaillé)` : named(c),
-          amount: sum([...its.values()]),
-          items: leaf(its),
-        }))
-      : leaf(subs.get(top)!)
-    return { category: named(top), amount: sum(items.map((i) => i.amount)), items }
-  })
-  return (
-    <Card withBorder>
-      <Group justify="space-between" mb="sm">
-        <Title order={4}>Répartition par catégorie</Title>
-        <Select
-          aria-label="Période"
-          size="xs"
-          w={140}
-          data={[{ value: 'year', label: `Année ${year}` }, ...MONTHS.map((m, i) => ({ value: String(i), label: m }))]}
-          value={period}
-          onChange={(v) => v && setPeriod(v)}
-          allowDeselect={false}
-        />
-      </Group>
-      <CategoryDonut
-        slices={slices}
-        total={period === 'year' ? 'Prévu sur l’année' : 'Prévu sur le mois'}
-      />
-      <Notes mt="sm">
-        <Note term="Détail">clique une catégorie pour voir la répartition de ses dépenses.</Note>
-        <Note term="Autres">au-delà de 7 catégories, les plus petites y sont regroupées.</Note>
-        {offLiving.length > 0 && (
-          <Note term={OFF_LIVING}>payées par l’épargne, hors du revenu nécessaire pour vivre.</Note>
-        )}
-      </Notes>
-    </Card>
-  )
-}
 
 /**
  * Dépenses prévues de l'année : une liste par catégorie (ou un tableau des 12 mois, en

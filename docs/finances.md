@@ -573,7 +573,13 @@ dans les libellés : ils masquent des lignes, sans changer les totaux ni le rest
   bas), puis l'anneau de **répartition par
   catégorie** des dépenses prévues (année ou mois ; au-delà de 7 catégories, « Autres »). Un clic
   sur une catégorie affiche le sous-anneau de ses dépenses (même libellé : additionnées ; « Autres »
-  s'ouvre sur ses catégories) ; un bouton revient au niveau au-dessus. Les
+  s'ouvre sur ses catégories) ; un bouton revient au niveau au-dessus. À côté, l'anneau du
+  **réel** : les opérations du compte du foyer (remboursements déduits, « À classer » à part),
+  détaillées par commerce ; il ne s'affiche que sur une période entièrement couverte par les
+  relevés, sinon la comparaison n'aurait pas de sens. La période « Mois complets » (par exemple
+  juil. → nov.) compare prévu et réel sur ces seuls mois tant que l'année n'est pas couverte.
+  Dessous, les **écarts notables** par catégorie (au moins 50 € et 20 % du prévu ; les 5 plus
+  gros). Les
   explications (nécessaire du foyer et ce qui le reprend, dépenses hors train de
   vie, définitions des colonnes) sont repliées sous « Comprendre ces chiffres ».
 - **Mois**, pour le téléphone : rentrées, dépenses prévues et réelles, épargne, compte courant

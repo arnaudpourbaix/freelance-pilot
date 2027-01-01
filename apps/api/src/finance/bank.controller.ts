@@ -261,6 +261,7 @@ export class BankController {
     return this.bank.list(userId, q.year, q.month, q.account);
   }
 
+  @Shared('budget', 'operations')
   @Get('year')
   year(@UserId() userId: number, @Query() q: YearQuery) {
     return this.bank.year(userId, q.year, q.account);
