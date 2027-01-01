@@ -88,6 +88,22 @@ describe('Finances (e2e)', () => {
     ((await http().get(`/finance/calendar?year=${year}`).expect(200)).body as {
       days: Day[];
     }).days;
+  /**
+   * Charges et cotisations de l'année en cours, recopiées des valeurs de départ (2026) : sans
+   * elles, ni la projection CAF ni l'optimisation de l'année ne se calculent.
+   */
+  const companyValuesFor = async (year: number) => {
+    const body = (await http().get('/finance/parameters').expect(200)).body as {
+      parameters: { key: string; years: { year: number; value: unknown }[] }[];
+    };
+    for (const key of ['CHARGES', 'SOCIAL']) {
+      const years = body.parameters.find((p) => p.key === key)!.years;
+      if (years.some((y) => y.year === year)) continue;
+      const from = years.find((y) => y.year === 2026)!;
+      await http().put(`/finance/parameters/${key}/${year}`).send({ value: from.value }).expect(204);
+    }
+  };
+
   const mission = async (startDate: string, endDate: string | null, tjm = 500) =>
     (
       await http()
@@ -315,6 +331,7 @@ describe('Finances (e2e)', () => {
 
   it('signale les valeurs annuelles à saisir et le plafond CAF de l’année en cours', async () => {
     const year = new Date().getFullYear();
+    await companyValuesFor(year);
     await mission(`${year}-01-01`, `${year}-12-31`, 1_000);
     await http()
       .put(`/finance/parameters/CAF/${year}`)
