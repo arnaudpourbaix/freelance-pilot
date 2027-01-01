@@ -29,7 +29,7 @@ import {
   useSetParent,
   type CategoryUse,
 } from "../../finance.ts";
-import { SAVINGS, byFamily } from "./categories.ts";
+import { SAVINGS, SAVINGS_GROUP, byFamily } from "./categories.ts";
 import type { BudgetState } from "./BudgetPage.tsx";
 import type { OperationsState } from "./OperationsPage.tsx";
 import { useYear } from "./useYear.ts";
@@ -102,12 +102,17 @@ export function CategoriesCard() {
   const [creating, setCreating] = useState(false);
   const onError = (err: Error) =>
     notifications.show({ color: "red", message: err.message });
-  // Rangées par famille : chaque catégorie suivie de ses sous-catégories.
-  const parents = Object.fromEntries(
-    (data?.categories ?? [])
-      .filter((c) => c.parent)
-      .map((c) => [c.name, c.parent!]),
-  );
+  // Rangées par famille : chaque catégorie suivie de ses sous-catégories ; les épargnes sous
+  // leur regroupement, qui n'est pas une catégorie (une ligne de titre).
+  const parents: Record<string, string> = {
+    ...Object.fromEntries(SAVINGS.map((s) => [s, SAVINGS_GROUP])),
+    ...Object.fromEntries(
+      (data?.categories ?? [])
+        .filter((c) => c.parent)
+        .map((c) => [c.name, c.parent!]),
+    ),
+  };
+  const grouped = (c: CategoryUse) => parents[c.name] === SAVINGS_GROUP;
   const rows = data
     ? byFamily(
         data.categories.map((c) => c.name),
@@ -183,11 +188,24 @@ export function CategoriesCard() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((c) => (
-              <Table.Tr key={c.name}>
-                <Table.Td pl={c.parent ? "lg" : undefined}>
+            {rows.map((c, i) => (
+              <Fragment key={c.name}>
+              {grouped(c) && !(i > 0 && grouped(rows[i - 1])) && (
+                <Table.Tr>
+                  <Table.Td colSpan={6}>
+                    <Text size="sm">
+                      {SAVINGS_GROUP}{" "}
+                      <Text span size="xs" c="dimmed">
+                        · regroupe les épargnes, qui ne sont pas des dépenses
+                      </Text>
+                    </Text>
+                  </Table.Td>
+                </Table.Tr>
+              )}
+              <Table.Tr>
+                <Table.Td pl={c.parent || grouped(c) ? "lg" : undefined}>
                   <Text size="sm">
-                    {c.parent && (
+                    {(c.parent || grouped(c)) && (
                       <Text span c="dimmed" size="xs">
                         ↳{" "}
                       </Text>
@@ -288,6 +306,7 @@ export function CategoriesCard() {
                   )}
                 </Table.Td>
               </Table.Tr>
+              </Fragment>
             ))}
           </Table.Tbody>
         </Table>
@@ -357,7 +376,7 @@ function CreateForm({
   const taken = known.some(
     (c) => c.localeCompare(value, "fr", { sensitivity: "base" }) === 0,
   );
-  const reserved = ["Hors budget", "Inconnu", "À classer", ...SAVINGS].includes(value);
+  const reserved = ["Hors budget", "Inconnu", "À classer", SAVINGS_GROUP, ...SAVINGS].includes(value);
   const valid = value !== "" && !taken && !reserved;
   return (
     <form
@@ -393,7 +412,9 @@ function CreateForm({
             taken
               ? `« ${value} » existe déjà`
               : reserved
-                ? `« ${value} » est traitée à part : choisis un autre nom`
+                ? value === SAVINGS_GROUP
+                  ? `« ${value} » regroupe les trois épargnes : choisis un autre nom`
+                  : `« ${value} » est traitée à part : choisis un autre nom`
                 : undefined
           }
         />
@@ -461,7 +482,7 @@ function RenameForm({
   const [parent, setParent] = useState<string | null>(category.parent);
   const to = name.trim().replace(/\s+/g, " ");
   const merge = others.find((o) => o === to);
-  const forbidden = fixed.includes(to);
+  const forbidden = fixed.includes(to) || to === SAVINGS_GROUP;
   const renamed = to !== category.name;
   // Fusionnée, elle prend la place de l'autre, qui garde son propre parent.
   const reparented = !merge && parent !== category.parent;
@@ -518,7 +539,9 @@ function RenameForm({
           required
           error={
             forbidden
-              ? `« ${to} » est traitée à part : choisis un autre nom`
+              ? to === SAVINGS_GROUP
+                ? `« ${to} » regroupe les trois épargnes : choisis un autre nom`
+                : `« ${to} » est traitée à part : choisis un autre nom`
               : undefined
           }
         />

@@ -290,6 +290,8 @@ describe('Opérations du compte (e2e)', () => {
       http().post('/finance/bank/categories').send({ name, exceptional });
     const remove = (name: string) => http().delete(`/finance/bank/categories?name=${encodeURIComponent(name)}`);
     await create('Hors budget').expect(400);
+    await create('Épargne').expect(400);
+    await http().post('/finance/bank/categories/rename').send({ from: 'Courses', to: 'Épargne' }).expect(400);
     await create('Courses').expect(409);
     await create('  Voyages   lointains ', true).expect(201);
     expect((await list()).categories.find((c) => c.name === 'Voyages lointains')).toMatchObject({

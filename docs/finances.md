@@ -611,7 +611,10 @@ Une catégorie se rattache à une catégorie parente dans l'onglet **Catégories
 colonne « Sous-catégorie de », ou dans sa fenêtre de modification (crayon) ou de création
 (Transport → Carburant, Navigo, Entretien voiture). Un seul niveau :
 une sous-catégorie n'a pas de sous-catégorie, et une catégorie qui en a ne se rattache pas.
-Hors budget, Inconnu, À classer et l'épargne n'en ont pas.
+Hors budget, Inconnu, À classer et l'épargne n'en ont pas. Les trois épargnes (livrets,
+assurance vie, PER) sont toutefois rangées sous **Épargne**, un regroupement d'affichage et
+pas une catégorie : les listes les montrent ensemble, et choisir « Épargne » dans le filtre
+des opérations du mois retient les trois. On n'y classe rien, et le nom est réservé.
 
 - Une sous-catégorie est une catégorie comme une autre : opérations, règles et lignes du budget
   s'y classent directement. La catégorie parente reste choisissable : ce qui n'est pas détaillé

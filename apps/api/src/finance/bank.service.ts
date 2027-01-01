@@ -8,7 +8,7 @@ import { OUTSIDE, defaultCategory, defaultRules, maskMemo, merchantOf, parseOfx,
 import { PRO_TARGETS, SWAN_TYPES, defaultProTarget, parseSwanCsv, swanMerchant, swanType } from './pro.js';
 import { TO_CLASSIFY, cents } from './budget.js';
 import { monthlyTotal, overlaps, recurringPayments } from './recurring.js';
-import { SAVINGS_NAMES } from './savings.js';
+import { SAVINGS_GROUP, SAVINGS_NAMES } from './savings.js';
 import { conditionFor, type Condition } from './conditions.js';
 import { matchOperations, type ExternalOperation } from './external.js';
 import { FinanceService } from './finance.service.js';
@@ -24,6 +24,7 @@ export type CashInput = { date: string; amount: number; label: string; category:
 
 /** Catégories du foyer que l'appli traite à part : elles ne se renomment pas. */
 const FIXED_CATEGORIES = [OUTSIDE, 'Inconnu', ...SAVINGS_NAMES];
+const GROUP_RESERVED = `« ${SAVINGS_GROUP} » regroupe les trois épargnes : choisis un autre nom`;
 
 /** Nom actuel de chaque catégorie renommée (ancien nom → nouveau). */
 type Renames = Map<string, string>;
@@ -415,6 +416,7 @@ export class BankService {
   async createCategory(userId: number, category: string, exceptional: boolean, parent: string | null = null) {
     if (FIXED_CATEGORIES.includes(category) || category === TO_CLASSIFY)
       throw new BadRequestException(`« ${category} » est traitée à part : choisis un autre nom`);
+    if (category === SAVINGS_GROUP) throw new BadRequestException(GROUP_RESERVED);
     const [used, existing] = await Promise.all([
       this.uses(userId, category),
       this.prisma.householdCategory.count({ where: { userId, category } }),
@@ -447,6 +449,7 @@ export class BankService {
     if (from === to) throw new BadRequestException('Le nouveau nom est le même');
     if (FIXED_CATEGORIES.includes(from) || FIXED_CATEGORIES.includes(to))
       throw new BadRequestException(`« ${FIXED_CATEGORIES.includes(from) ? from : to} » est traitée à part : elle ne se renomme pas, et rien ne se renomme vers elle`);
+    if (to === SAVINGS_GROUP) throw new BadRequestException(GROUP_RESERVED);
     const p = this.prisma;
     const used = await Promise.all([
       p.bankTransaction.count({ where: { userId, account: 'PERSO', category: from } }),

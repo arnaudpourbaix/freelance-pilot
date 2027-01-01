@@ -13,6 +13,8 @@ export type SavingsAccount = keyof typeof SAVINGS_CATEGORIES;
 
 export const SAVINGS_ACCOUNTS = Object.keys(SAVINGS_CATEGORIES) as SavingsAccount[];
 export const SAVINGS_NAMES: string[] = Object.values(SAVINGS_CATEGORIES);
+/** Regroupement d'affichage des trois épargnes : ce n'est pas une catégorie, le nom est réservé. */
+export const SAVINGS_GROUP = 'Épargne';
 
 /** Versements de chaque compte, de janvier à décembre (négatif : retrait vers le compte courant). */
 export type SavingsFlows = Record<SavingsAccount, number[]>;

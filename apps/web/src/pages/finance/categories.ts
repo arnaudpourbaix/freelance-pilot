@@ -42,6 +42,11 @@ export function searchUrl(merchant: string) {
 export const OUTSIDE = 'Hors budget'
 /** Versements vers l'épargne du foyer : ils suivent les comptes du foyer, pas le budget. */
 export const SAVINGS = ['Épargne (livrets)', 'Épargne (assurance vie)', 'Épargne (PER)']
+/**
+ * Regroupement d'affichage des trois épargnes, comme une catégorie parente : il n'est pas une
+ * dépense ni une catégorie où classer, mais un filtre le choisit pour les trois. Nom réservé.
+ */
+export const SAVINGS_GROUP = 'Épargne'
 /** Une dépense du budget (ou une opération à classer), ni hors budget ni épargne. */
 export const isExpense = (category: string | null) =>
   category === null || (category !== OUTSIDE && !SAVINGS.includes(category))
@@ -64,13 +69,18 @@ export function useCategories(year: number) {
 
 /** Sous-catégorie → catégorie parente, d'après les Paramètres. */
 export type Parents = Record<string, string>
-const NO_PARENTS: Parents = {}
 
-/** Sous-catégories des Paramètres (sous-catégorie → parente) ; vide tant qu'elles chargent. */
+/** Les trois épargnes, rangées sous leur regroupement. */
+const SAVINGS_PARENTS: Parents = Object.fromEntries(SAVINGS.map((s) => [s, SAVINGS_GROUP]))
+
+/**
+ * Sous-catégories des Paramètres (sous-catégorie → parente), et les épargnes sous leur
+ * regroupement ; seulement celles-ci tant que les Paramètres chargent.
+ */
 export function useParents(): Parents {
   const list = useCategoryList().data
-  if (!list) return NO_PARENTS
-  const parents: Parents = {}
+  if (!list) return SAVINGS_PARENTS
+  const parents: Parents = { ...SAVINGS_PARENTS }
   for (const c of list.categories) if (c.parent) parents[c.name] = c.parent
   return parents
 }
