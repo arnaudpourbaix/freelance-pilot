@@ -2,6 +2,7 @@ import { Alert, Badge, Card, Center, Loader, Select, Stack, Table, Text, Title }
 import { notifications } from '@mantine/notifications'
 import { Fragment } from 'react'
 import { MONTHS, useInvoices, useSetWorkMonth, type InvoiceState, type InvoiceView } from '../../finance.ts'
+import { today } from '../../format.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { money } from './categories.ts'
 import { useYear } from './useYear.ts'
@@ -16,6 +17,10 @@ const STATES: Record<InvoiceState, { label: string; color: string }> = {
 }
 
 const day = (d: string) => d.split('-').reverse().join('/')
+
+/** Mois pas encore fini : rien à facturer pour l'instant. */
+const unfinished = (year: number, month: number) =>
+  today() < (month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`)
 
 const payment = (i: InvoiceView) =>
   i.settledOn
@@ -100,9 +105,15 @@ function Invoices({ year }: { year: number }) {
                         {!m.invoices.length || Math.abs(gap) < 1 ? '—' : `${gap < 0 ? '−' : '+'} ${money(Math.abs(gap))}`}
                       </Table.Td>
                       <Table.Td>
-                        <Badge variant="light" color={STATES[m.state].color}>
-                          {STATES[m.state].label}
-                        </Badge>
+                        {m.state === 'LATER' && unfinished(year, m.month) ? (
+                          <Text size="sm" c="dimmed">
+                            —
+                          </Text>
+                        ) : (
+                          <Badge variant="light" color={STATES[m.state].color}>
+                            {STATES[m.state].label}
+                          </Badge>
+                        )}
                       </Table.Td>
                     </Table.Tr>
                     {m.invoices.map((i) => (
