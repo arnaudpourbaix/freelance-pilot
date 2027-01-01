@@ -608,7 +608,8 @@ comptent plus.
 ### Sous-catégories
 
 Une catégorie se rattache à une catégorie parente dans l'onglet **Catégories** des Paramètres,
-colonne « Sous-catégorie de » (Transport → Carburant, Navigo, Entretien voiture). Un seul niveau :
+colonne « Sous-catégorie de », ou dans sa fenêtre de modification (crayon) ou de création
+(Transport → Carburant, Navigo, Entretien voiture). Un seul niveau :
 une sous-catégorie n'a pas de sous-catégorie, et une catégorie qui en a ne se rattache pas.
 Hors budget, Inconnu, À classer et l'épargne n'en ont pas.
 
@@ -679,8 +680,8 @@ relevé, qui donnent le réel du budget.
   choisit : voir [Sous-catégories](#sous-catégories)). Elle existe sans usage et est proposée partout où l'on choisit une
   catégorie. Une catégorie sans opération, règle ni ligne du budget se supprime (corbeille) ;
   utilisée, on la renomme vers une autre pour la fusionner.
-- **Renommer une catégorie** : onglet **Catégories** des Paramètres (toutes
-  années, avec ce qui utilise chacune). Le nouveau nom remplace l'ancien partout à la fois :
+- **Renommer une catégorie** : onglet **Catégories** des Paramètres, crayon (toutes
+  années, avec ce qui utilise chacune ; la même fenêtre change son parent). Le nouveau nom remplace l'ancien partout à la fois :
   opérations, règles des commerces, lignes du budget de toutes les années. Vers un nom qui
   existe déjà, les deux catégories sont fusionnées. Le renommage est gardé : le classement
   automatique des prochains relevés et les catégories proposées prennent le nouveau nom (sinon

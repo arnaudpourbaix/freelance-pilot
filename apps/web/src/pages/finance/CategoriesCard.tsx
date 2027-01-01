@@ -209,7 +209,7 @@ export function CategoriesCard() {
                     <ActionIcon
                       variant="subtle"
                       color="gray"
-                      aria-label={`Renommer ${c.name}`}
+                      aria-label={`Modifier ${c.name}`}
                       onClick={() => setRenaming(c)}
                     >
                       <IconPencil size={16} />
@@ -264,7 +264,7 @@ export function CategoriesCard() {
       <Modal
         opened={renaming !== null}
         onClose={() => setRenaming(null)}
-        title="Renommer la catégorie"
+        title="Modifier la catégorie"
       >
         {renaming && data && (
           <RenameForm
@@ -277,6 +277,10 @@ export function CategoriesCard() {
               .filter((c) => c.exceptional)
               .map((c) => c.name)}
             fixed={data.categories.filter((c) => c.fixed).map((c) => c.name)}
+            parents={data.categories
+              .filter((c) => !c.fixed && !c.parent)
+              .map((c) => c.name)}
+            hasChildren={hasChildren(renaming.name)}
             onClose={() => setRenaming(null)}
           />
         )}
@@ -297,11 +301,14 @@ function CreateForm({
   onClose: () => void;
 }) {
   const { create } = useCategoryMutations();
+  // Figée à l'ouverture : la liste rechargée après la création contient la nouvelle
+  // catégorie, qui ne doit pas apparaître comme un doublon avant la fermeture.
+  const [known] = useState(existing);
   const [name, setName] = useState("");
   const [exceptional, setExceptional] = useState(false);
   const [parent, setParent] = useState<string | null>(null);
   const value = name.trim().replace(/\s+/g, " ");
-  const taken = existing.some(
+  const taken = known.some(
     (c) => c.localeCompare(value, "fr", { sensitivity: "base" }) === 0,
   );
   const reserved = ["Hors budget", "Inconnu", "À classer", ...SAVINGS].includes(value);
@@ -376,43 +383,79 @@ function CreateForm({
   );
 }
 
+/** Modification d'une catégorie : son nom (renommage ou fusion) et son parent. */
 function RenameForm({
   category,
-  others,
-  exceptional,
+  others: othersNow,
+  exceptional: exceptionalNow,
   fixed,
+  parents: parentsNow,
+  hasChildren,
   onClose,
 }: {
   category: CategoryUse;
   others: string[];
   exceptional: string[];
   fixed: string[];
+  /** Catégories de premier niveau, parents possibles. */
+  parents: string[];
+  hasChildren: boolean;
   onClose: () => void;
 }) {
   const rename = useRenameCategory();
+  const setParentOf = useSetParent();
+  // Figées à l'ouverture : la liste rechargée après le renommage contient le nouveau nom,
+  // qui ne doit pas apparaître comme une fusion avant la fermeture.
+  const [{ others, exceptional, parents }] = useState({
+    others: othersNow,
+    exceptional: exceptionalNow,
+    parents: parentsNow,
+  });
   const [name, setName] = useState(category.name);
+  const [parent, setParent] = useState<string | null>(category.parent);
   const to = name.trim().replace(/\s+/g, " ");
   const merge = others.find((o) => o === to);
   const forbidden = fixed.includes(to);
-  const valid = to !== "" && to !== category.name && !forbidden;
+  const renamed = to !== category.name;
+  // Fusionnée, elle prend la place de l'autre, qui garde son propre parent.
+  const reparented = !merge && parent !== category.parent;
+  const valid = to !== "" && !forbidden && (renamed || reparented);
+  const pending = rename.isPending || setParentOf.isPending;
+  const submit = async () => {
+    const done: string[] = [];
+    try {
+      if (renamed) {
+        const r = await rename.mutateAsync({ from: category.name, to });
+        done.push(
+          `« ${category.name} » ${merge ? "fusionnée dans" : "renommée en"} « ${to} » : ${uses(r)}.`,
+        );
+      }
+      if (reparented) {
+        await setParentOf.mutateAsync({ category: to, parent });
+        done.push(
+          parent
+            ? `« ${to} » rattachée à « ${parent} ».`
+            : `« ${to} » redevient une catégorie de premier niveau.`,
+        );
+      }
+      notifications.show({ message: done.join(" ") });
+      onClose();
+    } catch (err) {
+      notifications.show({
+        color: "red",
+        message: done.length
+          ? `${done.join(" ")} Mais : ${(err as Error).message}`
+          : (err as Error).message,
+      });
+      // Renommée mais pas rattachée : fermer plutôt que garder l'ancien nom à l'écran.
+      if (done.length) onClose();
+    }
+  };
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!valid) return;
-        rename.mutate(
-          { from: category.name, to },
-          {
-            onSuccess: (r) => {
-              notifications.show({
-                message: `« ${category.name} » ${merge ? "fusionnée dans" : "renommée en"} « ${to} » : ${uses(r)}.`,
-              });
-              onClose();
-            },
-            onError: (err) =>
-              notifications.show({ color: "red", message: err.message }),
-          },
-        );
+        if (valid && !pending) void submit();
       }}
     >
       <Stack>
@@ -433,6 +476,23 @@ function RenameForm({
               : undefined
           }
         />
+        <Select
+          label="Sous-catégorie de"
+          placeholder="Aucune (catégorie de premier niveau)"
+          description={
+            hasChildren
+              ? "Elle a des sous-catégories : elle reste de premier niveau."
+              : merge
+                ? `Fusionnée, elle prend le parent de « ${to} ».`
+                : undefined
+          }
+          data={parents.filter((p) => p !== category.name && p !== to)}
+          value={merge ? null : parent}
+          onChange={setParent}
+          disabled={hasChildren || !!merge}
+          clearable
+          searchable
+        />
         {merge && (
           <Alert color="orange" p="xs">
             <Text size="sm">
@@ -450,8 +510,8 @@ function RenameForm({
           <Button variant="default" onClick={onClose}>
             Annuler
           </Button>
-          <Button type="submit" disabled={!valid} loading={rename.isPending}>
-            {merge ? "Fusionner" : "Renommer"}
+          <Button type="submit" disabled={!valid} loading={pending}>
+            {merge ? "Fusionner" : "Enregistrer"}
           </Button>
         </Group>
       </Stack>
