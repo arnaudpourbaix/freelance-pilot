@@ -320,8 +320,12 @@ export class BankService {
       u.lineYears.push(l.year);
     }
     for (const u of use.values()) u.lineYears.sort((a, b) => a - b);
-    // Une catégorie créée ou marquée reste listée sans usage.
-    for (const c of created) of(c.category);
+    // Une catégorie créée ou marquée reste listée sans usage, comme celle qui a des
+    // sous-catégories (sinon elles paraîtraient rangées sous une autre).
+    for (const c of created) {
+      of(c.category);
+      if (c.parent) of(c.parent);
+    }
     return {
       categories: [...use]
         .map(([name, u]) => ({
@@ -389,11 +393,13 @@ export class BankService {
   private async checkParent(userId: number, parent: string) {
     if ([...FIXED_CATEGORIES, TO_CLASSIFY].includes(parent))
       throw new BadRequestException(`« ${parent} » est traitée à part : elle n'a pas de sous-catégorie`);
-    const [used, rows] = await Promise.all([
+    const [used, rows, children] = await Promise.all([
       this.uses(userId, parent),
       this.prisma.householdCategory.findMany({ where: { userId, category: parent } }),
+      this.prisma.householdCategory.count({ where: { userId, parent } }),
     ]);
-    if (rows.length === 0 && used.every((n) => n === 0)) throw new NotFoundException(`« ${parent} » introuvable`);
+    if (rows.length === 0 && children === 0 && used.every((n) => n === 0))
+      throw new NotFoundException(`« ${parent} » introuvable`);
     if (rows[0]?.parent)
       throw new BadRequestException(`« ${parent} » est déjà une sous-catégorie de « ${rows[0].parent} »`);
   }
@@ -432,12 +438,12 @@ export class BankService {
     const used = await this.uses(userId, category);
     if (used.some((n) => n > 0))
       throw new ConflictException(`« ${category} » est utilisée : renomme-la vers une autre pour la fusionner`);
-    const [{ count }] = await this.prisma.$transaction([
+    const [deleted, detached] = await this.prisma.$transaction([
       this.prisma.householdCategory.deleteMany({ where: { userId, category } }),
       // Ses sous-catégories redeviennent de premier niveau.
       this.prisma.householdCategory.updateMany({ where: { userId, parent: category }, data: { parent: null } }),
     ]);
-    if (count === 0) throw new NotFoundException('Catégorie introuvable');
+    if (deleted.count === 0 && detached.count === 0) throw new NotFoundException('Catégorie introuvable');
   }
 
   /**

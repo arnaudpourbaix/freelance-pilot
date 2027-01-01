@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { BankService } from '../src/finance/bank.service.js';
 import { BudgetService } from '../src/finance/budget.service.js';
 import { type Http, createUser, client, signIn } from './auth.js';
@@ -349,6 +350,18 @@ describe('Opérations du compte (e2e)', () => {
     await http().post('/finance/bank/categories').send({ name: 'Marché', parent: 'Absente' }).expect(404);
     expect((await list()).categories.map((c) => c.name)).not.toContain('Marché');
     await http().delete('/finance/bank/categories?name=Primeur').expect(204);
+    // Un parent sans usage propre reste listé tant qu'il a des sous-catégories ; on peut encore
+    // y rattacher, et le supprimer détache ses sous-catégories.
+    await http().post('/finance/bank/categories').send({ name: 'Abonnements' }).expect(201);
+    await http().post('/finance/bank/categories').send({ name: 'Musique', parent: 'Abonnements' }).expect(201);
+    // Comme en prod : le parent n'a plus de ligne à lui (ni usage), seulement des sous-catégories.
+    await app.get(PrismaService).householdCategory.deleteMany({ where: { category: 'Abonnements' } });
+    expect((await list()).categories.find((c) => c.name === 'Abonnements')).toMatchObject({ transactions: 0, parent: null });
+    await attach('Bio', 'Abonnements').expect(200);
+    await http().delete('/finance/bank/categories?name=Abonnements').expect(204);
+    expect(await parentOf('Musique')).toBeNull();
+    expect((await list()).categories.map((c) => c.name)).not.toContain('Abonnements');
+    await http().delete('/finance/bank/categories?name=Musique').expect(204);
     await http().delete('/finance/bank/categories?name=Bio').expect(204);
     await http().delete(`/finance/bank/categories?name=${encodeURIComponent('Épicerie fine')}`).expect(204);
   });
