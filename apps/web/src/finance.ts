@@ -1016,6 +1016,17 @@ export const useRecurring = () =>
   })
 
 /** Règles du compte du foyer selon le montant ou le jour, dans l'ordre où elles s'appliquent. */
+/** Opérations du compte du foyer classées dans une catégorie, toutes années. */
+export const useCategoryTransactions = (category: string | null) =>
+  useQuery({
+    queryKey: [...BANK, 'PERSO', 'category', category],
+    queryFn: () =>
+      api.get<{ category: string; transactions: BankTransaction[] }>(
+        `/finance/bank/categories/transactions?name=${encodeURIComponent(category!)}`,
+      ),
+    enabled: category !== null,
+  })
+
 export const useConditionRules = () =>
   useQuery({
     queryKey: [...BANK, 'conditions'],
@@ -1035,6 +1046,8 @@ export type CategoryUse = {
   transactions: number
   rules: number
   lines: number
+  /** Années où elle a des lignes du budget, croissantes. */
+  lineYears: number[]
   fixed: boolean
   /** Exceptionnelle : financée par l'épargne, hors du revenu nécessaire pour vivre. */
   exceptional: boolean

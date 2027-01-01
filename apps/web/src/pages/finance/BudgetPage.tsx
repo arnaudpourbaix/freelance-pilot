@@ -30,7 +30,7 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Note, Notes } from '../../components/Notes.tsx'
 import {
   MONTHS,
@@ -1036,9 +1036,19 @@ function YearResults({ budget, income }: { budget: Budget; income: Income | null
 }
 
 /** Budget du foyer : dépenses prévues et réelles, et ce qu'il reste chaque mois. */
+/** Ouverture du budget sur les lignes d'une catégorie (Paramètres). */
+export type BudgetState = { category: string }
+
 export function BudgetPage() {
+  const location = useLocation()
+  const state = location.state as BudgetState | null
+  // Une nouvelle demande d'ouverture repart de zéro, même déjà sur la page.
+  return <Budget key={state ? location.key : 'page'} open={state} />
+}
+
+function Budget({ open }: { open: BudgetState | null }) {
   const [year] = useYear()
-  const [tab, setTab] = useState<string | null>('summary')
+  const [tab, setTab] = useState<string | null>(open ? 'planned' : 'summary')
   const { data, isPending, isError, error } = useBudget(year)
   const income = useIncome(year)
   const overdrafts = overdraftsOf(year, useCheckingBalances(year))
@@ -1048,7 +1058,7 @@ export function BudgetPage() {
   const proposed = useCategories(year).filter(isExpense)
   const proposedKey = proposed.join('\u0000')
   const categories = useMemo(() => (proposedKey ? proposedKey.split('\u0000') : []), [proposedKey])
-  const [filter, setFilter] = useState<LineFilter>(NO_FILTER)
+  const [filter, setFilter] = useState<LineFilter>(open ? { ...NO_FILTER, categories: [open.category] } : NO_FILTER)
   // Filtre : catégories des lignes de l'année et des opérations.
   const parents = data?.parents ?? NO_PARENTS
   const used = [

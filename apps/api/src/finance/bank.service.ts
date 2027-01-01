@@ -299,21 +299,26 @@ export class BankService {
       }),
       this.prisma.categoryRule.groupBy({ by: ['category'], where: { userId, account: 'PERSO' }, _count: { _all: true } }),
       this.conditionRules(userId),
-      this.prisma.budgetLine.groupBy({ by: ['category'], where: { userId }, _count: { _all: true } }),
+      this.prisma.budgetLine.groupBy({ by: ['category', 'year'], where: { userId }, _count: { _all: true } }),
       this.renames(userId),
       this.prisma.householdCategory.findMany({ where: { userId } }),
     ]);
     const exceptional = created.filter((c) => c.exceptional).map((c) => c.category);
     const parents = new Map(created.filter((c) => c.parent).map((c) => [c.category, c.parent!]));
-    const use = new Map<string, { transactions: number; rules: number; lines: number }>();
+    const use = new Map<string, { transactions: number; rules: number; lines: number; lineYears: number[] }>();
     const of = (name: string) => {
-      if (!use.has(name)) use.set(name, { transactions: 0, rules: 0, lines: 0 });
+      if (!use.has(name)) use.set(name, { transactions: 0, rules: 0, lines: 0, lineYears: [] });
       return use.get(name)!;
     };
     for (const t of txs) of(t.category!).transactions = t._count._all;
     for (const r of rules) of(r.category).rules = r._count._all;
     for (const c of conditions) of(c.category).rules++;
-    for (const l of lines) of(l.category).lines = l._count._all;
+    for (const l of lines) {
+      const u = of(l.category);
+      u.lines += l._count._all;
+      u.lineYears.push(l.year);
+    }
+    for (const u of use.values()) u.lineYears.sort((a, b) => a - b);
     // Une catégorie créée ou marquée reste listée sans usage.
     for (const c of created) of(c.category);
     return {
@@ -328,6 +333,15 @@ export class BankService {
         .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })),
       renames: Object.fromEntries(renames),
     };
+  }
+
+  /** Opérations du compte du foyer classées dans une catégorie, toutes années, les plus récentes d'abord. */
+  async categoryTransactions(userId: number, category: string) {
+    const rows = await this.prisma.bankTransaction.findMany({
+      where: { userId, account: 'PERSO', category },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+    });
+    return { category, transactions: rows.map(view) };
   }
 
   /** Marque une catégorie du foyer exceptionnelle, ou la démarque. */

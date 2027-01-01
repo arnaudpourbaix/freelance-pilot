@@ -681,7 +681,12 @@ relevé, qui donnent le réel du budget.
   catégorie. Une catégorie sans opération, règle ni ligne du budget se supprime (corbeille) ;
   utilisée, on la renomme vers une autre pour la fusionner.
 - **Renommer une catégorie** : onglet **Catégories** des Paramètres, crayon (toutes
-  années, avec ce qui utilise chacune ; la même fenêtre change son parent). Le nouveau nom remplace l'ancien partout à la fois :
+  années, avec ce qui utilise chacune ; la même fenêtre change son parent).
+- **Usages d'une catégorie** : dans ce même onglet, chaque compteur est un lien. « opérations »
+  ouvre la vue **Par catégorie** des Opérations (toutes ses opérations, toutes années, avec le
+  total ; sans celles de ses sous-catégories). « règles » ouvre les Règles filtrées sur elle.
+  « lignes du budget » ouvre les Dépenses prévues du Budget filtrées sur elle, sur l'année
+  affichée si elle y a des lignes, sinon sur la dernière année qui en a. Le nouveau nom remplace l'ancien partout à la fois :
   opérations, règles des commerces, lignes du budget de toutes les années. Vers un nom qui
   existe déjà, les deux catégories sont fusionnées. Le renommage est gardé : le classement
   automatique des prochains relevés et les catégories proposées prennent le nouveau nom (sinon

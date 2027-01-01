@@ -324,6 +324,13 @@ export class BankController {
     return this.bank.categories(userId);
   }
 
+  /** Opérations d'une catégorie du foyer, toutes années ; son nom passe en paramètre. */
+  @Get('categories/transactions')
+  categoryTransactions(@UserId() userId: number, @Query('name') name: string) {
+    if (!name?.trim()) throw new BadRequestException('Catégorie manquante');
+    return this.bank.categoryTransactions(userId, name.trim());
+  }
+
   @Post('categories/rename')
   @HttpCode(200)
   renameCategory(@UserId() userId: number, @Body() body: RenameCategoryBody) {

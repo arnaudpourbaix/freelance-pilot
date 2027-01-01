@@ -29,6 +29,7 @@ type Categories = {
     name: string;
     transactions: number;
     lines: number;
+    lineYears: number[];
     fixed: boolean;
     exceptional: boolean;
     parent: string | null;
@@ -219,8 +220,21 @@ describe('Opérations du compte (e2e)', () => {
     expect((await list()).categories.find((c) => c.name === 'Courses')).toMatchObject({
       transactions: 1,
       lines: 1,
+      lineYears: [2026],
       fixed: false,
     });
+    // Ses opérations, toutes années : celles que le compteur annonce.
+    const ops = async (name: string) =>
+      (await http().get(`/finance/bank/categories/transactions?name=${encodeURIComponent(name)}`).expect(200)).body as {
+        category: string;
+        transactions: { category: string; date: string }[];
+      };
+    const courses = await ops('Courses');
+    expect(courses.transactions).toHaveLength(1);
+    expect(courses.transactions.every((t) => t.category === 'Courses')).toBe(true);
+    expect((await ops('Absente')).transactions).toEqual([]);
+    await http().get('/finance/bank/categories/transactions?name=%20').expect(400);
+    expect(((await other().get('/finance/bank/categories/transactions?name=Courses').expect(200)).body as { transactions: unknown[] }).transactions).toEqual([]);
     await rename('Hors budget', 'Revenus').expect(400);
     await rename('Absente', 'Autre').expect(404);
     expect((await rename('Courses', 'Alimentation').expect(200)).body).toEqual({ transactions: 1, rules: 0, lines: 1 });

@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Autocomplete,
   Button,
   Card,
@@ -18,7 +19,8 @@ import {
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   useCategoryList,
   useCategoryMutations,
@@ -28,6 +30,9 @@ import {
   type CategoryUse,
 } from "../../finance.ts";
 import { SAVINGS, byFamily } from "./categories.ts";
+import type { BudgetState } from "./BudgetPage.tsx";
+import type { OperationsState } from "./OperationsPage.tsx";
+import { useYear } from "./useYear.ts";
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n > 1 ? many : one}`;
@@ -40,6 +45,48 @@ function uses(c: Pick<CategoryUse, "transactions" | "rules" | "lines">) {
     c.lines ? plural(c.lines, "ligne du budget", "lignes du budget") : "",
   ].filter(Boolean);
   return parts.join(" · ") || "inutilisée";
+}
+
+/**
+ * Usages d'une catégorie, chacun un lien : ses opérations (toutes années), ses règles, ses
+ * lignes du budget (l'année affichée si elle en a, sinon la dernière qui en a).
+ */
+function UseLinks({ c }: { c: CategoryUse }) {
+  const navigate = useNavigate();
+  const [year, setYear] = useYear();
+  const operations = (view: "category" | "rules") =>
+    void navigate("/finances/operations", {
+      state: { account: "PERSO", view, category: c.name } satisfies OperationsState,
+    });
+  const budget = () => {
+    if (c.lineYears.length && !c.lineYears.includes(year))
+      setYear(c.lineYears[c.lineYears.length - 1]);
+    void navigate("/finances/budget", {
+      state: { category: c.name } satisfies BudgetState,
+    });
+  };
+  const links = [
+    c.transactions
+      ? { label: plural(c.transactions, "opération", "opérations"), go: () => operations("category") }
+      : null,
+    c.rules ? { label: plural(c.rules, "règle", "règles"), go: () => operations("rules") } : null,
+    c.lines
+      ? { label: plural(c.lines, "ligne du budget", "lignes du budget"), go: budget }
+      : null,
+  ].filter((l) => l !== null);
+  if (!links.length) return <>inutilisée</>;
+  return (
+    <>
+      {links.map((l, i) => (
+        <Fragment key={l.label}>
+          {i > 0 && " · "}
+          <Anchor component="button" type="button" inherit onClick={l.go}>
+            {l.label}
+          </Anchor>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -150,9 +197,8 @@ export function CategoriesCard() {
                 </Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed">
-                    {c.fixed
-                      ? `${uses(c)} · traitée à part, ne se renomme pas`
-                      : uses(c)}
+                    <UseLinks c={c} />
+                    {c.fixed && " · traitée à part, ne se renomme pas"}
                   </Text>
                 </Table.Td>
                 <Table.Td w={180}>

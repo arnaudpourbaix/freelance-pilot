@@ -55,13 +55,14 @@ const reclassified = ({ updated }: { updated: number }) =>
   })
 
 /** Règles du compte du foyer selon le montant ou le jour : elles passent devant celles des commerces. */
-export function ConditionRules({ categories }: { categories: string[] }) {
+export function ConditionRules({ categories, only }: { categories: string[]; /** Seulement celles de cette catégorie. */ only?: string | null }) {
   const { data, isError, error } = useConditionRules()
   const { raiseCondition, removeCondition } = useBankMutations()
   const canWrite = useCanWrite('operations')
   const [editing, setEditing] = useState<ConditionRule | 'new' | null>(null)
   if (isError) return <Alert color="red">{error.message}</Alert>
   if (!data) return null
+  const rows = only ? data.filter((r) => r.category === only) : data
   return (
     <Stack gap="xs">
       <Group justify="space-between" align="flex-start" gap="xs">
@@ -78,9 +79,9 @@ export function ConditionRules({ categories }: { categories: string[] }) {
           </Button>
         )}
       </Group>
-      {data.length > 0 && (
+      {rows.length > 0 && (
         <Card withBorder py={0}>
-          {data.map((r, i) => (
+          {rows.map((r, i) => (
             <Group
               key={r.id}
               justify="space-between"
@@ -108,7 +109,7 @@ export function ConditionRules({ categories }: { categories: string[] }) {
                     <ActionIcon
                       variant="subtle"
                       size="lg"
-                      disabled={i === 0 || raiseCondition.isPending}
+                      disabled={data.indexOf(r) === 0 || raiseCondition.isPending}
                       aria-label={`Faire passer la règle ${r.text} ${describe(r)} avant la précédente`}
                       onClick={() => raiseCondition.mutate(r.id, { onSuccess: reclassified, onError })}
                     >

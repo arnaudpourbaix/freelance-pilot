@@ -33,6 +33,7 @@ import {
   useBankMutations,
   useBankYear,
   useCategoryRules,
+  useCategoryTransactions,
   useDefaultRules,
   useToClassify,
   type Account,
@@ -534,12 +535,84 @@ function ToClassify({ year, categories, account }: { year: number; categories: s
 
 // ---------------------------------------------------------------- Règles
 
-function Rules({ categories, account }: { categories: string[]; account: Account }) {
+function Rules({ categories, account, initial }: { categories: string[]; account: Account; initial?: string | null }) {
+  // Ouverte depuis une catégorie (Paramètres) : seulement ses règles, jusqu'à effacer le filtre.
+  const [only, setOnly] = useState(account === 'PERSO' ? (initial ?? null) : null)
   return (
     <Stack gap="lg">
-      {account === 'PERSO' && <ConditionRules categories={categories} />}
-      <SavedRules categories={categories} account={account} />
-      {account === 'PERSO' && <DefaultRules />}
+      {only && (
+        <Group gap="xs">
+          <Text size="sm">
+            Règles de la catégorie{' '}
+            <Text span inherit fw={600}>
+              {only}
+            </Text>
+          </Text>
+          <CloseButton size="sm" aria-label="Voir toutes les règles" onClick={() => setOnly(null)} />
+        </Group>
+      )}
+      {account === 'PERSO' && <ConditionRules categories={categories} only={only} />}
+      <SavedRules categories={categories} account={account} only={only} />
+      {account === 'PERSO' && <DefaultRules only={only} />}
+    </Stack>
+  )
+}
+
+/**
+ * Toutes les opérations du compte du foyer d'une catégorie, toutes années : ce qu'annonce le
+ * compteur des Paramètres, à reclasser au besoin.
+ */
+function CategoryOperations({ categories, initial }: { categories: string[]; initial?: string | null }) {
+  const parents = useParents()
+  const [category, setCategory] = useState<string | null>(initial ?? null)
+  const { data, isPending, isError, error } = useCategoryTransactions(category)
+  // Une catégorie sans usage cette année n'est pas dans la liste de l'année : elle reste choisie.
+  const choices = byFamily([...new Set([...categories, ...(category ? [category] : [])])], parents)
+  const txs = data?.transactions ?? []
+  const total = Math.round(txs.reduce((s, t) => s + t.amount, 0) * 100) / 100
+  const years = [...new Set(txs.map((t) => t.date.slice(0, 4)))]
+  return (
+    <Stack>
+      <Select
+        aria-label="Catégorie"
+        placeholder="Choisis une catégorie"
+        data={choices}
+        filter={familyFilter(parents)}
+        renderOption={({ option }) => <FamilyOption value={option.value} parents={parents} />}
+        value={category}
+        onChange={setCategory}
+        searchable
+        maw={360}
+      />
+      {category === null ? (
+        <Text c="dimmed" size="sm">
+          Toutes ses opérations, toutes années, les plus récentes d’abord.
+        </Text>
+      ) : isPending ? (
+        <Center p="xl">
+          <Loader />
+        </Center>
+      ) : isError ? (
+        <Alert color="red">{error.message}</Alert>
+      ) : txs.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          Aucune opération classée dans « {category} ».
+        </Text>
+      ) : (
+        <>
+          <Text size="sm" c="dimmed">
+            {txs.length} opération{txs.length > 1 ? 's' : ''}
+            {years.length > 1 ? ` de ${years[years.length - 1]} à ${years[0]}` : ` en ${years[0]}`} · total{' '}
+            {total < 0 ? `− ${money(-total)}` : `+ ${money(total)}`}
+            {parents[category] === undefined &&
+              Object.values(parents).includes(category) &&
+              ' · sans ses sous-catégories'}
+          </Text>
+          <Card withBorder py={0}>
+            <TransactionList transactions={txs} categories={choices} firstDivider={false} />
+          </Card>
+        </>
+      )}
     </Stack>
   )
 }
@@ -548,9 +621,11 @@ function Rules({ categories, account }: { categories: string[]; account: Account
  * Classement automatique du compte du foyer : les mots-clés appliqués aux opérations dont le
  * commerce n'a pas de règle mémorisée, dans l'ordre (le premier qui correspond gagne).
  */
-function DefaultRules() {
-  const { data } = useDefaultRules()
-  if (!data) return null
+function DefaultRules({ only }: { only?: string | null }) {
+  const { data: all } = useDefaultRules()
+  if (!all) return null
+  const data = only ? all.filter((r) => r.category === only) : all
+  if (only && !data.length) return null
   return (
     <Stack gap="xs">
       <div>
@@ -584,7 +659,16 @@ function DefaultRules() {
   )
 }
 
-function SavedRules({ categories, account }: { categories: string[]; account: Account }) {
+function SavedRules({
+  categories,
+  account,
+  only,
+}: {
+  categories: string[]
+  account: Account
+  /** Seulement celles de cette catégorie. */
+  only?: string | null
+}) {
   const pro = account === 'PRO'
   const { data, isPending, isError, error } = useCategoryRules(true, account)
   const { updateRule, removeRule } = useBankMutations(account)
@@ -607,7 +691,9 @@ function SavedRules({ categories, account }: { categories: string[]; account: Ac
         prochaines ».
       </Text>
     )
-  const shown = data.filter((r) => fold(`${r.merchant} ${r.category}`).includes(fold(search)))
+  const shown = data.filter(
+    (r) => (!only || r.category === only) && fold(`${r.merchant} ${r.category}`).includes(fold(search)),
+  )
   return (
     <Stack gap="xs">
       <TextInput
@@ -890,8 +976,13 @@ function useAccount(initial?: Account): [Account, (a: Account) => void] {
   ]
 }
 
-/** Ouverture de la page sur le rapprochement d'un mois (alerte de la barre du haut). */
-export type OperationsState = { account: 'PRO'; month: number }
+/**
+ * Ouverture de la page sur le rapprochement d'un mois (alerte de la barre du haut), ou sur les
+ * opérations ou les règles d'une catégorie du foyer (Paramètres).
+ */
+export type OperationsState =
+  | { account: 'PRO'; month: number }
+  | { account: 'PERSO'; view: 'category' | 'rules'; category: string }
 
 export function OperationsPage() {
   const location = useLocation()
@@ -904,7 +995,8 @@ function Operations({ open }: { open: OperationsState | null }) {
   const [year] = useYear()
   const [account, setAccount] = useAccount(open?.account)
   const pro = account === 'PRO'
-  const [view, setView] = useState(pro ? 'check' : 'month')
+  const opened = open?.account === 'PERSO' ? open : null
+  const [view, setView] = useState(opened ? opened.view : pro ? 'check' : 'month')
   const personal = useCategories(year)
   const targets = useProTargets(year)
   const categories = pro ? targets : personal
@@ -940,6 +1032,7 @@ function Operations({ open }: { open: OperationsState | null }) {
         data={[
           ...(pro ? [{ value: 'check', label: 'Rapprochement' }] : []),
           { value: 'month', label: 'Mois' },
+          ...(pro ? [] : [{ value: 'category', label: 'Par catégorie' }]),
           { value: 'to-classify', label: count ? `${pending} (${count})` : pending },
           ...(pro ? [] : [{ value: 'recurring', label: 'Récurrents' }]),
           { value: 'rules', label: 'Règles' },
@@ -947,15 +1040,22 @@ function Operations({ open }: { open: OperationsState | null }) {
         style={{ alignSelf: 'flex-start' }}
       />
       {view === 'check' && pro ? (
-        <Reconciliation key={year} year={year} categories={categories} initialMonth={open?.month} />
+        <Reconciliation
+          key={year}
+          year={year}
+          categories={categories}
+          initialMonth={open?.account === 'PRO' ? open.month : undefined}
+        />
       ) : view === 'month' ? (
         <MonthOperations key={`${account}-${year}`} year={year} categories={categories} account={account} />
       ) : view === 'to-classify' ? (
         <ToClassify year={year} categories={categories} account={account} />
+      ) : view === 'category' && !pro ? (
+        <CategoryOperations categories={categories} initial={opened?.category} />
       ) : view === 'recurring' && !pro ? (
         <RecurringPayments />
       ) : (
-        <Rules categories={categories} account={account} />
+        <Rules key={account} categories={categories} account={account} initial={opened?.category} />
       )}
       {pro ? (
         <Notes>
