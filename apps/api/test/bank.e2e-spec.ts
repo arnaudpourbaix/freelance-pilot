@@ -409,6 +409,15 @@ describe('Opérations du compte (e2e)', () => {
       '-7': ['Repas au travail', 'CONDITION'],
       '-6': ['Loisirs', 'RULE'],
     });
+    // Le compteur de chaque règle ouvre exactement ses opérations.
+    const opsOf = async (path: string) =>
+      ((await user().get(path).expect(200)).body as { amount: number }[]).map((t) => t.amount);
+    const work = (await list()).find((c) => c.category === 'Repas au travail')!;
+    expect(await opsOf(`/finance/bank/conditions/${work.id}/transactions`)).toEqual([-7, -8.5]);
+    const [shopRule] = (await user().get('/finance/bank/rules').expect(200)).body as Rule[];
+    expect(await opsOf(`/finance/bank/rules/${shopRule.id}/transactions`)).toEqual([-6, -9.5]);
+    await other().get(`/finance/bank/conditions/${work.id}/transactions`).expect(404);
+    await other().get(`/finance/bank/rules/${shopRule.id}/transactions`).expect(404);
 
     // Les conditions suivent un renommage, et une catégorie utilisée ne se supprime pas.
     const renamed = await user().post('/finance/bank/categories/rename').send({ from: 'Pain', to: 'Petits achats' }).expect(200);

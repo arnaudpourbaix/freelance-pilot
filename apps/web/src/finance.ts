@@ -1027,6 +1027,17 @@ export const useCategoryTransactions = (category: string | null) =>
     enabled: category !== null,
   })
 
+/** Règle dont on ouvre les opérations : de commerce (« rules ») ou avec conditions. */
+export type RuleRef = { kind: 'rules' | 'conditions'; id: number }
+
+/** Opérations que classe une règle : celles de son compteur. */
+export const useRuleTransactions = (rule: RuleRef | null) =>
+  useQuery({
+    queryKey: [...BANK, 'rule-transactions', rule?.kind, rule?.id],
+    queryFn: () => api.get<BankTransaction[]>(`/finance/bank/${rule!.kind}/${rule!.id}/transactions`),
+    enabled: rule !== null,
+  })
+
 export const useConditionRules = () =>
   useQuery({
     queryKey: [...BANK, 'conditions'],

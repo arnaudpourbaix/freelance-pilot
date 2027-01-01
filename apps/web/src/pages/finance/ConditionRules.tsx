@@ -26,6 +26,7 @@ import {
 } from '../../finance.ts'
 import { useCanWrite } from '../../sharing.ts'
 import { money } from './categories.ts'
+import { RuleCount } from './bank.tsx'
 
 const DAYS: { value: RuleDays; label: string }[] = [
   { value: 'WEEKDAY', label: 'En semaine (lundi à vendredi)' },
@@ -96,9 +97,12 @@ export function ConditionRules({ categories, only }: { categories: string[]; /**
                   </Text>{' '}
                   {describe(r)}
                 </Text>
-                <Text size="xs" c="dimmed">
-                  {r.count} opération{r.count > 1 ? 's' : ''} classée{r.count > 1 ? 's' : ''} par la règle
-                </Text>
+                <RuleCount
+                  rule={{ kind: 'conditions', id: r.id }}
+                  count={r.count}
+                  title={`Règle ${r.text} ${describe(r)}`}
+                  categories={categories}
+                />
               </div>
               <Group gap={4} wrap="nowrap">
                 <Badge variant="light" style={{ textTransform: 'none' }}>

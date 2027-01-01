@@ -764,6 +764,17 @@ export class BankService {
     }));
   }
 
+  /** Opérations que classe une règle de commerce : celles que compte la liste des règles. */
+  async ruleTransactions(userId: number, id: number) {
+    const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
+    if (!rule) throw new NotFoundException('Règle introuvable');
+    const rows = await this.prisma.bankTransaction.findMany({
+      where: { userId, account: rule.account, merchant: rule.merchant, classifiedBy: 'RULE' },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map(view);
+  }
+
   async updateRule(userId: number, id: number, category: string) {
     const rule = await this.prisma.categoryRule.findFirst({ where: { id, userId } });
     if (!rule) throw new NotFoundException('Règle introuvable');
@@ -832,6 +843,19 @@ export class BankService {
       category,
       count: counts.get(id) ?? 0,
     }));
+  }
+
+  /** Opérations que classe une règle avec conditions : la première remplie l'emporte. */
+  async conditionTransactions(userId: number, id: number) {
+    const [rules, rows] = await Promise.all([
+      this.conditionRules(userId),
+      this.prisma.bankTransaction.findMany({
+        where: { userId, account: 'PERSO', classifiedBy: 'CONDITION' },
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+    if (!rules.some((r) => r.id === id)) throw new NotFoundException('Règle introuvable');
+    return rows.filter((o) => conditionFor(rules, o)?.id === id).map(view);
   }
 
   /** Ajoute une règle avec conditions, à la suite des autres. */

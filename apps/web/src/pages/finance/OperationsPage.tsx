@@ -41,7 +41,7 @@ import {
   type MerchantGroup,
 } from '../../finance.ts'
 import { today } from '../../format.ts'
-import { CashModal, ClassifyModal, TransactionList } from './bank.tsx'
+import { CashModal, ClassifyModal, RuleCount, TransactionList } from './bank.tsx'
 import {
   NO_MATCH,
   isRejected,
@@ -718,10 +718,13 @@ function SavedRules({
               <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
                 {r.merchant}
               </Text>
-              <Text size="xs" c="dimmed">
-                {r.count} opération{r.count > 1 ? 's' : ''} {pro ? 'rattachée' : 'classée'}
-                {r.count > 1 ? 's' : ''} par la règle
-              </Text>
+              <RuleCount
+                rule={{ kind: 'rules', id: r.id }}
+                count={r.count}
+                title={`Règle de ${r.merchant}`}
+                categories={categories}
+                account={account}
+              />
             </div>
             <Group gap="xs" wrap="nowrap">
               <Select

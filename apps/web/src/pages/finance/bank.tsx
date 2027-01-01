@@ -1,6 +1,11 @@
 import {
   ActionIcon,
+  Alert,
+  Anchor,
   Badge,
+  Card,
+  Center,
+  Loader,
   Button,
   Checkbox,
   Group,
@@ -19,6 +24,8 @@ import { IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
   useBankMutations,
+  useRuleTransactions,
+  type RuleRef,
   type Account,
   type BankTransaction,
   type ClassifiedBy,
@@ -480,5 +487,66 @@ function CashForm({
         </Group>
       </Stack>
     </form>
+  )
+}
+
+/**
+ * « 3 opérations classées par la règle » : cliquable, une fenêtre liste exactement ces
+ * opérations, à reclasser au besoin.
+ */
+export function RuleCount({
+  rule,
+  count,
+  title,
+  categories,
+  account = 'PERSO',
+}: {
+  rule: RuleRef
+  count: number
+  /** Titre de la fenêtre : la règle décrite. */
+  title: string
+  categories: string[]
+  account?: Account
+}) {
+  const [open, setOpen] = useState(false)
+  const pro = account === 'PRO'
+  const label = `${count} opération${count > 1 ? 's' : ''} ${pro ? 'rattachée' : 'classée'}${count > 1 ? 's' : ''} par la règle`
+  return (
+    <>
+      <Text size="xs" c="dimmed">
+        {count ? (
+          <Anchor component="button" type="button" inherit onClick={() => setOpen(true)}>
+            {label}
+          </Anchor>
+        ) : (
+          label
+        )}
+      </Text>
+      <Modal opened={open} onClose={() => setOpen(false)} title={title} size="lg">
+        {open && <RuleOperations rule={rule} categories={categories} account={account} />}
+      </Modal>
+    </>
+  )
+}
+
+function RuleOperations({ rule, categories, account }: { rule: RuleRef; categories: string[]; account: Account }) {
+  const { data, isPending, isError, error } = useRuleTransactions(rule)
+  if (isPending)
+    return (
+      <Center p="xl">
+        <Loader />
+      </Center>
+    )
+  if (isError) return <Alert color="red">{error.message}</Alert>
+  if (!data.length)
+    return (
+      <Text size="sm" c="dimmed">
+        Plus aucune opération classée par cette règle.
+      </Text>
+    )
+  return (
+    <Card withBorder py={0}>
+      <TransactionList transactions={data} categories={categories} firstDivider={false} account={account} />
+    </Card>
   )
 }

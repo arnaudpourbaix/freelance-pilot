@@ -372,6 +372,12 @@ export class BankController {
     return this.bank.updateRule(userId, id, body.category);
   }
 
+  /** Opérations classées par une règle de commerce, les plus récentes d'abord. */
+  @Get('rules/:id/transactions')
+  ruleTransactions(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.bank.ruleTransactions(userId, id);
+  }
+
   @Delete('rules/:id')
   @HttpCode(204)
   removeRule(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
@@ -392,6 +398,12 @@ export class BankController {
   @Put('conditions/:id')
   updateCondition(@UserId() userId: number, @Param('id', ParseIntPipe) id: number, @Body() body: ConditionBody) {
     return this.bank.updateCondition(userId, id, condition(body));
+  }
+
+  /** Opérations classées par une règle selon le montant ou le jour, les plus récentes d'abord. */
+  @Get('conditions/:id/transactions')
+  conditionTransactions(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.bank.conditionTransactions(userId, id);
   }
 
   /** Fait passer une règle avant la précédente. */
