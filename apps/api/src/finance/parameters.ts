@@ -29,9 +29,16 @@ export type CafValue = {
 /**
  * Cotisations sociales du gérant, en proportion de sa rémunération nette. debits :
  * prélèvements URSSAF réels ou annoncés, de janvier à décembre (provisionnels, puis
- * régularisation) ; absents : les cotisations de l'année sont lissées.
+ * régularisation) ; absents : les cotisations de l'année sont lissées. created (AAAA-MM-JJ) et
+ * acre : création de la société et aide à la création, pour l'estimation du taux ; absents :
+ * ceux de l'année saisie la plus proche.
  */
-export type SocialValue = { rate: number; debits?: number[] | null };
+export type SocialValue = {
+  rate: number;
+  debits?: number[] | null;
+  created?: string | null;
+  acre?: boolean;
+};
 
 /**
  * Charges annuelles de la société (comptable, assurance, mutuelle…). Montant annuel ;
@@ -122,6 +129,12 @@ const isNumber = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v);
 const isAmount = (v: unknown) => isNumber(v) && v >= 0 && v < 10_000_000;
 const isRate = (v: unknown) => isNumber(v) && v >= 0 && v <= 1;
+/** Jour réel au format AAAA-MM-JJ. */
+const isDay = (v: unknown) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+};
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -166,6 +179,8 @@ export function invalidValue(key: ParameterKey, v: unknown): string | null {
         (!Array.isArray(v.debits) || v.debits.length !== 12 || !v.debits.every((d) => isAmount(d)))
       )
         return 'Prélèvements URSSAF invalides (un montant par mois)';
+      if (v.created != null && !isDay(v.created)) return 'Date de création invalide (AAAA-MM-JJ)';
+      if (v.acre !== undefined && typeof v.acre !== 'boolean') return 'ACRE invalide';
       return null;
     case 'CHARGES': {
       const items = v.items;

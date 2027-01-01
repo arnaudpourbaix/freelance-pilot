@@ -30,6 +30,7 @@ import {
   IconHourglassOff,
   IconMail,
   IconMailOpened,
+  IconPercentage,
   IconPigMoney,
   IconScale,
   IconTrendingUp,
@@ -44,6 +45,7 @@ import {
   type AppNotification,
   type NotificationType,
 } from '../notifications.ts'
+import { useYear } from '../pages/finance/useYear.ts'
 
 const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: string }> = {
   ACTION_OVERDUE: { icon: IconAlertTriangle, color: 'red', label: 'En retard' },
@@ -61,6 +63,7 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   BUDGET_EXCEEDED: { icon: IconWallet, color: 'orange', label: 'Budget dépassé' },
   IMPORT_REMINDER: { icon: IconFileImport, color: 'blue', label: 'Relevé à importer' },
   RECURRING_INCREASE: { icon: IconTrendingUp, color: 'orange', label: 'Prélèvement en hausse' },
+  SOCIAL_RATE_GAP: { icon: IconPercentage, color: 'blue', label: 'Taux de cotisations à revoir' },
 }
 
 /** Page ouverte par une notification : la piste, ou les finances. */
@@ -70,6 +73,7 @@ function target(n: AppNotification) {
   if (n.type.startsWith('INVOICE_')) return '/finances/factures'
   if (n.type === 'BUDGET_EXCEEDED') return '/finances/budget'
   if (n.type === 'IMPORT_REMINDER' || n.type === 'RECURRING_INCREASE') return '/finances/operations'
+  if (n.type === 'SOCIAL_RATE_GAP') return '/finances/charges'
   if (n.type === 'OPTIMIZATION_OUTDATED') return '/finances/optimisation'
   return n.type === 'CAF_CEILING_NEAR' || n.type === 'CAF_CEILING_EXCEEDED' ? '/finances/caf' : '/finances'
 }
@@ -148,10 +152,14 @@ export function NotificationBell() {
   const { data, isPending, isError, error } = useNotifications()
   const { markRead, markAllRead } = useNotificationMutations()
   const unread = data?.unread ?? 0
+  const [, setYear] = useYear()
 
   const open = (n: AppNotification) => {
     if (!n.read) markRead.mutate({ id: n.id, read: true })
     close()
+    // Le message donne l'année concernée, en cours ou suivante : la page s'ouvre dessus.
+    const year = n.type === 'SOCIAL_RATE_GAP' && n.message.match(/\b20\d{2}\b/)?.[0]
+    if (year) setYear(Number(year))
     void navigate(target(n))
   }
 

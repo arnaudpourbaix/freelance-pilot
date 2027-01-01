@@ -87,6 +87,24 @@ chaque année ; le formulaire le calcule à partir des deux montants, pris :
 - ou dans les comptes de l'exercice clôturé : rémunération du gérant (compte 644) et ses
   cotisations sociales personnelles (compte 646).
 
+#### Taux estimé
+
+Pour une EURL à l'IS, la page **Charges et cotisations** estime ce taux et l'applique en un clic
+(**Appliquer**). Il n'est jamais changé sans toi.
+
+- **Calcul** : le modèle du simulateur de l'URSSAF (paquet `modele-social`), exécuté dans l'API.
+  Rien n'est envoyé à l'URSSAF, et Hiway n'est pas nécessaire.
+- **Base** : ce que l'EURL peut verser dans l'année, marge moins bénéfice laissé. L'estimation ne
+  dépend donc pas du taux déjà saisi.
+- **Première année** : la date de création de la société et l'ACRE se saisissent avec le taux
+  (Paramètres → Entreprise), une seule fois. Sans date, l'année est comptée en entier.
+- **Barèmes** : leur année est affichée. Tant que le modèle n'a pas ceux de l'année, il utilise les
+  derniers connus.
+- **Mise à jour des barèmes** : Dependabot propose la nouvelle version du modèle le 1er février et
+  le 1er août. Les tests comparent quelques cas connus ; la demande est à valider sur GitHub.
+- **Limites** : SASU, IR et cotisations sur dividendes non estimés ; l'URSSAF fixe le montant
+  définitif avec la régularisation.
+
 ### Impôt
 
 > **Année des revenus ≠ année de l'avis d'impôt.** Partout dans l'application, l'année est celle
@@ -1075,7 +1093,11 @@ Une fois les finances utilisées, la cloche signale :
 - **Relevé à importer** : plus de 30 jours sans nouvelle opération importée, pour chaque compte déjà
   importé une fois. Une synchronisation Hiway vaut un import du compte pro. Lue, elle revient le
   mois suivant ;
-- **Prélèvement en hausse** : un paiement récurrent du foyer a augmenté dans les 60 derniers jours.
+- **Prélèvement en hausse** : un paiement récurrent du foyer a augmenté dans les 60 derniers jours ;
+- **Taux de cotisations à revoir** : pour l'année en cours ou la suivante si son taux est saisi, le
+  taux saisi est à un demi-point ou plus de l'[estimation](#taux-estimé), parce que les barèmes ou
+  la rémunération prévue ont changé. Lue, elle revient si le taux saisi change ou si l'estimation
+  bouge encore d'un demi-point. Elle ouvre Charges et cotisations.
 
 Le contrôle est refait chaque matin et à chaque ouverture de la cloche : un changement du
 calendrier, des missions, des charges, des paramètres ou du foyer est donc vu sans rien

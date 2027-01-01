@@ -56,7 +56,9 @@ import {
   invalidValue,
   type ParameterKey,
   type ParameterValues,
+  type SocialValue,
 } from './parameters.js';
+import { estimateRate, rateAlertKey, rateOff } from './urssaf.js';
 
 /** Barèmes officiels, repris d'une année antérieure tant que celui de l'année n'est pas publié. */
 const OFFICIAL: ParameterKey[] = ['TAX', 'CAF'];
@@ -472,6 +474,88 @@ export class FinanceService {
       households: households.map(({ id: _id, userId: _u, ...h }) => h),
       householdExpectedYear: householdExpectedYear(now),
     };
+  }
+
+  /**
+   * Taux de cotisations de l'année estimé par le modèle de l'URSSAF, d'après ce que l'EURL peut
+   * verser (marge moins bénéfice laissé). Il ne dépend pas du taux saisi : l'appliquer suffit,
+   * sans recalcul. EURL à l'IS seulement.
+   */
+  async socialRate(userId: number, year: number, now = new Date()) {
+    return this.rateOf(userId, await this.summary(userId, year, now));
+  }
+
+  private async rateOf(userId: number, s: Awaited<ReturnType<FinanceService['summary']>>) {
+    const rows = await this.prisma.financeParameter.findMany({
+      where: { userId, key: 'SOCIAL' },
+      select: { year: true, value: true },
+    });
+    const values = rows
+      .map((r) => ({ year: r.year, value: r.value as unknown as SocialValue }))
+      .sort((a, b) => Math.abs(a.year - s.year) - Math.abs(b.year - s.year) || a.year - b.year);
+    const entered = values.find((r) => r.year === s.year)?.value.rate ?? null;
+    // Création de la société : saisie une fois, elle vaut pour les autres années.
+    const origin = values.find((r) => r.value.created)?.value;
+    const created = origin?.created ?? null;
+    const acre = origin?.acre ?? false;
+    const common = { year: s.year, entered, created, acre };
+    const none = (reason: 'UNSUPPORTED' | 'NO_CHARGES' | 'NO_PAY' | 'MODEL') =>
+      ({ ...common, available: false as const, reason });
+
+    if (s.selfEmployed || s.legalForm !== 'EURL' || s.taxRegime !== 'IS') return none('UNSUPPORTED');
+    if (s.missing.includes('CHARGES')) return none('NO_CHARGES');
+    const paid = s.margin - s.retained;
+    try {
+      const e = await estimateRate({ year: s.year, paid, created, acre });
+      if (!e) return none('NO_PAY');
+      const contributions = entered === null ? null : paid - paid / (1 + entered);
+      return {
+        ...common,
+        available: true as const,
+        rate: e.rate,
+        contributions: round2(e.contributions),
+        pay: round2(e.pay),
+        scaleYear: e.scaleYear,
+        /** Cotisations de l'année en plus (ou en moins) avec le taux estimé ; null : aucun taux saisi. */
+        difference: contributions === null ? null : round2(e.contributions - contributions),
+        off: entered !== null && rateOff(entered, e.rate),
+      };
+    } catch (e) {
+      // Le modèle vient d'un paquet tiers : son échec ne doit bloquer ni la page ni les alertes.
+      this.logger.error('Estimation du taux de cotisations impossible', e as Error);
+      return none('MODEL');
+    }
+  }
+
+  /** Écart entre le taux saisi et l'estimation, pour l'année en cours et la suivante. */
+  private async rateAlerts(
+    userId: number,
+    current: Awaited<ReturnType<FinanceService['summary']>>,
+    withNext: boolean,
+    now: Date,
+  ): Promise<FinanceAlert[]> {
+    const rates = [await this.rateOf(userId, current)];
+    if (withNext) rates.push(await this.socialRate(userId, current.year + 1, now));
+    const type = NotificationType.SOCIAL_RATE_GAP;
+    const alerts: FinanceAlert[] = [];
+    for (const r of rates) {
+      if (!r.available || !r.off || r.entered === null || r.difference === null) continue;
+      const prefix = `${type}:${userId}:${r.year}`;
+      const existing = await this.prisma.notification.findMany({
+        where: { userId, type, dedupeKey: { startsWith: `${prefix}:` } },
+        select: { dedupeKey: true },
+      });
+      const percent = (x: number) =>
+        `${(x * 100).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+      alerts.push({
+        type,
+        message:
+          `Taux de cotisations ${r.year} : ${percent(r.rate)} estimé, ${percent(r.entered)} saisi, ` +
+          `soit ${euros(Math.abs(r.difference))} de cotisations en ${r.difference < 0 ? 'moins' : 'plus'} sur l’année`,
+        dedupeKey: rateAlertKey(prefix, r.entered, r.rate, existing.map((n) => n.dedupeKey)),
+      });
+    }
+    return alerts;
   }
 
   async setParameter(userId: number, key: string, year: number, value: unknown) {
@@ -1810,7 +1894,8 @@ export class FinanceService {
     }
 
     const year = day.getUTCFullYear();
-    const { caf } = await this.summary(userId, year, now);
+    const summary = await this.summary(userId, year, now);
+    const { caf } = summary;
     if (caf.available && caf.status !== 'OK') {
       const exceeded = caf.status === 'EXCEEDED';
       const days =
@@ -1829,6 +1914,8 @@ export class FinanceService {
         dedupeKey: `${exceeded ? 'CAF_CEILING_EXCEEDED' : 'CAF_CEILING_NEAR'}:${userId}:${year}`,
       });
     }
+    const nextEntered = rows.some((r) => r.key === 'SOCIAL' && r.year === year + 1);
+    alerts.push(...(await this.rateAlerts(userId, summary, nextEntered, now)));
     const check = await this.optimizationCheck(userId, year, now);
     if (check && (check.gain >= OPTIMIZATION_GAIN || (!check.plannedOk && check.gain > 0.5))) {
       const changes = [

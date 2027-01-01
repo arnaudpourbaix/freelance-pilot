@@ -23,6 +23,7 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
+import { DateInput } from '@mantine/dates'
 import { useMediaQuery } from '@mantine/hooks'
 import { modals } from '@mantine/modals'
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
@@ -375,7 +376,16 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
         onChange={(rate) => onChange({ ...value, rate })}
       />
       <Notes size="sm">
-        <Note>Pour le calculer, deux montants suffisent : cotisations sociales et rémunération nette du gérant.</Note>
+        <Note
+          term={
+            <Anchor component={Link} to="/finances/charges" size="sm">
+              Charges et cotisations
+            </Anchor>
+          }
+        >
+          l’application y estime ce taux avec le modèle de l’URSSAF, et l’applique en un clic.
+        </Note>
+        <Note>Pour le calculer toi-même, deux montants suffisent : cotisations sociales et rémunération nette du gérant.</Note>
         <Note
           term={
             <Anchor href={URSSAF_EURL_SIMULATOR} target="_blank" rel="noopener noreferrer" size="sm">
@@ -418,6 +428,25 @@ function SocialEditor({ value, onChange }: EditorProps<'SOCIAL'>) {
         >
           {computed === null ? 'Calculer' : `Prendre ${percent(computed, 2)}`}
         </Button>
+      </Group>
+      <Group align="flex-start">
+        <DateInput
+          label="Création de la société"
+          description="Pour l’estimation : la première année compte au prorata"
+          valueFormat="DD/MM/YYYY"
+          locale="fr"
+          clearable
+          value={value.created ?? null}
+          onChange={(created) => onChange({ ...value, created, ...(created ? {} : { acre: false }) })}
+        />
+        <Switch
+          label="ACRE"
+          description="Aide à la création : cotisations réduites 12 mois"
+          disabled={!value.created}
+          checked={value.acre ?? false}
+          onChange={(e) => onChange({ ...value, acre: e.currentTarget.checked })}
+          mt="lg"
+        />
       </Group>
       <Text size="sm" c="dimmed">
         Les prélèvements URSSAF réels, mois par mois, se saisissent dans{' '}
@@ -668,6 +697,14 @@ function ParameterView<K extends ParameterKey>({
           dimmed={dimmed}
           rows={[
             ['Taux', `${percent(v.rate, 2)} de la rémunération nette`],
+            ...(v.created
+              ? [
+                  [
+                    'Création de la société',
+                    `${v.created.split('-').reverse().join('/')}, ${v.acre ? 'avec' : 'sans'} ACRE`,
+                  ] as [ReactNode, ReactNode],
+                ]
+              : []),
             [
               'Prélèvements URSSAF',
               !v.debits ? (

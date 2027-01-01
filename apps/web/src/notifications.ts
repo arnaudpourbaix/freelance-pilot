@@ -18,6 +18,7 @@ export type NotificationType =
   | 'BUDGET_EXCEEDED'
   | 'IMPORT_REMINDER'
   | 'RECURRING_INCREASE'
+  | 'SOCIAL_RATE_GAP'
 
 export type AppNotification = {
   id: number

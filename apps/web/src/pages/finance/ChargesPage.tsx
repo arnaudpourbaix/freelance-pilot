@@ -26,6 +26,7 @@ import {
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
 import { CompanyCharges } from './CompanyCharges.tsx'
+import { SocialRateCard } from './SocialRateCard.tsx'
 import { useUnsavedChanges } from '../../unsaved.ts'
 import { Note, Notes } from '../../components/Notes.tsx'
 
@@ -96,7 +97,7 @@ function UrssafCard({ info, year, open }: { info: ParameterInfo<'SOCIAL'>; year:
       </Title>
       {!own ? (
         <Text size="sm" c="dimmed">
-          Saisis d’abord le taux de cotisations {year} dans les {toParameters}.
+          Applique d’abord le taux de cotisations {year} estimé ci-dessus, ou saisis-le dans les {toParameters}.
         </Text>
       ) : (
         <Stack gap="xs">
@@ -501,6 +502,7 @@ export function ChargesPage() {
       ) : (
         <>
           {charges && <CompanyCharges key={stamp(charges)} info={charges} year={year} open={open} />}
+          {social && <SocialRateCard info={social} year={year} />}
           {social && <UrssafCard key={stamp(social)} info={social} year={year} open={open} />}
           <PayCard
             key={`${year}-${open}-${JSON.stringify([household?.payments ?? null, household?.companyPerPayments ?? null, household?.companyLifeInsurancePayments ?? null])}-${!!household}`}

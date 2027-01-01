@@ -352,6 +352,52 @@ describe('Finances (e2e)', () => {
     ).toBe(true);
   });
 
+  it('estime le taux de cotisations et signale un écart, une seule fois par écart', async () => {
+    const year = new Date().getFullYear();
+    type Rate = { available: boolean; rate: number; entered: number; off: boolean; pay: number; contributions: number; scaleYear: number };
+    const rate = async () => (await http().get(`/finance/social-rate?year=${year}`).expect(200)).body as Rate;
+    const enter = (value: object) =>
+      http().put(`/finance/parameters/SOCIAL/${year}`).send({ value }).expect(204);
+    type Item = Notification & { id: number; read: boolean };
+    const alert = async () =>
+      ((await http().get('/notifications').expect(200)).body as { items: Item[] }).items.find(
+        (n) => n.type === 'SOCIAL_RATE_GAP',
+      );
+
+    const first = await rate();
+    const s = await summary(year);
+    expect(first.available).toBe(true);
+    expect(first.pay + first.contributions).toBeCloseTo(s.margin - s.retained, -1);
+    expect(first.scaleYear).toBeLessThanOrEqual(year);
+
+    // Un point d'écart : signalé, et l'estimation ne dépend pas du taux saisi.
+    const off = Math.round((first.rate + 0.01) * 10_000) / 10_000;
+    await enter({ rate: off });
+    expect(await rate()).toMatchObject({ rate: first.rate, entered: off, off: true });
+    const n = (await alert())!;
+    expect(n.message).toMatch(new RegExp(`^Taux de cotisations ${year} : .+ de cotisations en moins`));
+    // Lue, elle le reste.
+    await http().patch(`/notifications/${n.id}`).send({ read: true });
+    expect(await alert()).toMatchObject({ id: n.id, read: true });
+    // Écart encore plus grand : nouvelle alerte, non lue.
+    await enter({ rate: off + 0.01 });
+    expect(await alert()).toMatchObject({ read: false });
+
+    // Taux appliqué : plus d'alerte. La création de la société est validée.
+    await http()
+      .put(`/finance/parameters/SOCIAL/${year}`)
+      .send({ value: { rate: first.rate, created: `${year}-02-30` } })
+      .expect(400);
+    await enter({ rate: first.rate });
+    expect(await alert()).toBeUndefined();
+    expect((await rate()).off).toBe(false);
+
+    // Société créée en cours d'année : autre taux.
+    await enter({ rate: first.rate, created: `${year}-07-01`, acre: false });
+    expect((await rate()).rate).not.toBe(first.rate);
+    await enter({ rate: 0.46 });
+  });
+
   it('signale une optimisation à revoir, jusqu’à ce que le foyer applique la meilleure stratégie', async () => {
     const year = new Date().getFullYear();
     const outdated = async () =>

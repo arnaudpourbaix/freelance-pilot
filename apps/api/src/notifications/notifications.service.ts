@@ -44,6 +44,7 @@ const EVOLVING: NotificationType[] = [
   NotificationType.INVOICE_MISSING,
   NotificationType.BUDGET_EXCEEDED,
   NotificationType.IMPORT_REMINDER,
+  NotificationType.SOCIAL_RATE_GAP,
 ];
 
 const companyRef = { select: { id: true, name: true } } as const;
@@ -286,7 +287,8 @@ export class NotificationsService {
       IMPORT_REMINDER: 11,
       OPTIMIZATION_OUTDATED: 12,
       ACTION_UPCOMING: 13,
-      FINANCE_PARAMETER_MISSING: 14,
+      SOCIAL_RATE_GAP: 14,
+      FINANCE_PARAMETER_MISSING: 15,
     };
     const due = (n: (typeof items)[number]) =>
       n.action?.dueDate?.getTime() ?? 0;

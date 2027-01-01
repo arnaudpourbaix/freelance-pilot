@@ -152,8 +152,11 @@ export type CafValue = {
   monthly: number | null
 }
 export type Triple = [number, number, number]
-/** debits : prélèvements URSSAF de janvier à décembre ; absents : cotisations lissées. */
-export type SocialValue = { rate: number; debits?: number[] | null }
+/**
+ * debits : prélèvements URSSAF de janvier à décembre ; absents : cotisations lissées.
+ * created, acre : création de la société et aide à la création, pour l'estimation du taux.
+ */
+export type SocialValue = { rate: number; debits?: number[] | null; created?: Day | null; acre?: boolean }
 /** Charge : montant annuel, payé en une fois le mois indiqué, sinon par douzièmes. */
 /**
  * months : montant de chaque mois, de janvier à décembre (amount en est la somme).
@@ -364,6 +367,30 @@ export const useFinanceSummary = (year: number) =>
   useQuery({
     queryKey: [...KEY, 'summary', year],
     queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
+  })
+
+/** Taux de cotisations estimé par le modèle de l'URSSAF, face au taux saisi (null : non saisi). */
+export type SocialRate = { year: number; entered: number | null; created: Day | null; acre: boolean } & (
+  | { available: false; reason: 'UNSUPPORTED' | 'NO_CHARGES' | 'NO_PAY' | 'MODEL' }
+  | {
+      available: true
+      rate: number
+      contributions: number
+      /** Rémunération nette, PER payé par l'EURL compris. */
+      pay: number
+      /** Année des barèmes : avant « year » tant que le modèle n'a pas ceux de l'année. */
+      scaleYear: number
+      /** Cotisations en plus (ou en moins) avec le taux estimé. */
+      difference: number | null
+      /** Écart d'un demi-point ou plus. */
+      off: boolean
+    }
+)
+
+export const useSocialRate = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'social-rate', year],
+    queryFn: () => api.get<SocialRate>(`/finance/social-rate?year=${year}`),
   })
 
 /** Comptes du foyer d'une année : soldes au 1er janvier ; null : non saisi. */

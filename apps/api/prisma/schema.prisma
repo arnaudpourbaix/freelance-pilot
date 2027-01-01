@@ -156,6 +156,7 @@ enum NotificationType {
   BUDGET_EXCEEDED // Catégorie du foyer au-dessus de son budget du mois
   IMPORT_REMINDER // Aucun relevé importé depuis plus de 30 jours
   RECURRING_INCREASE // Paiement récurrent du foyer en hausse
+  SOCIAL_RATE_GAP // Taux de cotisations saisi à un demi-point ou plus de l'estimation de l'URSSAF
 }
 
 /// Société : entreprise où l'on travaille, ou intermédiaire (apporteur d'affaires,

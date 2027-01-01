@@ -1,0 +1,20 @@
+# Modèle de calcul de l'URSSAF (barèmes des cotisations) : une demande de mise à jour en février,
+# quand les barèmes de l'année sont publiés, et une en août. Les autres paquets ne sont pas suivis.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1 2,8 *"
+      timezone: Europe/Paris
+    allow:
+      - dependency-name: modele-social
+      - dependency-name: publicodes
+    groups:
+      urssaf:
+        patterns:
+          - modele-social
+          - publicodes
+    commit-message:
+      prefix: "Barèmes URSSAF :"

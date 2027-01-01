@@ -1,0 +1,29 @@
+# Contrôle des demandes de modification, celles de Dependabot comprises : tests unitaires de
+# l'API (dont l'estimation du taux de cotisations) et compilation de l'API et du site.
+name: Contrôles
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -w api
+      - run: npm run build

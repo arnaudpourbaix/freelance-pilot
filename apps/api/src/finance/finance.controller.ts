@@ -428,6 +428,12 @@ export class FinanceController {
     return this.finance.removeMission(userId, id);
   }
 
+  /** Taux de cotisations estimé par le modèle de l'URSSAF, face au taux saisi. */
+  @Get('social-rate')
+  socialRate(@UserId() userId: number, @Query() q: YearQuery) {
+    return this.finance.socialRate(userId, q.year);
+  }
+
   @Get('parameters')
   parameters(@UserId() userId: number) {
     return this.finance.parameters(userId);
