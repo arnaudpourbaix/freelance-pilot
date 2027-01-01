@@ -51,7 +51,7 @@ function uses(c: Pick<CategoryUse, "transactions" | "rules" | "lines">) {
  * Usages d'une catégorie, chacun un lien : ses opérations (toutes années), ses règles, ses
  * lignes du budget (l'année affichée si elle en a, sinon la dernière qui en a).
  */
-function UseLinks({ c }: { c: CategoryUse }) {
+function UseLinks({ c, subcategories }: { c: CategoryUse; /** Nombre de ses sous-catégories. */ subcategories: number }) {
   const navigate = useNavigate();
   const [year, setYear] = useYear();
   const operations = (view: "category" | "rules") =>
@@ -74,7 +74,9 @@ function UseLinks({ c }: { c: CategoryUse }) {
       ? { label: plural(c.lines, "ligne du budget", "lignes du budget"), go: budget }
       : null,
   ].filter((l) => l !== null);
-  if (!links.length) return <>inutilisée</>;
+  // Un parent sans usage propre sert à ses sous-catégories : il n'est pas « inutilisé ».
+  const subs = subcategories ? plural(subcategories, "sous-catégorie", "sous-catégories") : "";
+  if (!links.length) return <>{subs || "inutilisée"}</>;
   return (
     <>
       {links.map((l, i) => (
@@ -215,7 +217,10 @@ export function CategoriesCard() {
                 </Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed">
-                    <UseLinks c={c} />
+                    <UseLinks
+                      c={c}
+                      subcategories={(data?.categories ?? []).filter((x) => x.parent === c.name).length}
+                    />
                     {c.fixed && " · traitée à part, ne se renomme pas"}
                   </Text>
                 </Table.Td>
